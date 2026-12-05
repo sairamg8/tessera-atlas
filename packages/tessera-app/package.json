@@ -1,0 +1,22 @@
+{
+  "name": "@tessera/module",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --experimental-strip-types --test tests/driveSync.test.ts tests/driveConflictHelpers.test.ts tests/zenDraftRecovery.test.ts tests/androidUi.test.ts tests/alarmBridge.test.ts tests/mediaStorage.test.ts tests/persistenceHydration.test.ts tests/itemCreationPolicy.test.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@excalidraw/excalidraw": "^0.18.1",
+    "@tessera/core": "*",
+    "lucide-react": "^1.84.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "typescript": "^5.7.2"
+  }
+}

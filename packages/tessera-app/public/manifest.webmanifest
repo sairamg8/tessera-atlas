@@ -1,0 +1,18 @@
+{
+  "name": "Tessera Flow",
+  "short_name": "Tessera",
+  "description": "Offline-first spatial workspace, Kanban/table, Excalidraw whiteboard, and Pomodoro focus studio",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f6f8fc",
+  "theme_color": "#f6f8fc",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,124 @@
+import { useEffect, useRef, type MutableRefObject, type Dispatch, type SetStateAction } from "react";
+import type { DriveSyncMeta } from "@tessera/core";
+import { pollDeviceCodeToken, savePendingDeviceAuth } from "../services/storage";
+import type { PendingDeviceAuth } from "../services/storage";
+
+interface DeviceCodePollingDependencies {
+  pendingDeviceAuth: PendingDeviceAuth | null;
+  setPendingDeviceAuth: Dispatch<SetStateAction<PendingDeviceAuth | null>>;
+  setSyncOpen: Dispatch<SetStateAction<boolean>>;
+  oauthTokenRef: MutableRefObject<{ accessToken: string; expiresAt: number } | null>;
+  driveConnectedRef: MutableRefObject<boolean>;
+  setDriveMeta: Dispatch<SetStateAction<DriveSyncMeta>>;
+  runDriveSync: (options?: { silent?: boolean; uploadIfClean?: boolean }) => Promise<void>;
+  showToast: (message: string) => void;
+}
+
+export function useDeviceCodePolling({
+  pendingDeviceAuth, setPendingDeviceAuth, setSyncOpen, oauthTokenRef,
+  driveConnectedRef, setDriveMeta, runDriveSync, showToast
+}: DeviceCodePollingDependencies) {
+  const pollDeviceOnceRef = useRef<(() => Promise<void>) | null>(null);
+  const runDriveSyncRef = useRef(runDriveSync);
+  runDriveSyncRef.current = runDriveSync;
+  const showToastRef = useRef(showToast);
+  showToastRef.current = showToast;
+  useEffect(() => {
+    savePendingDeviceAuth(pendingDeviceAuth);
+  }, [pendingDeviceAuth]);
+
+  useEffect(() => {
+    if (!pendingDeviceAuth) return;
+    // Ensure modal re-opens cleanly if WebView resumed/reloaded during OAuth redirect
+    setSyncOpen(true);
+    let cancelled = false;
+    let timerId: number | null = null;
+    let intervalMs = Math.max(4000, pendingDeviceAuth.intervalMs);
+    let inFlight = false;
+
+    const pollOnce = async () => {
+      if (cancelled || inFlight) return;
+      if (Date.now() >= pendingDeviceAuth.deadline) {
+        setPendingDeviceAuth(null);
+        showToastRef.current("Google sign-in code expired — please try again.");
+        return;
+      }
+      inFlight = true;
+      try {
+        const pollRes = await pollDeviceCodeToken(pendingDeviceAuth.deviceCode);
+        if (cancelled) return;
+        if (pollRes.status === "pending") return;
+        if (pollRes.status === "slow_down") {
+          intervalMs += 5000;
+          return;
+        }
+        if (pollRes.status === "authorized" && pollRes.accessToken) {
+          oauthTokenRef.current = {
+            accessToken: pollRes.accessToken,
+            expiresAt: pollRes.expiresAt ?? Date.now() + 3600_000
+          };
+          setPendingDeviceAuth(null);
+          driveConnectedRef.current = true;
+          setDriveMeta((m) => ({
+            ...m,
+            connected: true,
+            accountEmail: pollRes.email ?? "Google User"
+          }));
+          window.dispatchEvent(
+            new CustomEvent("atlas:oauth-changed", {
+              detail: {
+                source: "tessera",
+                connected: true,
+                accessToken: pollRes.accessToken,
+                email: pollRes.email ?? null
+              }
+            })
+          );
+          showToastRef.current(`Connected as ${pollRes.email ?? "Google User"}!`);
+          void runDriveSyncRef.current({ silent: true, uploadIfClean: true });
+          return;
+        }
+        setPendingDeviceAuth(null);
+        showToastRef.current(pollRes.error || "Google sign-in failed");
+      } catch (err) {
+        if (!(err instanceof TypeError)) {
+          setPendingDeviceAuth(null);
+          const msg = typeof err === "string" ? err : err instanceof Error ? err.message : "Google sign-in failed";
+          showToastRef.current(msg || "Google sign-in failed");
+        }
+        // Keep polling across transient WebView/background network glitches (TypeError)
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    pollDeviceOnceRef.current = pollOnce;
+
+    const scheduleNext = () => {
+      if (cancelled) return;
+      timerId = window.setTimeout(async () => {
+        await pollOnce();
+        scheduleNext();
+      }, intervalMs);
+    };
+    scheduleNext();
+
+    const onForeground = () => {
+      if (document.visibilityState === "visible") {
+        void pollOnce();
+      }
+    };
+    document.addEventListener("visibilitychange", onForeground);
+    window.addEventListener("focus", onForeground);
+
+    return () => {
+      cancelled = true;
+      pollDeviceOnceRef.current = null;
+      if (timerId !== null) window.clearTimeout(timerId);
+      document.removeEventListener("visibilitychange", onForeground);
+      window.removeEventListener("focus", onForeground);
+    };
+  }, [pendingDeviceAuth]);
+
+  return pollDeviceOnceRef;
+}

@@ -1,0 +1,182 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { ActiveBreakState, ActiveFocusState, ToneSettings } from "@tessera/core";
+import { createBreakTimer, extendBreakTimer, tickBreakTimer, toggleBreakPause } from "@tessera/core";
+import { AudioEngine } from "../services/audio";
+import { isAndroidNative, previewAndroidFocusAlarm, sendDesktopNotification, syncAndroidBreakAlarm } from "../services/storage";
+
+export interface BreakPromptState {
+  taskKey: string;
+  taskTitle: string;
+  suggestedMin: number;
+}
+
+const BREAK_STORAGE_KEY = "tessera_active_break_v1";
+
+function loadPersistedBreak(): ActiveBreakState | null {
+  try {
+    const raw = window.localStorage.getItem(BREAK_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<ActiveBreakState>;
+    if (!parsed || typeof parsed.plannedSec !== "number" || typeof parsed.remainingSec !== "number") {
+      return null;
+    }
+    const restored: ActiveBreakState = {
+      plannedSec: Math.max(60, Math.round(parsed.plannedSec)),
+      remainingSec: Math.max(0, Math.round(parsed.remainingSec)),
+      accumulatedMs: typeof parsed.accumulatedMs === "number" ? Math.max(0, parsed.accumulatedMs) : 0,
+      lastResumedAt: typeof parsed.lastResumedAt === "number" ? parsed.lastResumedAt : null,
+      running: Boolean(parsed.running),
+      completed: Boolean(parsed.completed),
+      label: typeof parsed.label === "string" && parsed.label ? parsed.label : "Recharge Break"
+    };
+    const now = Date.now();
+    if (restored.running && restored.lastResumedAt) {
+      const remainingMs = Math.max(0, restored.plannedSec * 1000 - restored.accumulatedMs);
+      const expectedEndMs = restored.lastResumedAt + remainingMs;
+      if (now - expectedEndMs > 5 * 60_000) return null;
+    }
+    return restored.running ? tickBreakTimer(restored, now).next : restored;
+  } catch {
+    return null;
+  }
+}
+
+export function useBreakTimer(
+  activeFocus: ActiveFocusState | null,
+  toneSettings: ToneSettings,
+  showToast: (message: string) => void
+) {
+  const [activeBreak, setActiveBreak] = useState<ActiveBreakState | null>(() => loadPersistedBreak());
+  const [breakPrompt, setBreakPrompt] = useState<BreakPromptState | null>(null);
+  const completedBeepedRef = useRef(Boolean(activeBreak?.completed));
+
+  // Persist active break state
+  useEffect(() => {
+    try {
+      if (activeBreak) window.localStorage.setItem(BREAK_STORAGE_KEY, JSON.stringify(activeBreak));
+      else window.localStorage.removeItem(BREAK_STORAGE_KEY);
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [activeBreak]);
+
+  // Schedule or cancel native Android break alarm only on structural break transitions (not 1s ticks)
+  const breakRunning = Boolean(activeBreak?.running);
+  const breakCompleted = Boolean(activeBreak?.completed);
+  const breakPlannedSec = activeBreak?.plannedSec ?? 0;
+  const breakAccumulatedMs = activeBreak?.accumulatedMs ?? 0;
+  const breakLastResumedAt = activeBreak?.lastResumedAt ?? null;
+  const breakLabel = activeBreak?.label ?? "Recharge Break";
+  useEffect(() => {
+    if (!isAndroidNative()) return;
+    const remainingMs = Math.max(0, breakPlannedSec * 1000 - breakAccumulatedMs);
+    if (breakRunning && !breakCompleted && remainingMs > 0) {
+      const endsAt = (breakLastResumedAt ?? Date.now()) + remainingMs;
+      syncAndroidBreakAlarm(
+        endsAt,
+        breakLabel,
+        toneSettings.alarmVolume ?? 85,
+        toneSettings.preset ?? "chime"
+      );
+    } else {
+      syncAndroidBreakAlarm(null);
+    }
+  }, [
+    breakRunning,
+    breakCompleted,
+    breakPlannedSec,
+    breakAccumulatedMs,
+    breakLastResumedAt,
+    breakLabel,
+    toneSettings.alarmVolume,
+    toneSettings.preset
+  ]);
+
+  // Starting any task focus clears an active break or prompt automatically
+  const hasActiveFocus = Boolean(activeFocus);
+  useEffect(() => {
+    if (hasActiveFocus) {
+      setActiveBreak(null);
+      setBreakPrompt(null);
+    }
+  }, [hasActiveFocus]);
+
+  // Wall-clock 1s tick while break is running
+  useEffect(() => {
+    if (!activeBreak?.running) return;
+    const id = window.setInterval(() => {
+      setActiveBreak((cur) => (cur && cur.running ? tickBreakTimer(cur, Date.now()).next : cur));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [activeBreak?.running]);
+
+  // Fire completion sound & notification once on 00:00
+  useEffect(() => {
+    if (!activeBreak) {
+      completedBeepedRef.current = false;
+      return;
+    }
+    if (activeBreak.completed && !completedBeepedRef.current) {
+      completedBeepedRef.current = true;
+      if (isAndroidNative()) {
+        if (typeof document !== "undefined" && document.visibilityState === "visible") {
+          void previewAndroidFocusAlarm(toneSettings.alarmVolume ?? 85, toneSettings.preset ?? "chime", true);
+        }
+      } else {
+        AudioEngine.playCompletionTone(toneSettings);
+      }
+      const msg = "Break complete — ready for your next focus block";
+      showToast(msg);
+      sendDesktopNotification("Tessera Flow — Break Complete", msg);
+    } else if (!activeBreak.completed) {
+      completedBeepedRef.current = false;
+    }
+  }, [activeBreak?.completed, toneSettings, showToast]);
+
+  const offerBreak = useCallback((taskKey: string, taskTitle: string, elapsedMin = 25) => {
+    const suggestedMin = elapsedMin >= 45 ? 10 : 5;
+    setBreakPrompt({ taskKey, taskTitle, suggestedMin });
+  }, []);
+
+  const startBreak = useCallback(
+    (minutes: number) => {
+      setBreakPrompt(null);
+      setActiveBreak(createBreakTimer(minutes, Date.now(), `${minutes}m Recharge Break`));
+      AudioEngine.playPop(540, 0.06);
+      showToast(`Started ${minutes}m break`);
+    },
+    [showToast]
+  );
+
+  const toggleBreak = useCallback(() => {
+    setActiveBreak((cur) => (cur ? toggleBreakPause(cur, Date.now()) : cur));
+  }, []);
+
+  const extendBreak = useCallback(
+    (extraMin = 5) => {
+      setActiveBreak((cur) => (cur ? extendBreakTimer(cur, extraMin, Date.now()) : cur));
+      showToast(`Extended break by +${extraMin}m`);
+    },
+    [showToast]
+  );
+
+  const dismissBreak = useCallback(() => {
+    setActiveBreak(null);
+    setBreakPrompt(null);
+  }, []);
+
+  const dismissBreakPrompt = useCallback(() => {
+    setBreakPrompt(null);
+  }, []);
+
+  return {
+    activeBreak,
+    breakPrompt,
+    offerBreak,
+    startBreak,
+    toggleBreak,
+    extendBreak,
+    dismissBreak,
+    dismissBreakPrompt
+  };
+}

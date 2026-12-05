@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <radialGradient id="atlas-bg" cx="38%" cy="32%" r="72%">
+      <stop offset="0%" stop-color="#3B90EB" />
+      <stop offset="58%" stop-color="#2674D0" />
+      <stop offset="100%" stop-color="#1B5AB4" />
+    </radialGradient>
+    <mask id="atlas-orbit-mask">
+      <rect width="128" height="128" fill="#ffffff" />
+      <circle cx="76.65" cy="29.23" r="6.45" fill="#000000" />
+    </mask>
+  </defs>
+  <circle cx="64" cy="64" r="59" fill="url(#atlas-bg)" />
+  <circle cx="64" cy="64" r="58.2" stroke="#7EC0FF" stroke-opacity="0.28" stroke-width="1.6" />
+  <circle cx="64" cy="64" r="37" stroke="#0B1018" stroke-width="3.6" mask="url(#atlas-orbit-mask)" />
+  <circle cx="76.65" cy="29.23" r="5.2" fill="#0B1018" />
+  <circle cx="64" cy="64" r="15.5" fill="#0B1018" />
+</svg>

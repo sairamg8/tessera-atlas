@@ -1,0 +1,89 @@
+import { useCallback, useEffect, useState } from "react";
+import { isAndroidNative } from "../services/nativeBridge.ts";
+
+export function detectAndroidUi(): boolean {
+  if (isAndroidNative()) return true;
+  if (typeof window === "undefined") return false;
+  if (
+    "__TAURI_INTERNALS__" in window &&
+    typeof navigator !== "undefined" &&
+    /android/i.test(navigator.userAgent)
+  ) {
+    return true;
+  }
+  try {
+    const params = new URLSearchParams(window.location.search);
+    return params.get("android-ui") === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function useAndroidUi(hasActiveFocus: boolean, hasZenEditor: boolean) {
+  const [androidUi] = useState<boolean>(() => detectAndroidUi());
+  const [moreSheetOpen, setMoreSheetOpenRaw] = useState(false);
+  const [focusSheetOpen, setFocusSheetOpenRaw] = useState(false);
+
+  // Enforce mutual exclusion between More Sheet and Focus Control Sheet
+  const setMoreSheetOpen = useCallback((next: boolean | ((prev: boolean) => boolean)) => {
+    setMoreSheetOpenRaw((prev) => {
+      const resolved = typeof next === "function" ? next(prev) : next;
+      if (resolved) setFocusSheetOpenRaw(false);
+      return resolved;
+    });
+  }, []);
+
+  const setFocusSheetOpen = useCallback((next: boolean | ((prev: boolean) => boolean)) => {
+    setFocusSheetOpenRaw((prev) => {
+      const resolved = typeof next === "function" ? next(prev) : next;
+      if (resolved) setMoreSheetOpenRaw(false);
+      return resolved;
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!hasActiveFocus && focusSheetOpen) {
+      setFocusSheetOpenRaw(false);
+    }
+  }, [hasActiveFocus, focusSheetOpen]);
+
+  // Auto-close Android sheets when full-screen Zen Editor opens so back-button and z-index never desync
+  useEffect(() => {
+    if (hasZenEditor) {
+      setMoreSheetOpenRaw(false);
+      setFocusSheetOpenRaw(false);
+    }
+  }, [hasZenEditor]);
+
+  // Allow Escape key to dismiss Android sheets (for hardware keyboards & ?android-ui=1 preview)
+  useEffect(() => {
+    if (!androidUi || (!moreSheetOpen && !focusSheetOpen)) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (focusSheetOpen) {
+        e.stopPropagation();
+        setFocusSheetOpenRaw(false);
+      } else if (moreSheetOpen) {
+        e.stopPropagation();
+        setMoreSheetOpenRaw(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [androidUi, moreSheetOpen, focusSheetOpen]);
+
+  // Trigger a resize event when active focus banner appears/disappears so Excalidraw & canvases refit
+  useEffect(() => {
+    if (!androidUi || typeof window === "undefined") return;
+    const id = window.setTimeout(() => window.dispatchEvent(new Event("resize")), 60);
+    return () => window.clearTimeout(id);
+  }, [androidUi, hasActiveFocus]);
+
+  return {
+    androidUi,
+    moreSheetOpen,
+    setMoreSheetOpen,
+    focusSheetOpen,
+    setFocusSheetOpen
+  };
+}

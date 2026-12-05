@@ -1,0 +1,85 @@
+import { Component, type ErrorInfo, type ReactNode, StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import "./styles/atlas.css";
+import "@tessera/module/styles/tokens.css";
+import "@tessera/module/styles/app.css";
+import "@loreweft/module/styles/themes.css";
+import { AtlasShell } from "./AtlasShell";
+
+class AtlasErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
+  state: { error: Error | null } = { error: null };
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error("Tessera Atlas render error:", error, info);
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <div
+          style={{
+            padding: 24,
+            fontFamily: "system-ui, sans-serif",
+            background: "#0d111a",
+            color: "#f1f5f9",
+            minHeight: "100vh"
+          }}
+        >
+          <h2 style={{ marginTop: 0 }}>Tessera Atlas hit a startup error</h2>
+          <pre
+            style={{
+              whiteSpace: "pre-wrap",
+              wordBreak: "break-word",
+              background: "#151c2c",
+              padding: 12,
+              borderRadius: 8,
+              border: "1px solid rgba(255,255,255,0.12)"
+            }}
+          >
+            {this.state.error.message}
+            {"\n"}
+            {this.state.error.stack}
+          </pre>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            style={{
+              marginTop: 12,
+              padding: "8px 16px",
+              borderRadius: 8,
+              border: "none",
+              background: "#4f46e5",
+              color: "#fff",
+              fontWeight: 600,
+              cursor: "pointer"
+            }}
+          >
+            Reload App
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <AtlasErrorBoundary>
+      <AtlasShell />
+    </AtlasErrorBoundary>
+  </StrictMode>
+);
+
+const isTauriNative =
+  typeof window !== "undefined" && ("__TAURI__" in window || "__TAURI_INTERNALS__" in window);
+
+if (import.meta.env.PROD && !isTauriNative && "serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  });
+}
