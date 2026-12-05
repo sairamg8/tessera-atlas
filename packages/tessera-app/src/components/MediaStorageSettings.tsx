@@ -133,13 +133,14 @@ export function MediaStorageSettings({
             Used inside app storage (letters, numbers, <code>_</code>, <code>-</code>).
           </span>
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", maxWidth: "100%", minWidth: 0 }}>
           <input
             type="text"
             className="select-pill"
             aria-label="Dedicated Media Folder Name"
             value={folderDraft}
             maxLength={48}
+            style={{ flex: "1 1 140px", minWidth: 0, maxWidth: "100%" }}
             onChange={(e) => setFolderDraft(e.target.value)}
             onBlur={() => void applyFolderName({ silentIfUnchanged: true })}
             onKeyDown={(e) => {

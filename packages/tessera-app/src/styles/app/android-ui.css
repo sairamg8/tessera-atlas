@@ -260,15 +260,16 @@
 }
 
 .app-root.is-android-ui .view-toolbar:not(.table-toolbar) {
-  flex-wrap: nowrap;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 6px 8px;
   align-items: center;
 }
 
 .app-root.is-android-ui .view-toolbar:not(.table-toolbar) > div:first-child {
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: 6px;
   min-width: 0;
+  flex: 1 1 auto;
 }
 
 .app-root.is-android-ui .view-toolbar:not(.table-toolbar) .view-title {
@@ -774,8 +775,15 @@
 
 /* 5. Desk HUD, Constellation Hint & Thumb-Zone Undo Toast above Bottom Nav */
 .app-root.is-android-ui .desk-hud {
+  left: 12px;
   right: 12px;
+  max-width: calc(100% - 24px);
   bottom: calc(var(--android-nav-height) + 12px + env(safe-area-inset-bottom, 0px));
+}
+.app-root.is-android-ui .desk-hud > div {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: 100%;
 }
 
 .app-root.is-android-ui.has-active-focus .desk-hud {
@@ -979,6 +987,8 @@
   display: flex;
   align-items: center;
   gap: 5px;
+  min-width: 0;
+  overflow: hidden;
   font-size: var(--text-meta);
 }
 
@@ -987,6 +997,7 @@
   font-variant-numeric: tabular-nums;
   font-weight: 700;
   color: var(--crystal);
+  flex-shrink: 0;
 }
 
 .android-focus-mini-time.overtime,
@@ -998,6 +1009,17 @@
 .android-focus-mini-chevron {
   color: var(--text-muted);
   font-size: var(--text-micro);
+}
+
+.android-focus-mini-hint {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.android-focus-mini-chevron {
+  flex-shrink: 0;
 }
 
 .android-focus-mini-actions {
@@ -1288,9 +1310,14 @@
   padding: 10px 12px;
   gap: 8px;
 }
+.app-root.is-android-ui .desk-top-overlay {
+  top: 10px;
+  left: 10px;
+  right: 10px;
+}
 .app-root.is-android-ui .overdue-banner-floating {
-  top: 52px;
-  width: calc(100% - 20px);
+  width: 100%;
+  max-width: 100%;
 }
 .app-root.is-android-ui .overdue-banner-actions {
   width: 100%;
@@ -1311,9 +1338,19 @@
 .app-root.is-android-ui .river-intel-grid > :nth-child(3) {
   grid-column: 1 / -1;
 }
+@media (max-width: 380px) {
+  .app-root.is-android-ui .river-intel-grid {
+    grid-template-columns: 1fr;
+  }
+  .app-root.is-android-ui .river-intel-grid > :nth-child(3) {
+    grid-column: auto;
+  }
+}
 .app-root.is-android-ui .river-intel-card {
   border-radius: 20px;
   padding: 12px 14px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .app-root.is-android-ui .river-metric-value {
   font-size: var(--text-title);

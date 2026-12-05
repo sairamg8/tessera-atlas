@@ -134,7 +134,7 @@ export function BoardView({
     <div className="scroll-view">
       <div className="view-shell">
         <div className="view-toolbar">
-          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", minWidth: 0, flex: "1 1 auto" }}>
             <h2 className="view-title">Workflow Board</h2>
 
             {/* Unified Board Selector Dropdown */}
@@ -148,7 +148,7 @@ export function BoardView({
                 }}
               >
                 <Columns3 size={13} color="var(--accent-primary)" />
-                <span>{activeTab?.label ?? "Workflow"}</span>
+                <span className="ws-switch-name">{activeTab?.label ?? "Workflow"}</span>
                 <ChevronDown size={13} />
               </button>
 
@@ -200,7 +200,7 @@ export function BoardView({
             </div>
           </div>
 
-          <div style={{ display: "flex", gap: 8 }}>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             {activeTab && activeTab.field === "status" && (
               <button type="button" className="pill-btn" onClick={() => onAddColumn(activeTab.id)}>
                 + Add Column

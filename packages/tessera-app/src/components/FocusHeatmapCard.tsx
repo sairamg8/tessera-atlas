@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { Flame } from "lucide-react";
 import type { FocusSession } from "@tessera/core";
 import { buildFocusHeatmap } from "@tessera/core";
@@ -17,20 +17,55 @@ function formatHoursMinutes(totalMin: number): string {
 }
 
 const DAY_LABELS = ["M", "", "W", "", "F", "", "S"];
+const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const HEATMAP_WEEKS = 52;
 
 export function FocusHeatmapCard({ sessions, compact = false }: FocusHeatmapCardProps) {
   const dayKey = useLocalDayKey();
-  const grid = useMemo(() => buildFocusHeatmap(sessions, { weeks: 12 }), [sessions, dayKey]);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const grid = useMemo(() => buildFocusHeatmap(sessions, { weeks: HEATMAP_WEEKS }), [sessions, dayKey]);
   const todayMin = grid.days[grid.days.length - 1]?.minutes ?? 0;
+
+  const monthMarkers = useMemo(() => {
+    const markers: Array<{ colIndex: number; label: string }> = [];
+    let prevMonth = -1;
+    let lastMarkerCol = -4;
+
+    grid.weeks.forEach((week, wIdx) => {
+      const firstDay = week[0];
+      if (!firstDay) return;
+      const monthIdx = Number(firstDay.isoDate.slice(5, 7)) - 1;
+      const dayOfMonth = Number(firstDay.isoDate.slice(8, 10));
+      if (monthIdx !== prevMonth) {
+        prevMonth = monthIdx;
+        // Skip a trailing partial month at column 0 so the next full month label doesn't crowd it
+        if (wIdx === 0 && dayOfMonth > 15) return;
+        if (wIdx - lastMarkerCol >= 3) {
+          markers.push({ colIndex: wIdx, label: MONTH_NAMES[monthIdx] ?? "" });
+          lastMarkerCol = wIdx;
+        }
+      }
+    });
+    return markers;
+  }, [grid.weeks]);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    if (el.scrollWidth > el.clientWidth) {
+      el.scrollLeft = el.scrollWidth;
+    }
+  }, [grid.weeks.length]);
 
   return (
     <section
       className={`river-intel-card river-heatmap-card${compact ? " is-compact" : ""}`}
       aria-label="Focus Activity Heatmap"
+      style={{ ["--heatmap-weeks" as string]: String(grid.weeks.length) }}
     >
       <div className="river-card-header">
-        <div>
-          <h3 className="river-card-title">Focus Activity (12 Weeks)</h3>
+        <div className="river-card-title-wrap">
+          <h3 className="river-card-title">Focus Activity ({grid.weeks.length} Weeks)</h3>
           <p className="river-card-sub">
             Today: {formatHoursMinutes(todayMin)} · {formatHoursMinutes(grid.totalMinutes)} logged across {grid.activeDays}{" "}
             {grid.activeDays === 1 ? "day" : "days"}
@@ -47,26 +82,44 @@ export function FocusHeatmapCard({ sessions, compact = false }: FocusHeatmapCard
         </div>
       </div>
 
-      <div className="river-heatmap-scroll">
+      <div ref={scrollRef} className="river-heatmap-scroll">
         <div className="river-heatmap-body">
-          <div className="river-heatmap-days" aria-hidden="true">
-            {DAY_LABELS.map((label, idx) => (
-              <span key={idx} className="river-heatmap-day-lbl">{label}</span>
-            ))}
+          <div className="river-heatmap-days-col" aria-hidden="true">
+            <div className="river-heatmap-days-spacer" />
+            <div className="river-heatmap-days">
+              {DAY_LABELS.map((label, idx) => (
+                <span key={idx} className="river-heatmap-day-lbl">{label}</span>
+              ))}
+            </div>
           </div>
-          <div className="river-heatmap-weeks">
-            {grid.weeks.map((week, wIdx) => (
-              <div key={wIdx} className="river-heatmap-col">
-                {week.map((day) => (
-                  <div
-                    key={day.isoDate}
-                    className={`river-heatmap-cell level-${day.level}`}
-                    title={`${day.label}: ${day.minutes}m (${day.sessions} ${day.sessions === 1 ? "session" : "sessions"})`}
-                    aria-label={`${day.label}: ${day.minutes} minutes`}
-                  />
-                ))}
-              </div>
-            ))}
+
+          <div className="river-heatmap-main">
+            <div className="river-heatmap-months" aria-hidden="true">
+              {monthMarkers.map((m) => (
+                <span
+                  key={`${m.colIndex}_${m.label}`}
+                  className="river-heatmap-month-lbl"
+                  style={{ gridColumnStart: m.colIndex + 1 }}
+                >
+                  {m.label}
+                </span>
+              ))}
+            </div>
+
+            <div className="river-heatmap-weeks">
+              {grid.weeks.map((week, wIdx) => (
+                <div key={wIdx} className="river-heatmap-col">
+                  {week.map((day) => (
+                    <div
+                      key={day.isoDate}
+                      className={`river-heatmap-cell level-${day.level}`}
+                      title={`${day.label}: ${day.minutes}m (${day.sessions} ${day.sessions === 1 ? "session" : "sessions"})`}
+                      aria-label={`${day.label}: ${day.minutes} minutes`}
+                    />
+                  ))}
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       </div>

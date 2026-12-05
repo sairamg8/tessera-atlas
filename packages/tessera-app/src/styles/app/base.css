@@ -51,6 +51,7 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
 .cmd-label-short { display: none; }
 .count-short { display: none; }
 .wip-label-short { display: none; }
+.table-create-label-short { display: none; }
 .ws-controls-left {
   display: flex;
   align-items: center;
@@ -110,6 +111,8 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
 .theme-choice-group {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
+  max-width: 100%;
   gap: 4px;
   padding: 4px;
   border-radius: 12px;

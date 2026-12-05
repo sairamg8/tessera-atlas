@@ -91,8 +91,10 @@ export function TableToolbar({ search, setSearch, setPage, groupBy, setGroupBy, 
           </select>
         </label>
 
-        <button type="button" className="primary-btn" onClick={onOpenModalCreate}>
-          <Plus size={14} /> Create Note
+        <button type="button" className="primary-btn table-create-btn" onClick={onOpenModalCreate}>
+          <Plus size={14} />
+          <span className="table-create-label-full">Create Note</span>
+          <span className="table-create-label-short">New</span>
         </button>
       </div>
     </div>

@@ -263,27 +263,29 @@ export function DeskView({
         onCreateAtPoint(x, y, effectiveClusterFilter === "all" ? null : effectiveClusterFilter);
       }}
     >
-      <DeskScopeControls
-        controlsHidden={controlsHidden}
-        visibleTabs={visibleTabs}
-        activeTab={activeTab}
-        deskTimeFilter={deskTimeFilter}
-        vitalityFilter={vitalityFilter}
-        onSelectDeskTab={onSelectDeskTab}
-        onAddDeskTab={onAddDeskTab}
-        onDeleteDeskTab={onDeleteDeskTab}
-        onChangeDeskTimeFilter={onChangeDeskTimeFilter}
-        onChangeVitalityFilter={onChangeVitalityFilter}
-      />
-
-      {!controlsHidden && deskTimeFilter === "today" && overdueItems.length > 0 && onRollOverOverdue && (
-        <OverdueCarryoverBanner
-          overdueItems={overdueItems}
-          floating
-          onRollOverAll={onRollOverOverdue}
-          onShowAllTime={() => onChangeDeskTimeFilter("all")}
+      <div className="desk-top-overlay">
+        <DeskScopeControls
+          controlsHidden={controlsHidden}
+          visibleTabs={visibleTabs}
+          activeTab={activeTab}
+          deskTimeFilter={deskTimeFilter}
+          vitalityFilter={vitalityFilter}
+          onSelectDeskTab={onSelectDeskTab}
+          onAddDeskTab={onAddDeskTab}
+          onDeleteDeskTab={onDeleteDeskTab}
+          onChangeDeskTimeFilter={onChangeDeskTimeFilter}
+          onChangeVitalityFilter={onChangeVitalityFilter}
         />
-      )}
+
+        {!controlsHidden && deskTimeFilter === "today" && overdueItems.length > 0 && onRollOverOverdue && (
+          <OverdueCarryoverBanner
+            overdueItems={overdueItems}
+            floating
+            onRollOverAll={onRollOverOverdue}
+            onShowAllTime={() => onChangeDeskTimeFilter("all")}
+          />
+        )}
+      </div>
 
       <DeskWorld
         pan={pan}

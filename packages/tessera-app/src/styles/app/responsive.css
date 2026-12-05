@@ -46,13 +46,25 @@
     width: auto;
     margin-left: auto;
     gap: 6px;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    min-width: 0;
+  }
+  .table-group-select {
+    max-width: 140px;
+    min-width: 0;
   }
   .table-filter-toggle-btn {
     display: inline-flex;
   }
   .table-group-prefix {
     display: none;
+  }
+  .table-create-label-full {
+    display: none;
+  }
+  .table-create-label-short {
+    display: inline;
   }
   .pagination-bar.is-single-page {
     display: none;
@@ -192,7 +204,10 @@
     padding: 12px 12px calc(76px + env(safe-area-inset-bottom, 0px));
   }
   .app-root.has-active-focus .scroll-view {
-    padding-bottom: calc(132px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(172px + env(safe-area-inset-bottom, 0px));
+  }
+  .app-root.has-active-focus .whiteboard-shell {
+    padding-bottom: calc(156px + env(safe-area-inset-bottom, 0px));
   }
   .view-title {
     font-size: 17.5px;
@@ -220,14 +235,26 @@
   .popover-menu {
     max-width: calc(100vw - 20px);
   }
-  .desk-tabs-bar {
+  .desk-top-overlay {
     left: 10px;
     right: 10px;
     top: 10px;
   }
+  .desk-tabs-bar {
+    left: auto;
+    right: auto;
+    top: auto;
+  }
   .desk-hud {
+    left: 10px;
     right: 10px;
     bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    max-width: calc(100% - 20px);
+  }
+  .desk-hud > div {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    max-width: 100%;
   }
   .active-focus-pill {
     left: 10px;
@@ -261,10 +288,10 @@
   .board-mobile-complete { display: inline-flex; }
   .mobile-complete-btn, .mobile-complete-state { flex: 1 1 100%; }
   .app-root.has-active-focus .desk-hud {
-    bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(158px + env(safe-area-inset-bottom, 0px));
   }
   .app-root.has-active-focus .constellation-hint {
-    bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(158px + env(safe-area-inset-bottom, 0px));
   }
   .toast-pill {
     left: 12px;
@@ -273,7 +300,7 @@
     text-align: center;
   }
   .app-root.has-active-focus .toast-pill {
-    bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+    bottom: calc(158px + env(safe-area-inset-bottom, 0px));
   }
 }
 
@@ -341,6 +368,9 @@
   .settings-view {
     padding: 18px 14px calc(88px + env(safe-area-inset-bottom, 0px));
     gap: 16px;
+  }
+  .app-root.has-active-focus .settings-view {
+    padding-bottom: calc(172px + env(safe-area-inset-bottom, 0px));
   }
   .theme-choice { min-height: 44px; padding: 8px 11px; font-size: var(--text-secondary); }
 
