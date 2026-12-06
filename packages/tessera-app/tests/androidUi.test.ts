@@ -42,6 +42,19 @@ test("detectAndroidUi returns true on Capacitor native Android", () => {
   );
 });
 
+test("detectAndroidUi returns true on Tauri Android runtime", () => {
+  withMockWindow(
+    {
+      location: { search: "" },
+      __TAURI_INTERNALS__: { invoke: async () => null },
+      TesseraAndroid: {}
+    },
+    () => {
+      assert.equal(detectAndroidUi(), true);
+    }
+  );
+});
+
 test("detectAndroidUi returns true only when explicit ?android-ui=1 preview query is set", () => {
   withMockWindow({ location: { search: "?android-ui=1" } }, () => {
     assert.equal(detectAndroidUi(), true);

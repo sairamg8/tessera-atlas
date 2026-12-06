@@ -2,7 +2,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ActiveBreakState, ActiveFocusState, ToneSettings } from "@tessera/core";
 import { createBreakTimer, extendBreakTimer, tickBreakTimer, toggleBreakPause } from "@tessera/core";
 import { AudioEngine } from "../services/audio";
-import { isAndroidNative, previewAndroidFocusAlarm, sendDesktopNotification, syncAndroidBreakAlarm } from "../services/storage";
+import {
+  isAndroidNative,
+  isDesktopNative,
+  previewAndroidFocusAlarm,
+  sendDesktopNotification,
+  syncAndroidBreakAlarm,
+  syncDesktopBreakAlarm
+} from "../services/storage";
 
 export interface BreakPromptState {
   taskKey: string;
@@ -60,7 +67,7 @@ export function useBreakTimer(
     }
   }, [activeBreak]);
 
-  // Schedule or cancel native Android break alarm only on structural break transitions (not 1s ticks)
+  // Schedule or cancel native Android / Desktop break alarm only on structural break transitions (not 1s ticks)
   const breakRunning = Boolean(activeBreak?.running);
   const breakCompleted = Boolean(activeBreak?.completed);
   const breakPlannedSec = activeBreak?.plannedSec ?? 0;
@@ -68,18 +75,28 @@ export function useBreakTimer(
   const breakLastResumedAt = activeBreak?.lastResumedAt ?? null;
   const breakLabel = activeBreak?.label ?? "Recharge Break";
   useEffect(() => {
-    if (!isAndroidNative()) return;
     const remainingMs = Math.max(0, breakPlannedSec * 1000 - breakAccumulatedMs);
-    if (breakRunning && !breakCompleted && remainingMs > 0) {
-      const endsAt = (breakLastResumedAt ?? Date.now()) + remainingMs;
-      syncAndroidBreakAlarm(
-        endsAt,
-        breakLabel,
-        toneSettings.alarmVolume ?? 85,
-        toneSettings.preset ?? "chime"
-      );
-    } else {
-      syncAndroidBreakAlarm(null);
+    if (isAndroidNative()) {
+      if (breakRunning && !breakCompleted && remainingMs > 0) {
+        const endsAt = (breakLastResumedAt ?? Date.now()) + remainingMs;
+        syncAndroidBreakAlarm(
+          endsAt,
+          breakLabel,
+          toneSettings.alarmVolume ?? 85,
+          toneSettings.preset ?? "chime"
+        );
+      } else {
+        syncAndroidBreakAlarm(null);
+      }
+      return;
+    }
+    if (isDesktopNative()) {
+      if (breakRunning && !breakCompleted && remainingMs > 0) {
+        const endsAt = (breakLastResumedAt ?? Date.now()) + remainingMs;
+        syncDesktopBreakAlarm(endsAt, breakLabel, toneSettings.alarmVolume ?? 85);
+      } else {
+        syncDesktopBreakAlarm(null);
+      }
     }
   }, [
     breakRunning,
@@ -91,6 +108,37 @@ export function useBreakTimer(
     toneSettings.alarmVolume,
     toneSettings.preset
   ]);
+
+  // Listen for Rust Desktop break-complete event in case WebView timers were throttled while hidden to tray
+  useEffect(() => {
+    if (!isDesktopNative()) return;
+    type TauriEventApi = {
+      listen: <T>(event: string, handler: (event: { payload: T }) => void) => Promise<() => void>;
+    };
+    const tauriEvent = (window as unknown as { __TAURI__?: { event?: TauriEventApi } }).__TAURI__?.event;
+    if (!tauriEvent?.listen) return;
+    let active = true;
+    let unlisten: (() => void) | null = null;
+    void tauriEvent
+      .listen("tessera-break-complete", () => {
+        if (!active) return;
+        setActiveBreak((cur) => {
+          if (!cur || !cur.running || cur.completed) return cur;
+          const remainingMs = Math.max(0, cur.plannedSec * 1000 - cur.accumulatedMs);
+          const minCompleteTs = cur.lastResumedAt ? cur.lastResumedAt + remainingMs : Date.now();
+          return tickBreakTimer(cur, Math.max(Date.now(), minCompleteTs)).next;
+        });
+      })
+      .then((stop) => {
+        if (active) unlisten = stop;
+        else stop();
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, []);
 
   // Starting any task focus clears an active break or prompt automatically
   const hasActiveFocus = Boolean(activeFocus);
@@ -127,7 +175,9 @@ export function useBreakTimer(
       }
       const msg = "Break complete — ready for your next focus block";
       showToast(msg);
-      sendDesktopNotification("Tessera Flow — Break Complete", msg);
+      if (!isDesktopNative()) {
+        sendDesktopNotification("Tessera Flow — Break Complete", msg);
+      }
     } else if (!activeBreak.completed) {
       completedBeepedRef.current = false;
     }

@@ -43,6 +43,8 @@ export function BoardPanel({
             workspaces={snapshot.workspaces}
             boardTabs={boardTabs}
             activeBoardTabId={prefs.activeBoardTabId ?? boardTabs[0]?.id ?? "workflow"}
+            selectedDateIso={prefs.selectedDateIso ?? null}
+            onSelectDate={(iso) => setPrefs((p) => ({ ...p, selectedDateIso: iso }))}
             activeFocus={activeFocus}
             androidUi={androidUi}
             onActiveAndroidColChange={onActiveAndroidColChange}

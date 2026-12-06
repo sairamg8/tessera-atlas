@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { extractWikilinks } from "../lib/markdown";
+import { getLoreweftPortalTarget } from "../lib/portalHost";
 import { STATUS_ORDER, useVaultStore } from "../store/useVaultStore";
 import type { NoteStatus, SavedCollection } from "../types/vault";
 
@@ -205,7 +206,7 @@ export function CollectionsView() {
             </div>
 
             <button
-              onClick={() => createNote(defaultCreateFolder, "New Collection Note")}
+              onClick={() => createNote(defaultCreateFolder, "")}
               style={{
                 display: "inline-flex",
                 alignItems: "center",
@@ -487,7 +488,7 @@ export function CollectionsView() {
                         className="icon-btn"
                         style={{ padding: "0 6px" }}
                         title={`Add note in ${statusLabel[status]}`}
-                        onClick={() => createNote(defaultCreateFolder, "Untitled Note", true, status)}
+                        onClick={() => createNote(defaultCreateFolder, "", true, status)}
                       >
                         <Plus size={12} />
                       </button>
@@ -561,7 +562,7 @@ export function CollectionsView() {
                             <select
                               value={n.status}
                               onChange={(e) => updateNote(n.id, { status: e.target.value as NoteStatus })}
-                              aria-label={`Status for ${n.title}`}
+                              aria-label={`Status for ${n.title || "Untitled Note"}`}
                               style={{
                                 padding: "2px 6px",
                                 borderRadius: 999,
@@ -631,7 +632,7 @@ export function CollectionsView() {
               </div>
             </div>
           </div>,
-          document.body
+          getLoreweftPortalTarget()
         )}
     </div>
   );

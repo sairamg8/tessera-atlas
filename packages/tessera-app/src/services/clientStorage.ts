@@ -158,6 +158,7 @@ function defaultPreferences(): AppPreferences {
     theme: "warm",
     view: "table",
     timeFilter: "today",
+    selectedDateIso: null,
     deskTimeFilter: "today",
     vitalityFilter: "all",
     statusFilter: "all",

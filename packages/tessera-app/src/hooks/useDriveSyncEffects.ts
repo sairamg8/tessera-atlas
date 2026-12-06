@@ -81,7 +81,37 @@ export function useDriveSyncEffects({
     window.addEventListener("online", onOnline);
     window.addEventListener("offline", onOffline);
     document.addEventListener("visibilitychange", onVisibility);
+
+    type TauriEventApi = {
+      listen: <T>(event: string, handler: (event: { payload: T }) => void) => Promise<() => void>;
+    };
+    const tauriEvent = (window as unknown as { __TAURI__?: { event?: TauriEventApi } }).__TAURI__?.event;
+    let active = true;
+    let unlistenHidden: (() => void) | null = null;
+    if (tauriEvent?.listen) {
+      void tauriEvent
+        .listen("tessera-hidden-to-tray", () => {
+          if (!active) return;
+          if (
+            !hasPendingDeviceAuthRef.current &&
+            !hasPendingConflictsRef.current &&
+            driveConnectedRef.current &&
+            navigator.onLine &&
+            syncStateRef.current.localSeq > syncStateRef.current.lastSyncedSeq
+          ) {
+            void runDriveSync({ silent: true, uploadIfClean: true });
+          }
+        })
+        .then((stop) => {
+          if (active) unlistenHidden = stop;
+          else stop();
+        })
+        .catch(() => {});
+    }
+
     return () => {
+      active = false;
+      unlistenHidden?.();
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);
       document.removeEventListener("visibilitychange", onVisibility);

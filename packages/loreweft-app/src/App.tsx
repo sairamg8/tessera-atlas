@@ -1,12 +1,11 @@
 import { useEffect, useState } from "react";
-import { FileText, GitFork, LayoutGrid, Network, Paperclip, Plus } from "lucide-react";
+import { FileText, GitFork, LayoutGrid, Network, Paperclip } from "lucide-react";
 import { AttachmentsView } from "./components/AttachmentsView";
 import { CollectionsView } from "./components/CollectionsView";
 import { CommandPalette } from "./components/CommandPalette";
 import { GraphView } from "./components/GraphView";
 import { InfiniteCanvas } from "./components/InfiniteCanvas";
 import { PageEditor } from "./components/PageEditor";
-import { QuickCreateSheet } from "./components/QuickCreateSheet";
 import { RightInspector } from "./components/RightInspector";
 import { Sidebar } from "./components/Sidebar";
 import { TopBar } from "./components/TopBar";
@@ -68,7 +67,6 @@ export function App() {
   const hasMobileCanvasBoards = canvasBoards.length > 1 || canvasBoards.some((b) => b.nodes.length > 0);
 
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [quickCreateOpen, setQuickCreateOpen] = useState(false);
   const [osFontScale, setOsFontScale] = useState<number>(() => getAndroidClampedFontScale());
   const [isNarrow, setIsNarrow] = useState<boolean>(() =>
     typeof window !== "undefined" ? window.innerWidth <= 900 : false
@@ -238,14 +236,18 @@ export function App() {
     return () => window.removeEventListener("atlas:theme-sync", onAtlasThemeSync);
   }, []);
 
-  // Sync active theme (Soft Light | Obsidian) to scoped Loreweft root + Android system bars
+  // Sync active theme (Soft Light | Obsidian) to all scoped Loreweft roots + modal host + Android system bars
   useEffect(() => {
     const isObsidian = theme === "dark" || theme === "comfort-dark";
     const normalizedTheme = isObsidian ? "dark" : "light";
-    const scopeTarget = (document.querySelector(".atlas-scope-loreweft") as HTMLElement | null) ?? document.documentElement;
-    scopeTarget.setAttribute("data-lore-theme", normalizedTheme);
-    scopeTarget.setAttribute("data-theme", normalizedTheme);
-    if (scopeTarget === document.documentElement) {
+    const scopeTargets = Array.from(document.querySelectorAll<HTMLElement>(".atlas-scope-loreweft"));
+    if (scopeTargets.length > 0) {
+      for (const el of scopeTargets) {
+        el.setAttribute("data-lore-theme", normalizedTheme);
+        el.setAttribute("data-theme", normalizedTheme);
+      }
+    } else {
+      document.documentElement.setAttribute("data-lore-theme", normalizedTheme);
       document.documentElement.setAttribute("data-theme", normalizedTheme);
     }
     try {
@@ -261,19 +263,22 @@ export function App() {
     syncAndroidSystemBarTheme(normalizedTheme);
   }, [theme]);
 
-  // Sync dual-axis typography variables (UI chrome scale vs document prose scale)
+  // Sync dual-axis typography variables (UI chrome scale vs document prose scale) across all Loreweft scopes
   useEffect(() => {
-    const root = (document.querySelector(".atlas-scope-loreweft") as HTMLElement | null) ?? document.documentElement;
+    const scopeTargets = Array.from(document.querySelectorAll<HTMLElement>(".atlas-scope-loreweft"));
+    const roots = scopeTargets.length > 0 ? scopeTargets : [document.documentElement];
     const preset = FONT_PRESET_MAP[typography.fontPreset];
     const resolvedUiScale = resolveUiScale(typography.uiScale, osFontScale);
-    root.style.setProperty("--os-font-scale", String(osFontScale));
-    root.style.setProperty("--ui-scale", String(resolvedUiScale));
-    root.style.setProperty("--doc-font-size", `${typography.fontSize}px`);
-    root.style.setProperty("--lore-font-family", preset.cssVar);
-    root.style.setProperty("--lore-tracking", preset.tracking);
-    root.style.setProperty("--lore-font-size", `${typography.fontSize}px`);
-    root.style.setProperty("--lore-line-height", String(typography.lineHeight));
-    root.style.setProperty("--lore-measure", typography.measure);
+    for (const root of roots) {
+      root.style.setProperty("--os-font-scale", String(osFontScale));
+      root.style.setProperty("--ui-scale", String(resolvedUiScale));
+      root.style.setProperty("--doc-font-size", `${typography.fontSize}px`);
+      root.style.setProperty("--lore-font-family", preset.cssVar);
+      root.style.setProperty("--lore-tracking", preset.tracking);
+      root.style.setProperty("--lore-font-size", `${typography.fontSize}px`);
+      root.style.setProperty("--lore-line-height", String(typography.lineHeight));
+      root.style.setProperty("--lore-measure", typography.measure);
+    }
   }, [typography, osFontScale]);
 
   // Listen for Atlas cross-app note navigation events
@@ -295,10 +300,6 @@ export function App() {
   // Foreground app modals -> active view/editor popovers -> mobile drawer -> secondary tab -> moveTaskToBack
   useEffect(() => {
     window.__loreweftHandleBack = () => {
-      if (quickCreateOpen) {
-        setQuickCreateOpen(false);
-        return true;
-      }
       if (paletteOpen) {
         setPaletteOpen(false);
         return true;
@@ -324,7 +325,6 @@ export function App() {
       delete window.__loreweftHandleBack;
     };
   }, [
-    quickCreateOpen,
     paletteOpen,
     sidebarOpen,
     inspectorOpen,
@@ -451,7 +451,6 @@ export function App() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        setQuickCreateOpen(false);
         setPaletteOpen(false);
         return;
       }
@@ -500,25 +499,6 @@ export function App() {
         )}
       </div>
 
-      {/* Android / Mobile Thumb-Zone Quick Create FAB */}
-      {!quickCreateOpen &&
-        !paletteOpen &&
-        activeMode !== "canvas" &&
-        activeMode !== "graph" && (
-          <button
-            type="button"
-            className={`mobile-fab ${activeMode === "page" ? "above-editor-bar" : ""}`}
-            onClick={() => {
-              triggerAndroidHaptic("tick");
-              setQuickCreateOpen(true);
-            }}
-            aria-label="Quick Create"
-            title="Quick Create"
-          >
-            <Plus size={24} />
-          </button>
-        )}
-
       {/* Android / Mobile Bottom Navigation Bar (shown on <= 768px) */}
       <nav className="mobile-bottom-nav" aria-label="Mobile Navigation">
         {MOBILE_TABS.filter((t) => t.id !== "canvas" || hasMobileCanvasBoards).map((t) => {
@@ -542,7 +522,6 @@ export function App() {
         })}
       </nav>
 
-      <QuickCreateSheet open={quickCreateOpen} onClose={() => setQuickCreateOpen(false)} />
       <CommandPalette
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}

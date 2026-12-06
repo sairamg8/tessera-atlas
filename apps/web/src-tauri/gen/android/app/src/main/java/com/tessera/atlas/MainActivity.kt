@@ -1,15 +1,26 @@
 package com.tessera.atlas
 
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
+import android.os.SystemClock
+import android.provider.Settings
 import android.view.HapticFeedbackConstants
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -18,18 +29,35 @@ import android.webkit.MimeTypeMap
 import android.webkit.WebView
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import org.json.JSONObject
 import java.io.File
 
 class MainActivity : TauriActivity() {
   private val prefsName = "loreweft_ui_prefs"
   private val keyIsLight = "is_light_theme"
   private val keyBgHex = "theme_bg_hex"
+  private val keyNotifPrompted = "notif_permission_prompted"
+  private val reqPostNotifications = 4102
+
   private var attachedWebView: WebView? = null
   private var lastClampedFontScale: Float = 1.0f
+  private var suppressVolumeKeyUpUntilMs: Long = 0L
+  private var focusEventReceiver: BroadcastReceiver? = null
+
+  companion object {
+    @Volatile
+    private var suppressNextBubbleOnStop = false
+
+    fun suppressNextBubble() {
+      suppressNextBubbleOnStop = true
+    }
+  }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
@@ -74,6 +102,16 @@ class MainActivity : TauriActivity() {
       ViewCompat.requestApplyInsets(content)
     }
 
+    if (Build.VERSION.SDK_INT >= 33) {
+      val alreadyPrompted = prefs.getBoolean(keyNotifPrompted, false)
+      if (!alreadyPrompted && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+        prefs.edit().putBoolean(keyNotifPrompted, true).apply()
+        ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), reqPostNotifications)
+      }
+    }
+
+    registerFocusEventReceiver()
+
     onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
       override fun handleOnBackPressed() {
         val wv = attachedWebView ?: content?.let { findWebView(it) }
@@ -90,11 +128,38 @@ class MainActivity : TauriActivity() {
     })
 
     content?.post { attachJsBridge(content) }
+    handleNotificationLaunchIntent(intent)
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    handleNotificationLaunchIntent(intent)
   }
 
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
     configureWebView(webView)
+  }
+
+  override fun onStart() {
+    super.onStart()
+    suppressNextBubbleOnStop = false
+    if (TesseraFocusService.isTimerActive()) {
+      val hide = Intent(this, TesseraFocusService::class.java).apply {
+        action = TesseraFocusService.ACTION_HIDE_BUBBLE
+      }
+      try {
+        startService(hide)
+      } catch (_: Exception) {
+      }
+    }
+    attachedWebView?.post {
+      attachedWebView?.evaluateJavascript(
+        "window.dispatchEvent(new Event('focus'))",
+        null
+      )
+    }
   }
 
   override fun onConfigurationChanged(newConfig: Configuration) {
@@ -111,6 +176,22 @@ class MainActivity : TauriActivity() {
     }
   }
 
+  override fun onRequestPermissionsResult(
+    requestCode: Int,
+    permissions: Array<out String>,
+    grantResults: IntArray
+  ) {
+    super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    if (requestCode == reqPostNotifications) {
+      attachedWebView?.post {
+        attachedWebView?.evaluateJavascript(
+          "window.dispatchEvent(new Event('focus'))",
+          null
+        )
+      }
+    }
+  }
+
   override fun onPause() {
     super.onPause()
     flushPendingWebWrites()
@@ -119,6 +200,117 @@ class MainActivity : TauriActivity() {
   override fun onStop() {
     super.onStop()
     flushPendingWebWrites()
+    if (suppressNextBubbleOnStop) {
+      suppressNextBubbleOnStop = false
+      return
+    }
+    if (TesseraFocusService.isTimerActive() && TesseraFocusService.isFloatingBubbleEnabled(this)) {
+      val show = Intent(this, TesseraFocusService::class.java).apply {
+        action = TesseraFocusService.ACTION_SHOW_BUBBLE
+      }
+      try {
+        startService(show)
+      } catch (_: IllegalStateException) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+          show.putExtra(TesseraFocusService.EXTRA_STARTED_AS_FOREGROUND, true)
+          try {
+            ContextCompat.startForegroundService(this, show)
+          } catch (_: Exception) {
+          }
+        }
+      } catch (_: Exception) {
+      }
+    }
+  }
+
+  override fun onDestroy() {
+    focusEventReceiver?.let {
+      try {
+        unregisterReceiver(it)
+      } catch (_: Exception) {
+      }
+      focusEventReceiver = null
+    }
+    super.onDestroy()
+  }
+
+  override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+    val keyCode = event.keyCode
+    val isVolumeKey = keyCode == KeyEvent.KEYCODE_VOLUME_UP ||
+      keyCode == KeyEvent.KEYCODE_VOLUME_DOWN ||
+      keyCode == KeyEvent.KEYCODE_VOLUME_MUTE
+    if (isVolumeKey) {
+      if (TesseraFocusService.isAlarmRinging()) {
+        if (event.action == KeyEvent.ACTION_DOWN) {
+          suppressVolumeKeyUpUntilMs = SystemClock.elapsedRealtime() + 800L
+          silenceRingingAlarm()
+        }
+        return true
+      }
+      if (event.action == KeyEvent.ACTION_UP && SystemClock.elapsedRealtime() <= suppressVolumeKeyUpUntilMs) {
+        return true
+      }
+    }
+    return super.dispatchKeyEvent(event)
+  }
+
+  private fun silenceRingingAlarm() {
+    val dismiss = Intent(this, TesseraFocusService::class.java).apply {
+      action = TesseraFocusService.ACTION_DISMISS_ALARM
+    }
+    try {
+      startService(dismiss)
+    } catch (_: Exception) {
+    }
+    attachedWebView?.post {
+      attachedWebView?.evaluateJavascript(
+        "(function(){ if (typeof window.__tesseraSilenceAlarm === 'function') window.__tesseraSilenceAlarm(); })()",
+        null
+      )
+    }
+  }
+
+  private fun handleNotificationLaunchIntent(intent: Intent?) {
+    if (intent != null && intent.getBooleanExtra(TesseraFocusService.EXTRA_FROM_NOTIFICATION, false)) {
+      silenceRingingAlarm()
+    }
+  }
+
+  private fun registerFocusEventReceiver() {
+    val receiver = object : BroadcastReceiver() {
+      override fun onReceive(context: Context?, intent: Intent?) {
+        val action = intent?.action ?: return
+        if (TesseraFocusService.ACTION_ALARM_DISMISSED == action) {
+          emitNativeEventToWeb("alarmDismissed", JSONObject())
+        } else if (TesseraFocusService.ACTION_FOCUS_COMPLETED == action) {
+          val title = intent.getStringExtra(TesseraFocusService.EXTRA_TITLE) ?: "Deep Focus"
+          val payload = JSONObject().put("title", title)
+          emitNativeEventToWeb("focusCompleted", payload)
+        }
+      }
+    }
+    focusEventReceiver = receiver
+    val filter = IntentFilter().apply {
+      addAction(TesseraFocusService.ACTION_FOCUS_COMPLETED)
+      addAction(TesseraFocusService.ACTION_ALARM_DISMISSED)
+    }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+    } else {
+      @Suppress("UnspecifiedRegisterReceiverFlag")
+      registerReceiver(receiver, filter)
+    }
+  }
+
+  private fun emitNativeEventToWeb(eventName: String, payload: JSONObject) {
+    val safeName = JSONObject.quote(eventName)
+    val safePayload = payload.toString()
+    attachedWebView?.post {
+      attachedWebView?.evaluateJavascript(
+        "window.__tesseraOnNativeEvent && window.__tesseraOnNativeEvent($safeName, $safePayload);",
+        null
+      )
+    }
   }
 
   private fun flushPendingWebWrites() {
@@ -134,12 +326,14 @@ class MainActivity : TauriActivity() {
     return config.fontScale.coerceIn(0.85f, 1.35f)
   }
 
+  @SuppressLint("JavascriptInterface")
   private fun configureWebView(webView: WebView) {
     if (attachedWebView === webView) return
     attachedWebView = webView
     // Lock WebView textZoom to 100 so Android 14+ non-linear sp scaling never double-multiplies CSS sizes.
     webView.settings.textZoom = 100
     webView.addJavascriptInterface(AndroidBridge(), "LoreweftAndroid")
+    webView.addJavascriptInterface(TesseraAndroidBridge(), "TesseraAndroid")
   }
 
   private fun attachJsBridge(root: View) {
@@ -180,6 +374,18 @@ class MainActivity : TauriActivity() {
     val controller = WindowCompat.getInsetsController(window, decor)
     controller.isAppearanceLightStatusBars = isLight
     controller.isAppearanceLightNavigationBars = isLight
+  }
+
+  private fun openNotificationSettingsFallback() {
+    try {
+      suppressNextBubble()
+      val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+        putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      }
+      startActivity(intent)
+    } catch (_: Exception) {
+    }
   }
 
   inner class AndroidBridge {
@@ -298,6 +504,329 @@ class MainActivity : TauriActivity() {
     fun moveToBack() {
       runOnUiThread {
         moveTaskToBack(true)
+      }
+    }
+  }
+
+  inner class TesseraAndroidBridge {
+    @JavascriptInterface
+    fun updateFocusNotification(
+      running: Boolean,
+      taskTitle: String?,
+      endsAtEpochMs: Double,
+      remainingSec: Int,
+      alarmDurationSec: Int,
+      alarmVolume: Int,
+      alarmPreset: String?,
+      overtimeNudge15m: Boolean,
+      isOvertime: Boolean
+    ): Boolean {
+      val svc = Intent(this@MainActivity, TesseraFocusService::class.java).apply {
+        action = TesseraFocusService.ACTION_UPDATE
+        putExtra(TesseraFocusService.EXTRA_RUNNING, running)
+        putExtra(TesseraFocusService.EXTRA_TITLE, taskTitle ?: "Deep Focus")
+        putExtra(TesseraFocusService.EXTRA_ENDS_AT, endsAtEpochMs.toLong())
+        putExtra(TesseraFocusService.EXTRA_REMAINING_SEC, remainingSec)
+        putExtra(TesseraFocusService.EXTRA_ALARM_DURATION_SEC, alarmDurationSec)
+        putExtra(TesseraFocusService.EXTRA_ALARM_VOLUME, alarmVolume)
+        putExtra(TesseraFocusService.EXTRA_ALARM_PRESET, alarmPreset ?: "chime")
+        putExtra(TesseraFocusService.EXTRA_OVERTIME_NUDGE, overtimeNudge15m)
+        putExtra(TesseraFocusService.EXTRA_IS_OVERTIME, isOvertime)
+      }
+      return try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+          ContextCompat.startForegroundService(this@MainActivity, svc)
+        } else {
+          startService(svc)
+        }
+        true
+      } catch (_: Exception) {
+        false
+      }
+    }
+
+    @JavascriptInterface
+    fun clearFocusNotification() {
+      val svc = Intent(this@MainActivity, TesseraFocusService::class.java).apply {
+        action = TesseraFocusService.ACTION_STOP
+      }
+      try {
+        startService(svc)
+      } catch (_: Exception) {
+      }
+      val alarmManager = getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+      val alarmIntent = Intent(this@MainActivity, TesseraAlarmReceiver::class.java).apply {
+        action = TesseraFocusService.ACTION_ALARM_FIRED
+      }
+      var pendingFlags = PendingIntent.FLAG_NO_CREATE
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        pendingFlags = pendingFlags or PendingIntent.FLAG_IMMUTABLE
+      }
+      try {
+        val pi = PendingIntent.getBroadcast(
+          this@MainActivity,
+          TesseraFocusService.ALARM_PENDING_INTENT_RC,
+          alarmIntent,
+          pendingFlags
+        )
+        if (alarmManager != null && pi != null) {
+          alarmManager.cancel(pi)
+          pi.cancel()
+        }
+      } catch (_: Exception) {
+      }
+      getSharedPreferences(TesseraFocusService.TIMER_STATE_PREFS, Context.MODE_PRIVATE)
+        .edit()
+        .clear()
+        .commit()
+    }
+
+    @JavascriptInterface
+    fun dismissFocusAlarm() {
+      if (!TesseraFocusService.isAlarmRinging() && !TesseraFocusService.isTimerActive()) {
+        return
+      }
+      val svc = Intent(this@MainActivity, TesseraFocusService::class.java).apply {
+        action = TesseraFocusService.ACTION_DISMISS_ALARM
+      }
+      try {
+        startService(svc)
+      } catch (_: IllegalStateException) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+          svc.putExtra(TesseraFocusService.EXTRA_STARTED_AS_FOREGROUND, true)
+          try {
+            ContextCompat.startForegroundService(this@MainActivity, svc)
+          } catch (_: Exception) {
+          }
+        }
+      } catch (_: Exception) {
+      }
+    }
+
+    @JavascriptInterface
+    fun previewFocusAlarm(volume: Int, preset: String?, singleShot: Boolean): Boolean {
+      val clamped = FocusAlarmAudio.clampVolumePercent(volume)
+      if (TesseraFocusService.isCompletionAlarmRinging()) {
+        return false
+      }
+      val svc = Intent(this@MainActivity, TesseraFocusService::class.java).apply {
+        action = TesseraFocusService.ACTION_PREVIEW_ALARM
+        putExtra(TesseraFocusService.EXTRA_ALARM_VOLUME, clamped)
+        putExtra(TesseraFocusService.EXTRA_ALARM_PRESET, preset ?: "chime")
+        putExtra(TesseraFocusService.EXTRA_SINGLE_SHOT, singleShot)
+      }
+      return try {
+        startService(svc)
+        clamped > 0
+      } catch (_: Exception) {
+        false
+      }
+    }
+
+    @JavascriptInterface
+    fun stopPreviewAlarm() {
+      val svc = Intent(this@MainActivity, TesseraFocusService::class.java).apply {
+        action = TesseraFocusService.ACTION_STOP_PREVIEW_ALARM
+      }
+      try {
+        startService(svc)
+      } catch (_: Exception) {
+      }
+    }
+
+    @JavascriptInterface
+    fun saveCustomAlarmAudio(dataUrl: String?): Boolean {
+      return FocusAlarmAudio.saveCustomAudioDataUrl(this@MainActivity, dataUrl)
+    }
+
+    @JavascriptInterface
+    fun isFocusAlarmRingingJson(): String {
+      val rem = TesseraFocusService.getCompletionAlarmRemainingSec()
+      val ringing = rem > 0 && TesseraFocusService.isCompletionAlarmRinging()
+      return JSONObject()
+        .put("ringing", ringing)
+        .put("remainingSec", if (ringing) rem else 0)
+        .toString()
+    }
+
+    @JavascriptInterface
+    fun scheduleBreakAlarm(endsAtEpochMs: Double, label: String?, alarmVolume: Int, alarmPreset: String?) {
+      val svc = Intent(this@MainActivity, TesseraFocusService::class.java).apply {
+        action = TesseraFocusService.ACTION_SCHEDULE_BREAK
+        putExtra(TesseraFocusService.EXTRA_ENDS_AT, endsAtEpochMs.toLong())
+        putExtra(TesseraFocusService.EXTRA_TITLE, label ?: "Recharge Break")
+        putExtra(TesseraFocusService.EXTRA_ALARM_VOLUME, FocusAlarmAudio.clampVolumePercent(alarmVolume))
+        putExtra(TesseraFocusService.EXTRA_ALARM_PRESET, alarmPreset ?: "chime")
+      }
+      try {
+        startService(svc)
+      } catch (_: Exception) {
+      }
+    }
+
+    @JavascriptInterface
+    fun cancelBreakAlarm() {
+      FocusAlarmScheduler.cancelBreakAlarm(this@MainActivity)
+      if (TesseraFocusService.isTimerActive() || TesseraFocusService.isAlarmRinging()) {
+        val svc = Intent(this@MainActivity, TesseraFocusService::class.java).apply {
+          action = TesseraFocusService.ACTION_CANCEL_BREAK
+        }
+        try {
+          startService(svc)
+        } catch (_: Exception) {
+        }
+      }
+    }
+
+    @JavascriptInterface
+    fun updateAlarmVolume(volume: Int) {
+      if (!TesseraFocusService.isAlarmRinging()) return
+      val svc = Intent(this@MainActivity, TesseraFocusService::class.java).apply {
+        action = TesseraFocusService.ACTION_UPDATE_ALARM_VOLUME
+        putExtra(TesseraFocusService.EXTRA_ALARM_VOLUME, FocusAlarmAudio.clampVolumePercent(volume))
+      }
+      try {
+        startService(svc)
+      } catch (_: Exception) {
+      }
+    }
+
+    @JavascriptInterface
+    fun hasNotificationPermission(): Boolean {
+      return Build.VERSION.SDK_INT < 33 ||
+        checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    }
+
+    @JavascriptInterface
+    fun requestNotificationPermission() {
+      runOnUiThread {
+        if (Build.VERSION.SDK_INT < 33) return@runOnUiThread
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+          return@runOnUiThread
+        }
+        val prefs = getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+        val previouslyPrompted = prefs.getBoolean(keyNotifPrompted, false)
+        val shouldShowRationale = ActivityCompat.shouldShowRequestPermissionRationale(
+          this@MainActivity,
+          Manifest.permission.POST_NOTIFICATIONS
+        )
+        if (previouslyPrompted && !shouldShowRationale) {
+          openNotificationSettingsFallback()
+          return@runOnUiThread
+        }
+        prefs.edit().putBoolean(keyNotifPrompted, true).apply()
+        ActivityCompat.requestPermissions(
+          this@MainActivity,
+          arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+          reqPostNotifications
+        )
+      }
+    }
+
+    @JavascriptInterface
+    fun hasExactAlarmPermission(): Boolean {
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return true
+      val am = getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return false
+      return am.canScheduleExactAlarms()
+    }
+
+    @JavascriptInterface
+    fun requestExactAlarmPermission() {
+      runOnUiThread {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return@runOnUiThread
+        val am = getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return@runOnUiThread
+        if (!am.canScheduleExactAlarms()) {
+          suppressNextBubble()
+          try {
+            val intent = Intent(
+              Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+              Uri.parse("package:$packageName")
+            ).apply {
+              addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+          } catch (_: Exception) {
+          }
+        }
+      }
+    }
+
+    @JavascriptInterface
+    fun hasOverlayPermission(): Boolean {
+      return Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this@MainActivity)
+    }
+
+    @JavascriptInterface
+    fun requestOverlayPermission() {
+      runOnUiThread {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this@MainActivity)) {
+          suppressNextBubble()
+          try {
+            val intent = Intent(
+              Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+              Uri.parse("package:$packageName")
+            ).apply {
+              addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+          } catch (_: Exception) {
+          }
+        }
+      }
+    }
+
+    @JavascriptInterface
+    fun isIgnoringBatteryOptimizations(): Boolean {
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+      val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return false
+      return pm.isIgnoringBatteryOptimizations(packageName)
+    }
+
+    @JavascriptInterface
+    fun requestIgnoreBatteryOptimizations() {
+      runOnUiThread {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return@runOnUiThread
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return@runOnUiThread
+        if (!pm.isIgnoringBatteryOptimizations(packageName)) {
+          suppressNextBubble()
+          try {
+            @SuppressLint("BatteryLife")
+            val intent = Intent(
+              Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+              Uri.parse("package:$packageName")
+            ).apply {
+              addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+          } catch (_: Exception) {
+            try {
+              val fallback = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+              }
+              startActivity(fallback)
+            } catch (_: Exception) {
+            }
+          }
+        }
+      }
+    }
+
+    @JavascriptInterface
+    fun isFloatingBubbleEnabled(): Boolean {
+      return TesseraFocusService.isFloatingBubbleEnabled(this@MainActivity)
+    }
+
+    @JavascriptInterface
+    fun setFloatingBubbleEnabled(enabled: Boolean) {
+      TesseraFocusService.setFloatingBubbleEnabled(this@MainActivity, enabled)
+      if (!enabled && TesseraFocusService.isTimerActive()) {
+        val hide = Intent(this@MainActivity, TesseraFocusService::class.java).apply {
+          action = TesseraFocusService.ACTION_HIDE_BUBBLE
+        }
+        try {
+          startService(hide)
+        } catch (_: Exception) {
+        }
       }
     }
   }

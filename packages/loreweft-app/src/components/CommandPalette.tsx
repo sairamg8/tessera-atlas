@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Search, X } from "lucide-react";
+import { getLoreweftPortalTarget } from "../lib/portalHost";
 import { THEME_OPTIONS, useVaultStore } from "../store/useVaultStore";
 
 interface CommandPaletteProps {
@@ -54,7 +56,7 @@ export function CommandPalette({ open, onClose, onOpenSync, onOpenSettings }: Co
         }
         return {
           id: `note-${n.id}`,
-          label: n.title,
+          label: n.title || "Untitled Note",
           sub,
           run: () => setActiveNote(n.id, true),
         };
@@ -63,7 +65,7 @@ export function CommandPalette({ open, onClose, onOpenSync, onOpenSettings }: Co
     ...[
       { id: "cmd-daily", label: "Open Today's Daily Note", sub: "Command · Auto carry-forward", run: () => openDailyNote() },
       { id: "cmd-tomorrow", label: "Plan Tomorrow's Daily Note", sub: "Command · Schedule ahead", run: () => openTomorrowNote() },
-      { id: "cmd-new", label: "Create New Note", sub: "Command", run: () => createNote(folders.includes("Inbox") ? "Inbox" : folders[0] || "Inbox", "Untitled Note") },
+      { id: "cmd-new", label: "Create New Note", sub: "Command", run: () => createNote(folders.includes("Inbox") ? "Inbox" : folders[0] || "Inbox", "") },
       { id: "cmd-files", label: "Open Files & Attachment Manager", sub: "View · Upload / Orphans", run: () => setMode("attachments") },
       {
         id: "cmd-settings",
@@ -121,13 +123,13 @@ export function CommandPalette({ open, onClose, onOpenSync, onOpenSettings }: Co
     }
   };
 
-  return (
+  return createPortal(
     <div
       onClick={onClose}
       style={{
         position: "fixed",
         inset: 0,
-        zIndex: 100,
+        zIndex: 1000,
         background: "rgba(0, 0, 0, 0.45)",
         backdropFilter: "blur(3px)",
         display: "flex",
@@ -251,6 +253,7 @@ export function CommandPalette({ open, onClose, onOpenSync, onOpenSettings }: Co
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    getLoreweftPortalTarget()
   );
 }

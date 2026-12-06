@@ -97,6 +97,8 @@ export function AppAuxPanels({
               allItems={snapshot.items}
               sessions={workspaceSessions}
               workspaces={snapshot.workspaces}
+              selectedDateIso={prefs.selectedDateIso ?? null}
+              onSelectDate={(iso) => setPrefs((p) => ({ ...p, selectedDateIso: iso }))}
               onSelectItem={(id) => void openItemInZen(id)}
               onUpdateItem={applyItemUpdateWithWip}
             />

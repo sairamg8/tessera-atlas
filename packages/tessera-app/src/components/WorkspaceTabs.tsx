@@ -8,6 +8,7 @@ interface WorkspaceTabsProps {
   items: TesseraItem[];
   activeWorkspaceId: string;
   timeFilter: TimeFilter;
+  selectedDateIso?: string | null;
   showTimeRibbon: boolean;
   filteredCount: number;
   totalInWorkspace: number;
@@ -16,6 +17,7 @@ interface WorkspaceTabsProps {
   onSelectWorkspace: (id: string) => void;
   onCreateWorkspace: () => void;
   onSelectTimeFilter: (tf: TimeFilter) => void;
+  onClearDateFilter?: () => void;
 }
 
 const TIME_OPTIONS: Array<{ key: TimeFilter; label: string }> = [
@@ -32,6 +34,7 @@ export function WorkspaceTabs({
   items,
   activeWorkspaceId,
   timeFilter,
+  selectedDateIso = null,
   showTimeRibbon,
   filteredCount,
   totalInWorkspace,
@@ -39,7 +42,8 @@ export function WorkspaceTabs({
   onToggleSingleWip,
   onSelectWorkspace,
   onCreateWorkspace,
-  onSelectTimeFilter
+  onSelectTimeFilter,
+  onClearDateFilter
 }: WorkspaceTabsProps) {
   const [wsOpen, setWsOpen] = useState(false);
   const [timeOpen, setTimeOpen] = useState(false);
@@ -73,7 +77,9 @@ export function WorkspaceTabs({
             : { id: ALL_WORKSPACES_ID, icon: "🌐", name: "All Workspaces", count: activeItems.length };
         })();
 
-  const currentTimeLabel = TIME_OPTIONS.find((t) => t.key === timeFilter)?.label ?? "Today";
+  const currentTimeLabel = selectedDateIso
+    ? selectedDateIso
+    : (TIME_OPTIONS.find((t) => t.key === timeFilter)?.label ?? "Today");
   const scopedItems =
     activeWorkspaceId === ALL_WORKSPACES_ID
       ? activeItems
@@ -191,6 +197,17 @@ export function WorkspaceTabs({
               </div>
             )}
           </div>
+        )}
+
+        {showTimeRibbon && selectedDateIso && onClearDateFilter && (
+          <button
+            type="button"
+            className="ws-tab"
+            onClick={onClearDateFilter}
+            title="Clear selected Focus Activity date filter"
+          >
+            <span>Date: {selectedDateIso} ×</span>
+          </button>
         )}
 
         {showTimeRibbon && (

@@ -13,42 +13,24 @@ import TableRow from "@tiptap/extension-table-row";
 import TableCell from "@tiptap/extension-table-cell";
 import TableHeader from "@tiptap/extension-table-header";
 import Link from "@tiptap/extension-link";
-import {
-  ArrowDown,
-  ArrowUp,
-  Calendar,
-  CheckSquare,
-  ChevronDown,
-  ChevronRight,
-  Copy,
-  GripVertical,
-  Heading2,
-  Link2,
-  Paperclip,
-  Plus,
-  Redo2,
-  Search,
-  Star,
-  Trash2,
-  Undo2,
-  X,
-} from "lucide-react";
+import { Pin, Plus, Star } from "lucide-react";
 import { getAttachmentKind } from "../lib/assetResolver";
-import { addDaysToDateStr, formatLocalDate } from "../lib/dailyTasks";
 import { editorJsonToMarkdown, markdownToEditorHtml } from "../lib/editorMarkdown";
 import { isAndroidTauriRuntime, isDesktopRuntime, triggerAndroidHaptic } from "../lib/nativeVault";
 import { useVaultStore } from "../store/useVaultStore";
-import type { NoteStatus } from "../types/vault";
 import { BubbleToolbar } from "./editor/BubbleToolbar";
 import { Callout, type CalloutKind } from "./editor/CalloutExtension";
+import { BlockGutterMenu, EditorContextBars } from "./editor/EditorContextBars";
+import { EditorFindBar } from "./editor/EditorFindBar";
+import { EditorPropertiesPanel } from "./editor/EditorPropertiesPanel";
 import { MediaAttachment } from "./editor/MediaAttachmentExtension";
+import { MobileEditorBar } from "./editor/MobileEditorBar";
 import { SlashMenu, type MediaUploadKind } from "./editor/SlashMenu";
 import { TaskBadgeDecorator } from "./editor/TaskBadgeExtension";
 import { WikilinkDecorator } from "./editor/WikilinkExtension";
 import { WikilinkMenu } from "./editor/WikilinkMenu";
 
 const DOC_ICONS = ["📝", "🧭", "⚡", "🧠", "📐", "📌", "📚", "🚀", "🔬", "🎨"];
-const CALLOUT_KINDS: CalloutKind[] = ["tip", "note", "info", "warning", "danger"];
 
 export function PageEditor() {
   const {
@@ -61,6 +43,7 @@ export function PageEditor() {
     renameNoteAndLinks,
     deleteNote,
     toggleFavoriteNote,
+    togglePinNote,
     setActiveNote,
     createNote,
     uploadAttachmentFile,
@@ -73,13 +56,13 @@ export function PageEditor() {
   const activeWs = workspaces.find((w) => w.id === activeWorkspaceId);
   const isLocalDisk = activeWs?.storageKind === "local-folder";
 
-  // Always-fresh refs to eliminate stale closure bugs inside useEditor callbacks (P0 #1)
   const activeNoteRef = useRef(note);
   activeNoteRef.current = note;
   const notesRef = useRef(notes);
   notesRef.current = notes;
   const fileInputRef = useRef<HTMLInputElement>(null);
   const findInputRef = useRef<HTMLInputElement>(null);
+  const titleInputRef = useRef<HTMLInputElement>(null);
   const popupInteractingRef = useRef(false);
   const blurTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const uploadHandlerRef = useRef<(files: File[], pos?: number) => Promise<void>>(async () => {});
@@ -206,7 +189,6 @@ export function PageEditor() {
         mousedown: (_view, event) => {
           const target = getWikilinkFromTarget(event.target);
           if (!target) return false;
-          // Prevent caret placement inside [[wikilink]] pill on click
           event.preventDefault();
           return true;
         },
@@ -269,7 +251,6 @@ export function PageEditor() {
       const currentNote = activeNoteRef.current;
       if (suppressSyncRef.current || !currentNote) return;
 
-      // 1. Detect /slash command and [[wikilink trigger (disabled inside codeBlock)
       const { from, empty } = ed.state.selection;
       if (empty && !ed.isActive("codeBlock")) {
         const $from = ed.state.selection.$from;
@@ -311,7 +292,6 @@ export function PageEditor() {
         setWikiState((s) => (s.open ? { ...s, open: false } : s));
       }
 
-      // 2. Persist Markdown back to the ALWAYS-CURRENT active note
       const md = editorJsonToMarkdown(ed.getJSON());
       lastSyncedRef.current = { id: currentNote.id, body: md };
       if (md !== currentNote.body) {
@@ -320,7 +300,6 @@ export function PageEditor() {
     },
   });
 
-  // Reset local editor chrome state when switching notes
   useEffect(() => {
     setTitleDraft(note?.title ?? "");
     setFolderDraft(note?.folder ?? "Inbox");
@@ -333,9 +312,14 @@ export function PageEditor() {
     setBlockMenuOpen(false);
     setNewPropKey("");
     setNewPropVal("");
+    if (note && !note.title.trim() && !note.body.trim()) {
+      const raf = window.requestAnimationFrame(() => {
+        titleInputRef.current?.focus();
+      });
+      return () => window.cancelAnimationFrame(raf);
+    }
   }, [note?.id]);
 
-  // Keep local drafts synced on external metadata updates (e.g. folder rename or cloud pull)
   useEffect(() => {
     if (!note) return;
     setTitleDraft(note.title);
@@ -349,7 +333,6 @@ export function PageEditor() {
     setTagsDraft(note.tags.join(", "));
   }, [note?.tags.join(", ")]);
 
-  // Sync editor content on note switch (clean Undo history reset!) OR external body update
   useEffect(() => {
     if (!editor || !note) return;
     const sameNote = lastSyncedRef.current.id === note.id;
@@ -361,7 +344,6 @@ export function PageEditor() {
       container.innerHTML = html;
       const parsedDoc = PmDOMParser.fromSchema(editor.schema).parse(container);
       if (!sameNote) {
-        // Fresh EditorState isolates ProseMirror undo/redo history per note (prevents cross-note Ctrl+Z leak)
         const freshState = EditorState.create({
           schema: editor.schema,
           doc: parsedDoc,
@@ -382,7 +364,6 @@ export function PageEditor() {
     }
   }, [editor, note?.id, note?.body]);
 
-  // Android predictive back & Escape: close editor popovers / find bar before leaving the page
   useEffect(() => {
     const onBack = (e: Event) => {
       if (slashState.open) {
@@ -423,7 +404,6 @@ export function PageEditor() {
     };
   }, [slashState.open, wikiState.open, iconPickerOpen, blockMenuOpen, findOpen]);
 
-  // Upload one or more files and insert MediaAttachment blocks cleanly into TipTap
   const uploadAndInsertFiles = useCallback(
     async (files: File[], insertPos?: number) => {
       if (!editor || files.length === 0) return;
@@ -520,7 +500,6 @@ export function PageEditor() {
     [editor, importDesktopAttachments, isLocalDisk, updateNote]
   );
 
-  // Track hovered top-level block for AFFiNE left gutter (+ / ⋮⋮)
   const handleMouseMove = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
       if (!editor || !editorWrapRef.current || blockMenuOpen) return;
@@ -629,7 +608,6 @@ export function PageEditor() {
     setBlockMenuOpen(false);
   };
 
-  // In-page Find & Replace shortcut (Ctrl/Cmd+F)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "f") {
@@ -664,9 +642,10 @@ export function PageEditor() {
           </div>
           <div style={{ display: "flex", justifyContent: "center" }}>
             <button
+              type="button"
               className="icon-btn bordered active"
               style={{ padding: "0 16px", fontWeight: 600 }}
-              onClick={() => createNote(folders.includes("Inbox") ? "Inbox" : folders[0] || "Inbox", "Untitled Note")}
+              onClick={() => createNote(folders.includes("Inbox") ? "Inbox" : folders[0] || "Inbox", "")}
             >
               <Plus size={16} /> Create New Note
             </button>
@@ -712,685 +691,275 @@ export function PageEditor() {
   return (
     <div style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
       <div className="page-scroll">
-      {/* In-Page Find & Replace Bar (Ctrl/⌘F) */}
-      {findOpen && (
-        <div
-          style={{
-            position: "sticky",
-            top: 8,
-            zIndex: 45,
-            maxWidth: 680,
-            margin: "0 auto 14px",
-            padding: "8px 12px",
-            borderRadius: 10,
-            background: "var(--bg-elevated)",
-            border: "1px solid var(--border-subtle)",
-            boxShadow: "var(--shadow-md)",
-            display: "flex",
-            alignItems: "center",
-            flexWrap: "wrap",
-            gap: 6,
-            fontSize: "var(--text-meta)",
-          }}
-        >
-          <Search size={13} style={{ color: "var(--text-muted)" }} />
-          <input
-            ref={findInputRef}
-            autoFocus
-            value={findQuery}
-            onChange={(e) => setFindQuery(e.target.value)}
-            placeholder="Find in note…"
-            style={{
-              flex: 1,
-              minWidth: 120,
-              padding: "4px 8px",
-              borderRadius: 6,
-              border: "1px solid var(--border-subtle)",
-              background: "var(--bg-surface)",
-              outline: "none",
-            }}
+        {findOpen && (
+          <EditorFindBar
+            inputRef={findInputRef}
+            findQuery={findQuery}
+            replaceQuery={replaceQuery}
+            matchCount={findMatchCount}
+            onChangeFind={setFindQuery}
+            onChangeReplace={setReplaceQuery}
+            onReplaceAll={handleReplaceAll}
+            onClose={() => setFindOpen(false)}
           />
-          <span className="lw-tabular" style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-micro)", color: "var(--text-muted)" }}>
-            {findMatchCount} match{findMatchCount === 1 ? "" : "es"}
-          </span>
-          <input
-            value={replaceQuery}
-            onChange={(e) => setReplaceQuery(e.target.value)}
-            placeholder="Replace with…"
-            style={{
-              flex: 1,
-              minWidth: 120,
-              padding: "4px 8px",
-              borderRadius: 6,
-              border: "1px solid var(--border-subtle)",
-              background: "var(--bg-surface)",
-              outline: "none",
-            }}
-          />
-          <button
-            className="icon-btn bordered"
-            disabled={findMatchCount === 0}
-            onClick={handleReplaceAll}
-            style={{ height: 26, fontSize: "var(--text-meta)" }}
-          >
-            Replace All
-          </button>
-          <button className="icon-btn" onClick={() => setFindOpen(false)} title="Close (Esc)">
-            <X size={14} />
-          </button>
-        </div>
-      )}
+        )}
 
-      <article className="lore-prose">
-        {/* Doc Icon + Controlled Title + Favorite Star */}
-        <div style={{ display: "flex", alignItems: "center", gap: 10, position: "relative" }}>
-          <button
-            onClick={() => setIconPickerOpen((v) => !v)}
-            title="Choose document icon"
-            style={{
-              fontSize: 28,
-              lineHeight: 1,
-              background: "none",
-              border: "none",
-              cursor: "pointer",
-              padding: "2px 4px",
-              borderRadius: 8,
-            }}
-          >
-            {note.icon ?? "📝"}
-          </button>
-          {iconPickerOpen && (
-            <div
-              className="affine-floating-menu"
-              style={{
-                position: "absolute",
-                top: 44,
-                left: 0,
-                display: "flex",
-                flexWrap: "wrap",
-                maxWidth: "calc(100vw - 32px)",
-                gap: 4,
-                padding: 6,
-                zIndex: 55,
-              }}
-            >
-              {DOC_ICONS.map((ic) => (
-                <button
-                  key={ic}
-                  onClick={() => {
-                    updateNote(note.id, { icon: ic });
-                    setIconPickerOpen(false);
-                  }}
-                  style={{
-                    fontSize: 18,
-                    padding: "4px 6px",
-                    border: "none",
-                    background: "transparent",
-                    borderRadius: 6,
-                    cursor: "pointer",
-                  }}
-                >
-                  {ic}
-                </button>
-              ))}
-            </div>
-          )}
-
-          <input
-            type="text"
-            className="lore-title-input"
-            value={titleDraft}
-            placeholder="Untitled Note"
-            onChange={(e) => {
-              const val = e.target.value;
-              setTitleDraft(val);
-              updateNote(note.id, { title: val });
-            }}
-            onBlur={() => {
-              renameNoteAndLinks(note.id, titleDraft);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                renameNoteAndLinks(note.id, titleDraft);
-                editor?.chain().focus("start").run();
-              }
-            }}
-          />
-
-          <button
-            className="icon-btn"
-            onClick={() => toggleFavoriteNote(note.id)}
-            title={note.favorite ? "Remove from Favorites" : "Pin to Favorites"}
-            aria-label={note.favorite ? "Remove from Favorites" : "Pin to Favorites"}
-            style={{ color: note.favorite ? "var(--status-warn)" : "var(--text-muted)", flexShrink: 0 }}
-          >
-            <Star size={18} fill={note.favorite ? "currentColor" : "none"} />
-          </button>
-        </div>
-
-        {/* Collapsible Properties Strip + Quick Find trigger */}
-        <div style={{ marginBottom: 18 }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+        <article className="lore-prose">
+          {/* Doc Icon + Controlled Title + Pin + Favorite */}
+          <div style={{ display: "flex", alignItems: "center", gap: 8, position: "relative" }}>
             <button
-              onClick={() => setPropsExpanded((v) => !v)}
+              type="button"
+              onClick={() => setIconPickerOpen((v) => !v)}
+              title="Choose document icon"
               style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 6,
-                padding: "3px 8px",
-                borderRadius: 6,
+                fontSize: 28,
+                lineHeight: 1,
+                background: "none",
                 border: "none",
-                background: "transparent",
-                color: "var(--text-muted)",
-                fontSize: "var(--text-meta)",
                 cursor: "pointer",
+                padding: "2px 4px",
+                borderRadius: 8,
               }}
             >
-              {propsExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-              <span>Properties</span>
-              <span style={{ opacity: 0.7 }}>· {note.status}</span>
-              <span style={{ color: "var(--link)" }}>{note.tags.map((t) => `#${t}`).join(" ")}</span>
+              {note.icon ?? "📝"}
             </button>
-            <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-              <button
-                className="icon-btn"
-                onClick={() => void triggerMediaUpload("all")}
-                title="Attach Image, PDF, Audio, or File (or paste / drag-and-drop)"
-                aria-label="Attach File"
-                style={{ fontSize: "var(--text-meta)", color: "var(--text-muted)" }}
+            {iconPickerOpen && (
+              <div
+                className="affine-floating-menu"
+                style={{
+                  position: "absolute",
+                  top: 44,
+                  left: 0,
+                  display: "flex",
+                  flexWrap: "wrap",
+                  maxWidth: "calc(100vw - 32px)",
+                  gap: 4,
+                  padding: 6,
+                  zIndex: 55,
+                }}
               >
-                <Paperclip size={18} />
-                <span className="only-desktop">Attach</span>
-              </button>
-              <button
-                className="icon-btn"
-                onClick={() => setFindOpen((v) => !v)}
-                title="Find & Replace in Note (Ctrl/⌘F)"
-                aria-label="Find in Note"
-                style={{ fontSize: "var(--text-meta)", color: "var(--text-muted)" }}
-              >
-                <Search size={18} />
-              </button>
-            </div>
-          </div>
-
-          {propsExpanded && (
-            <div className="properties-card" style={{ marginTop: 8, marginBottom: 4 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", color: "var(--text-muted)", fontSize: "var(--text-micro)" }}>
-                <span style={{ fontFamily: "var(--font-mono)" }}>id: {note.id}</span>
-                <button
-                  className="icon-btn"
-                  onClick={() => deleteNote(note.id)}
-                  title="Move note to Trash"
-                  aria-label="Move note to Trash"
-                  style={{ color: "var(--status-warn)", padding: 4 }}
-                >
-                  <Trash2 size={14} />
-                </button>
-              </div>
-              <div className="prop-grid">
-                <div className="prop-cell">
-                  <span style={{ color: "var(--text-secondary)" }}>status</span>
-                  <select
-                    value={note.status}
-                    onChange={(e) => updateNote(note.id, { status: e.target.value as NoteStatus })}
-                    style={{ background: "transparent", border: "none", fontWeight: 600, cursor: "pointer", outline: "none" }}
+                {DOC_ICONS.map((ic) => (
+                  <button
+                    type="button"
+                    key={ic}
+                    onClick={() => {
+                      updateNote(note.id, { icon: ic });
+                      setIconPickerOpen(false);
+                    }}
+                    style={{
+                      fontSize: 18,
+                      padding: "4px 6px",
+                      border: "none",
+                      background: "transparent",
+                      borderRadius: 6,
+                      cursor: "pointer",
+                    }}
                   >
-                    <option value="backlog">backlog</option>
-                    <option value="in-progress">in-progress</option>
-                    <option value="done">done</option>
-                  </select>
-                </div>
-                <div className="prop-cell">
-                  <span style={{ color: "var(--text-secondary)" }}>folder</span>
-                  <input
-                    type="text"
-                    value={folderDraft}
-                    onChange={(e) => setFolderDraft(e.target.value)}
-                    onBlur={() => {
-                      const next = folderDraft.trim() || "Inbox";
-                      updateNote(note.id, { folder: next });
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        const next = folderDraft.trim() || "Inbox";
-                        updateNote(note.id, { folder: next });
-                      }
-                    }}
-                    style={{ background: "transparent", border: "none", textAlign: "right", fontWeight: 500, width: 110, minWidth: 0, outline: "none" }}
-                  />
-                </div>
-                <div className="prop-cell">
-                  <span style={{ color: "var(--text-secondary)" }}>tags</span>
-                  <input
-                    type="text"
-                    value={tagsDraft}
-                    placeholder="tag1, tag2"
-                    onChange={(e) => setTagsDraft(e.target.value)}
-                    onBlur={() => {
-                      updateNote(note.id, {
-                        tags: tagsDraft
-                          .split(",")
-                          .map((t) => t.trim().replace(/^#/, ""))
-                          .filter(Boolean),
-                      });
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        updateNote(note.id, {
-                          tags: tagsDraft
-                            .split(",")
-                            .map((t) => t.trim().replace(/^#/, ""))
-                            .filter(Boolean),
-                        });
-                      }
-                    }}
-                    style={{ background: "transparent", border: "none", textAlign: "right", color: "var(--link)", fontWeight: 500, width: 130, minWidth: 0, outline: "none" }}
-                  />
-                </div>
-                {Object.entries(note.properties ?? {}).map(([k, v]) => (
-                  <div key={k} className="prop-cell">
-                    <span style={{ color: "var(--text-secondary)" }}>{k}</span>
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-                      <input
-                        type="text"
-                        value={v}
-                        onChange={(e) =>
-                          updateNote(note.id, {
-                            properties: { ...(note.properties ?? {}), [k]: e.target.value },
-                          })
-                        }
-                        style={{ background: "transparent", border: "none", textAlign: "right", fontWeight: 500, width: 96, outline: "none" }}
-                      />
-                      <button
-                        onClick={() => removeCustomProperty(k)}
-                        style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer", padding: 0 }}
-                      >
-                        <X size={11} />
-                      </button>
-                    </span>
-                  </div>
+                    {ic}
+                  </button>
                 ))}
               </div>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
-                <input
-                  value={newPropKey}
-                  onChange={(e) => setNewPropKey(e.target.value)}
-                  placeholder="Custom key (e.g. priority)"
-                  style={{ flex: 1, minWidth: 110, padding: "4px 7px", borderRadius: 6, border: "1px solid var(--border-subtle)", background: "var(--bg-surface)", fontSize: "var(--text-meta)", outline: "none" }}
-                />
-                <input
-                  value={newPropVal}
-                  onChange={(e) => setNewPropVal(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && addCustomProperty()}
-                  placeholder="Value (e.g. P0)"
-                  style={{ flex: 1, minWidth: 100, padding: "4px 7px", borderRadius: 6, border: "1px solid var(--border-subtle)", background: "var(--bg-surface)", fontSize: "var(--text-meta)", outline: "none" }}
-                />
-                <button className="icon-btn bordered" onClick={addCustomProperty} style={{ fontSize: "var(--text-micro)" }}>
-                  + Prop
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
+            )}
 
-        {/* Contextual Table Row/Col Controls Bar (when cursor is inside a Table) */}
-        {inTable && editor && (
-          <div
-            onMouseDown={(e) => e.preventDefault()}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              flexWrap: "wrap",
-              gap: 4,
-              padding: "6px 10px",
-              marginBottom: 12,
-              borderRadius: 9,
-              background: "var(--bg-elevated)",
-              border: "1px solid var(--border-subtle)",
-              fontSize: "var(--text-meta)",
-            }}
-          >
-            <span style={{ color: "var(--text-muted)", fontWeight: 600, marginRight: 4 }}>Table:</span>
-            <button className="icon-btn bordered" style={{ height: 24, fontSize: "var(--text-micro)" }} onClick={() => editor.chain().focus().addRowAfter().run()}>
-              + Row
-            </button>
-            <button className="icon-btn bordered" style={{ height: 24, fontSize: "var(--text-micro)" }} onClick={() => editor.chain().focus().deleteRow().run()}>
-              - Row
-            </button>
-            <button className="icon-btn bordered" style={{ height: 24, fontSize: "var(--text-micro)" }} onClick={() => editor.chain().focus().addColumnAfter().run()}>
-              + Col
-            </button>
-            <button className="icon-btn bordered" style={{ height: 24, fontSize: "var(--text-micro)" }} onClick={() => editor.chain().focus().deleteColumn().run()}>
-              - Col
-            </button>
-            <button className="icon-btn bordered" style={{ height: 24, fontSize: "var(--text-micro)" }} onClick={() => editor.chain().focus().toggleHeaderRow().run()}>
-              Header
-            </button>
+            <input
+              ref={titleInputRef}
+              type="text"
+              className="lore-title-input"
+              value={titleDraft}
+              placeholder="Untitled Note"
+              onChange={(e) => {
+                const val = e.target.value;
+                setTitleDraft(val);
+                updateNote(note.id, { title: val });
+              }}
+              onBlur={() => {
+                renameNoteAndLinks(note.id, titleDraft);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  renameNoteAndLinks(note.id, titleDraft);
+                  editor?.chain().focus("start").run();
+                }
+              }}
+            />
+
             <button
-              className="icon-btn bordered"
-              style={{ height: 24, fontSize: "var(--text-micro)", color: "var(--status-warn)" }}
-              onClick={() => editor.chain().focus().deleteTable().run()}
+              type="button"
+              className="icon-btn"
+              onClick={() => togglePinNote(note.id)}
+              title={note.pinned ? "Unpin from Vault" : "Pin to Vault"}
+              aria-label={note.pinned ? "Unpin from Vault" : "Pin to Vault"}
+              style={{ color: note.pinned ? "var(--accent)" : "var(--text-muted)", flexShrink: 0 }}
             >
-              Delete Table
+              <Pin size={17} />
+            </button>
+
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={() => toggleFavoriteNote(note.id)}
+              title={note.favorite ? "Remove from Favorites" : "Add to Favorites"}
+              aria-label={note.favorite ? "Remove from Favorites" : "Add to Favorites"}
+              style={{ color: note.favorite ? "var(--status-warn)" : "var(--text-muted)", flexShrink: 0 }}
+            >
+              <Star size={18} fill={note.favorite ? "currentColor" : "none"} />
             </button>
           </div>
-        )}
 
-        {/* Contextual Callout Kind Switcher (when cursor is inside a Callout) */}
-        {inCallout && editor && (
+          <EditorPropertiesPanel
+            note={note}
+            expanded={propsExpanded}
+            onToggleExpanded={() => setPropsExpanded((v) => !v)}
+            folderDraft={folderDraft}
+            setFolderDraft={setFolderDraft}
+            tagsDraft={tagsDraft}
+            setTagsDraft={setTagsDraft}
+            newPropKey={newPropKey}
+            setNewPropKey={setNewPropKey}
+            newPropVal={newPropVal}
+            setNewPropVal={setNewPropVal}
+            onUpdateNote={updateNote}
+            onDeleteNote={deleteNote}
+            onAddCustomProperty={addCustomProperty}
+            onRemoveCustomProperty={removeCustomProperty}
+            onAttachClick={() => void triggerMediaUpload("all")}
+            onToggleFind={() => setFindOpen((v) => !v)}
+          />
+
+          {editor && (
+            <EditorContextBars
+              editor={editor}
+              inTable={inTable}
+              inCallout={inCallout}
+              activeCalloutKind={activeCalloutKind}
+            />
+          )}
+
           <div
-            onMouseDown={(e) => e.preventDefault()}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              flexWrap: "wrap",
-              gap: 5,
-              padding: "5px 10px",
-              marginBottom: 12,
-              borderRadius: 9,
-              background: "var(--bg-elevated)",
-              border: "1px solid var(--border-subtle)",
-              fontSize: "var(--text-meta)",
+            ref={editorWrapRef}
+            className="affine-editor-wrap"
+            onMouseMove={handleMouseMove}
+            onMouseLeave={() => {
+              if (!blockMenuOpen) setGutterTop(null);
             }}
+            onDragOver={(e) => {
+              if (e.dataTransfer?.types?.includes("Files")) {
+                e.preventDefault();
+                setDragOverEditor(true);
+              }
+            }}
+            onDragLeave={() => setDragOverEditor(false)}
+            style={
+              dragOverEditor
+                ? {
+                    outline: "2px dashed var(--accent)",
+                    outlineOffset: 8,
+                    borderRadius: 12,
+                  }
+                : undefined
+            }
           >
-            <span style={{ color: "var(--text-muted)", fontWeight: 600 }}>Callout Type:</span>
-            {CALLOUT_KINDS.map((k) => (
-              <button
-                key={k}
-                className={`icon-btn bordered ${activeCalloutKind === k ? "active" : ""}`}
-                style={{ height: 24, fontSize: "var(--text-micro)", textTransform: "capitalize" }}
-                onClick={() => editor.chain().focus().updateAttributes("callout", { kind: k }).run()}
-              >
-                {k}
-              </button>
-            ))}
-          </div>
-        )}
+            {gutterTop !== null && (
+              <BlockGutterMenu
+                gutterTop={gutterTop}
+                blockMenuOpen={blockMenuOpen}
+                onToggleMenu={() => setBlockMenuOpen((v) => !v)}
+                onInsertBlockAndSlash={insertBlockAndSlash}
+                onMoveBlock={moveHoveredBlock}
+                onDuplicateBlock={duplicateHoveredBlock}
+                onTurnBlockInto={turnHoveredBlockInto}
+                onDeleteBlock={deleteHoveredBlock}
+              />
+            )}
 
-        {/* TipTap / ProseMirror AFFiNE-Style Rich Block Surface (expanded left hit zone for gutter) */}
-        <div
-          ref={editorWrapRef}
-          className="affine-editor-wrap"
-          onMouseMove={handleMouseMove}
-          onMouseLeave={() => {
-            if (!blockMenuOpen) setGutterTop(null);
-          }}
-          onDragOver={(e) => {
-            if (e.dataTransfer?.types?.includes("Files")) {
-              e.preventDefault();
-              setDragOverEditor(true);
+            <EditorContent editor={editor} />
+          </div>
+        </article>
+
+        {editor && <BubbleToolbar editor={editor} />}
+
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          accept={uploadAccept}
+          style={{ display: "none" }}
+          onChange={(e) => {
+            if (e.target.files?.length) {
+              void uploadAndInsertFiles(Array.from(e.target.files));
+              e.target.value = "";
             }
           }}
-          onDragLeave={() => setDragOverEditor(false)}
-          style={
-            dragOverEditor
-              ? {
-                  outline: "2px dashed var(--accent)",
-                  outlineOffset: 8,
-                  borderRadius: 12,
-                }
-              : undefined
-          }
-        >
-          {/* Floating Left Gutter (+ and ⋮⋮ handle on hovered block) */}
-          {gutterTop !== null && (
-            <div
-              className="affine-block-gutter"
-              style={{ top: gutterTop }}
-              onMouseDown={(e) => e.preventDefault()}
-            >
-              <button
-                className="affine-gutter-btn"
-                title="Insert block below (/)"
-                onClick={insertBlockAndSlash}
-              >
-                <Plus size={14} />
-              </button>
-              <button
-                className="affine-gutter-btn"
-                title="Block actions (Move, Duplicate, Turn into, Delete)"
-                onClick={() => setBlockMenuOpen((v) => !v)}
-              >
-                <GripVertical size={14} />
-              </button>
+        />
 
-              {blockMenuOpen && (
-                <div
-                  className="affine-floating-menu"
-                  style={{
-                    position: "absolute",
-                    top: 26,
-                    left: 0,
-                    width: 196,
-                    padding: 6,
-                    zIndex: 70,
-                  }}
-                >
-                  <button className="affine-menu-item" onClick={() => moveHoveredBlock(-1)}>
-                    <ArrowUp size={13} /> <span style={{ fontSize: "var(--text-meta)" }}>Move Up</span>
-                  </button>
-                  <button className="affine-menu-item" onClick={() => moveHoveredBlock(1)}>
-                    <ArrowDown size={13} /> <span style={{ fontSize: "var(--text-meta)" }}>Move Down</span>
-                  </button>
-                  <button className="affine-menu-item" onClick={duplicateHoveredBlock}>
-                    <Copy size={13} /> <span style={{ fontSize: "var(--text-meta)" }}>Duplicate</span>
-                  </button>
-                  <div style={{ height: 1, background: "var(--border-subtle)", margin: "4px 0" }} />
-                  <div style={{ padding: "2px 8px", fontSize: "var(--text-micro)", color: "var(--text-muted)", textTransform: "uppercase" }}>
-                    Turn Into
-                  </div>
-                  <button className="affine-menu-item" onClick={() => turnHoveredBlockInto("paragraph")}>
-                    <span style={{ fontSize: "var(--text-meta)" }}>Text</span>
-                  </button>
-                  <button className="affine-menu-item" onClick={() => turnHoveredBlockInto("h1")}>
-                    <span style={{ fontSize: "var(--text-meta)" }}>Heading 1</span>
-                  </button>
-                  <button className="affine-menu-item" onClick={() => turnHoveredBlockInto("h2")}>
-                    <span style={{ fontSize: "var(--text-meta)" }}>Heading 2</span>
-                  </button>
-                  <button className="affine-menu-item" onClick={() => turnHoveredBlockInto("todo")}>
-                    <span style={{ fontSize: "var(--text-meta)" }}>To-do List</span>
-                  </button>
-                  <button className="affine-menu-item" onClick={() => turnHoveredBlockInto("bullet")}>
-                    <span style={{ fontSize: "var(--text-meta)" }}>Bulleted List</span>
-                  </button>
-                  <button className="affine-menu-item" onClick={() => turnHoveredBlockInto("code")}>
-                    <span style={{ fontSize: "var(--text-meta)" }}>Code Block</span>
-                  </button>
-                  <div style={{ height: 1, background: "var(--border-subtle)", margin: "4px 0" }} />
-                  <button className="affine-menu-item" onClick={deleteHoveredBlock} style={{ color: "var(--status-warn)" }}>
-                    <Trash2 size={13} /> <span style={{ fontSize: "var(--text-meta)" }}>Delete Block</span>
-                  </button>
-                </div>
-              )}
-            </div>
+        <div
+          onPointerDownCapture={() => {
+            popupInteractingRef.current = true;
+          }}
+          onPointerUpCapture={() => {
+            setTimeout(() => {
+              popupInteractingRef.current = false;
+            }, 120);
+          }}
+          onTouchStartCapture={() => {
+            popupInteractingRef.current = true;
+          }}
+          onTouchEndCapture={() => {
+            setTimeout(() => {
+              popupInteractingRef.current = false;
+            }, 180);
+          }}
+        >
+          {editor && (
+            <SlashMenu
+              editor={editor}
+              open={slashState.open}
+              query={slashState.query}
+              position={slashState.position}
+              slashRange={slashState.range}
+              onClose={() => setSlashState((s) => ({ ...s, open: false }))}
+              onUploadMedia={(kind) => void triggerMediaUpload(kind)}
+              onOpenWikilink={() => {
+                const pos = editor.state.selection.from;
+                const coords = editor.view.coordsAtPos(pos);
+                setWikiState({
+                  open: true,
+                  query: "",
+                  position: { top: coords.bottom, left: coords.left },
+                  range: { from: pos - 2, to: pos },
+                });
+              }}
+            />
           )}
 
-          <EditorContent editor={editor} />
+          {editor && (
+            <WikilinkMenu
+              editor={editor}
+              open={wikiState.open}
+              query={wikiState.query}
+              position={wikiState.position}
+              range={wikiState.range}
+              onClose={() => setWikiState((s) => ({ ...s, open: false }))}
+            />
+          )}
         </div>
-      </article>
-
-      {/* Floating AFFiNE Selection Bubble Toolbar */}
-      {editor && <BubbleToolbar editor={editor} />}
-
-      {/* Hidden Web/Mobile File Input for Slash & Attach Uploads */}
-      <input
-        ref={fileInputRef}
-        type="file"
-        multiple
-        accept={uploadAccept}
-        style={{ display: "none" }}
-        onChange={(e) => {
-          if (e.target.files?.length) {
-            void uploadAndInsertFiles(Array.from(e.target.files));
-            e.target.value = "";
-          }
-        }}
-      />
-
-      {/* Floating AFFiNE / Slash Command & [[ Wikilink Menus (touch-safe interaction guard) */}
-      <div
-        onPointerDownCapture={() => {
-          popupInteractingRef.current = true;
-        }}
-        onPointerUpCapture={() => {
-          setTimeout(() => {
-            popupInteractingRef.current = false;
-          }, 120);
-        }}
-        onTouchStartCapture={() => {
-          popupInteractingRef.current = true;
-        }}
-        onTouchEndCapture={() => {
-          setTimeout(() => {
-            popupInteractingRef.current = false;
-          }, 180);
-        }}
-      >
-        {editor && (
-          <SlashMenu
-            editor={editor}
-            open={slashState.open}
-            query={slashState.query}
-            position={slashState.position}
-            slashRange={slashState.range}
-            onClose={() => setSlashState((s) => ({ ...s, open: false }))}
-            onUploadMedia={(kind) => void triggerMediaUpload(kind)}
-            onOpenWikilink={() => {
-              const pos = editor.state.selection.from;
-              const coords = editor.view.coordsAtPos(pos);
-              setWikiState({
-                open: true,
-                query: "",
-                position: { top: coords.bottom, left: coords.left },
-                range: { from: pos - 2, to: pos },
-              });
-            }}
-          />
-        )}
-
-        {editor && (
-          <WikilinkMenu
-            editor={editor}
-            open={wikiState.open}
-            query={wikiState.query}
-            position={wikiState.position}
-            range={wikiState.range}
-            onClose={() => setWikiState((s) => ({ ...s, open: false }))}
-          />
-        )}
-      </div>
       </div>
 
-      {/* Android / Mobile Uniform 48dp Formatting Toolbar (shown on <= 768px) */}
       {editor && (
-        <div
-          className="mobile-editor-bar"
-          onMouseDown={(e) => e.preventDefault()}
-          aria-label="Mobile Editor Actions"
-        >
-          <button
-            className="mobile-editor-chip"
-            onClick={() => {
-              triggerAndroidHaptic("tick");
-              insertBlockAndSlash();
-            }}
-            title="Slash commands"
-            aria-label="Slash commands"
-          >
-            <Plus size={20} />
-          </button>
-          <button
-            className="mobile-editor-chip"
-            onClick={() => {
-              triggerAndroidHaptic("tick");
-              editor.chain().focus().toggleHeading({ level: 2 }).run();
-            }}
-            title="Heading 2"
-            aria-label="Heading 2"
-          >
-            <Heading2 size={20} />
-          </button>
-          <button
-            className="mobile-editor-chip"
-            onClick={() => {
-              triggerAndroidHaptic("tick");
-              editor.chain().focus().toggleTaskList().run();
-            }}
-            title="To-do checkbox"
-            aria-label="To-do checkbox"
-          >
-            <CheckSquare size={20} />
-          </button>
-          <button
-            className="mobile-editor-chip"
-            onClick={() => {
-              triggerAndroidHaptic("tick");
-              editor.chain().focus().insertContent("[[").run();
-              const pos = editor.state.selection.from;
-              const coords = editor.view.coordsAtPos(pos);
-              setWikiState({
-                open: true,
-                query: "",
-                position: { top: coords.bottom, left: coords.left },
-                range: { from: pos - 2, to: pos },
-              });
-            }}
-            title="Insert [[Wikilink]]"
-            aria-label="Insert Wikilink"
-          >
-            <Link2 size={20} />
-          </button>
-          <button
-            className="mobile-editor-chip"
-            onClick={() => {
-              triggerAndroidHaptic("tick");
-              const tomorrow = addDaysToDateStr(formatLocalDate(), 1);
-              editor.chain().focus().insertContent(` 📅${tomorrow} `).run();
-            }}
-            title="Schedule for tomorrow"
-            aria-label="Schedule for tomorrow"
-          >
-            <Calendar size={20} />
-          </button>
-          <button
-            className="mobile-editor-chip"
-            onClick={() => {
-              triggerAndroidHaptic("tick");
-              void triggerMediaUpload("all");
-            }}
-            title="Attach image or file"
-            aria-label="Attach image or file"
-          >
-            <Paperclip size={20} />
-          </button>
-          <button
-            className="mobile-editor-chip"
-            onClick={() => {
-              triggerAndroidHaptic("tick");
-              editor.chain().focus().undo().run();
-            }}
-            title="Undo"
-            aria-label="Undo"
-          >
-            <Undo2 size={20} />
-          </button>
-          <button
-            className="mobile-editor-chip"
-            onClick={() => {
-              triggerAndroidHaptic("tick");
-              editor.chain().focus().redo().run();
-            }}
-            title="Redo"
-            aria-label="Redo"
-          >
-            <Redo2 size={20} />
-          </button>
-        </div>
+        <MobileEditorBar
+          editor={editor}
+          onSlashInsert={insertBlockAndSlash}
+          onOpenWikilinkMenu={(pos, coords) =>
+            setWikiState({
+              open: true,
+              query: "",
+              position: coords,
+              range: { from: pos - 2, to: pos },
+            })
+          }
+          onAttachClick={() => void triggerMediaUpload("all")}
+        />
       )}
     </div>
   );

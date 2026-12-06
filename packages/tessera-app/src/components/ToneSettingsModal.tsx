@@ -2,9 +2,13 @@ import type { TonePreset, ToneSettings } from "@tessera/core";
 import { Bell, Square, Trash2, Volume2, VolumeX } from "lucide-react";
 import { clampAlarmVolume, useAlarmPreview } from "../hooks/useAlarmPreview";
 import {
+  checkAndroidBatteryOptimizationExemption,
+  checkAndroidExactAlarmPermission,
   checkAndroidNotificationPermission,
   checkAndroidOverlayPermission,
   isAndroidNative,
+  requestAndroidBatteryOptimizationExemption,
+  requestAndroidExactAlarmPermission,
   requestAndroidNotificationPermission,
   requestAndroidOverlayPermission
 } from "../services/storage";
@@ -215,6 +219,36 @@ export function ToneSettingsModal({
                 }}
               >
                 Allow Alerts
+              </button>
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, fontSize: "var(--text-meta)" }}>
+              <span>Exact Focus Alarms (Android 12+):</span>
+              <button
+                type="button"
+                className="pill-btn"
+                onClick={async () => {
+                  const granted = await checkAndroidExactAlarmPermission();
+                  if (!granted) {
+                    await requestAndroidExactAlarmPermission();
+                  }
+                }}
+              >
+                Allow Exact Alarm
+              </button>
+            </div>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, fontSize: "var(--text-meta)" }}>
+              <span>Unrestricted Background (Battery):</span>
+              <button
+                type="button"
+                className="pill-btn"
+                onClick={async () => {
+                  const granted = await checkAndroidBatteryOptimizationExemption();
+                  if (!granted) {
+                    await requestAndroidBatteryOptimizationExemption();
+                  }
+                }}
+              >
+                Allow Background
               </button>
             </div>
           </>

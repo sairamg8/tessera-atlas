@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { AppPreferences, ToneSettings, UiDensityMode } from "@tessera/core";
 import { Database, Layers } from "lucide-react";
 import {
+  checkAndroidBatteryOptimizationExemption,
   checkAndroidExactAlarmPermission,
   checkAndroidNotificationPermission,
   checkAndroidOverlayPermission,
@@ -41,17 +42,20 @@ export function SettingsView({
   const [overlayGranted, setOverlayGranted] = useState<boolean | null>(null);
   const [notifGranted, setNotifGranted] = useState<boolean | null>(null);
   const [exactAlarmGranted, setExactAlarmGranted] = useState<boolean | null>(null);
+  const [batteryExemptGranted, setBatteryExemptGranted] = useState<boolean | null>(null);
 
   const refreshAndroidPermissions = useCallback(async () => {
     if (!android) return;
-    const [ov, nf, exact] = await Promise.all([
+    const [ov, nf, exact, batt] = await Promise.all([
       checkAndroidOverlayPermission(),
       checkAndroidNotificationPermission(),
-      checkAndroidExactAlarmPermission()
+      checkAndroidExactAlarmPermission(),
+      checkAndroidBatteryOptimizationExemption()
     ]);
     setOverlayGranted(ov);
     setNotifGranted(nf);
     setExactAlarmGranted(exact);
+    setBatteryExemptGranted(batt);
   }, [android]);
 
   useEffect(() => {
@@ -88,6 +92,7 @@ export function SettingsView({
         overlayGranted={overlayGranted}
         notifGranted={notifGranted}
         exactAlarmGranted={exactAlarmGranted}
+        batteryExemptGranted={batteryExemptGranted}
         refreshAndroidPermissions={refreshAndroidPermissions}
       />
 

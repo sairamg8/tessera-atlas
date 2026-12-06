@@ -27,6 +27,7 @@ import {
   Undo2,
   Waypoints,
 } from "lucide-react";
+import { getLoreweftPortalTarget } from "../../lib/portalHost";
 import type {
   CanvasBoard,
   ConnectorRouting,
@@ -454,7 +455,7 @@ export function CanvasToolDock({
                   }}
                 >
                   <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                    {n.title}
+                    {n.title || "Untitled Note"}
                   </span>
                 </button>
               ))}
@@ -688,7 +689,7 @@ export function CanvasToolDock({
               </div>
             </form>
           </div>,
-          document.body
+          getLoreweftPortalTarget()
         )}
 
       {confirmDeleteBoard &&
@@ -718,7 +719,7 @@ export function CanvasToolDock({
               </div>
             </div>
           </div>,
-          document.body
+          getLoreweftPortalTarget()
         )}
     </>
   );

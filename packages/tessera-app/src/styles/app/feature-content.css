@@ -448,12 +448,112 @@
   min-width: 0;
 }
 .river-heatmap-cell {
+  display: block;
+  padding: 0;
   width: 100%;
   height: auto;
   aspect-ratio: 1 / 1;
   border-radius: 3px;
   background: var(--surface-2);
   border: 1px solid var(--border-subtle);
+}
+button.river-heatmap-cell {
+  cursor: pointer;
+  transition: transform 0.14s var(--ease-snap), border-color 0.14s var(--ease-snap);
+}
+button.river-heatmap-cell:hover {
+  transform: scale(1.18);
+  border-color: var(--accent-primary);
+}
+button.river-heatmap-cell.is-selected {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 1px;
+  border-color: var(--accent-primary);
+  transform: scale(1.16);
+}
+.river-date-view-bar {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.river-date-view-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.river-date-view-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+}
+.river-date-view-title {
+  font-size: var(--text-secondary);
+  color: var(--text-primary);
+}
+.river-date-view-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.river-date-sessions-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.river-date-session-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-size: var(--text-meta);
+  cursor: pointer;
+  max-width: 280px;
+  transition: border-color 0.14s var(--ease-snap), transform 0.14s var(--ease-snap);
+}
+.river-date-session-chip:hover:not(:disabled) {
+  border-color: var(--accent-primary);
+  transform: translateY(-1px);
+}
+.river-date-session-chip:disabled {
+  cursor: default;
+  opacity: 0.8;
+}
+.river-date-session-key {
+  font-family: var(--font-mono);
+  color: var(--accent-primary);
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.river-date-session-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.river-date-session-meta {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+.river-date-view-empty {
+  margin: 0;
+  font-size: var(--text-meta);
+  color: var(--text-secondary);
 }
 .river-heatmap-legend .river-heatmap-cell {
   width: 12px;

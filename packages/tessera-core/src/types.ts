@@ -286,6 +286,7 @@ export interface AppPreferences {
   theme: ThemeMode;
   view: ViewLens;
   timeFilter: TimeFilter;
+  selectedDateIso?: string | null;
   deskTimeFilter: TimeFilter;
   vitalityFilter: VitalityState | "all";
   statusFilter: TaskStatus | "all";

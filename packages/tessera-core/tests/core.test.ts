@@ -8,6 +8,7 @@ import {
   createBlankSnapshot,
   createInitialSnapshot,
   formatTimeAgo,
+  matchesIsoDate,
   isSnapshotEquivalent,
   matchesTimeFilter,
   mergeItems3Way,
@@ -348,4 +349,18 @@ test("formatTimeAgo returns 'just now' for 0s and future timestamps", () => {
   assert.equal(formatTimeAgo(10_000, 10_000), "just now");
   assert.equal(formatTimeAgo(12_000, 10_000), "just now");
   assert.equal(formatTimeAgo(10_000, 10_000 + 120_000), "2m ago");
+});
+
+test("matchesIsoDate matches by dueDate, activity date, or logged session itemIds", () => {
+  const day = new Date(2026, 4, 10, 14, 0, 0).getTime();
+  const base = createInitialSnapshot(day).items[0]!;
+  const dueItem = { ...base, id: "it-due", dueDate: "2026-05-12", updatedAt: day, createdAt: day };
+  const activeItem = { ...base, id: "it-act", dueDate: undefined, updatedAt: day, createdAt: day };
+  const sessionItem = { ...base, id: "it-sess", dueDate: undefined, updatedAt: day - 86_400_000 * 5, createdAt: day - 86_400_000 * 5 };
+
+  assert.equal(matchesIsoDate(dueItem, "2026-05-12"), true);
+  assert.equal(matchesIsoDate(dueItem, "2026-05-10"), true);
+  assert.equal(matchesIsoDate(activeItem, "2026-05-10"), true);
+  assert.equal(matchesIsoDate(activeItem, "2026-05-11"), false);
+  assert.equal(matchesIsoDate(sessionItem, "2026-05-10", new Set(["it-sess"])), true);
 });

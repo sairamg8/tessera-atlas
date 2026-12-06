@@ -40,6 +40,8 @@ interface TableViewProps {
   boardTabs: BoardTab[];
   activeWorkspaceId: string;
   timeFilter?: TimeFilter;
+  selectedDateIso?: string | null;
+  onSelectDate?: (isoDate: string | null) => void;
   activeFocus: ActiveFocusState | null;
   autoStartNewTasks: boolean;
   pageSize: number;
@@ -77,6 +79,8 @@ export function TableView({
   boardTabs,
   activeWorkspaceId,
   timeFilter,
+  selectedDateIso = null,
+  onSelectDate,
   activeFocus,
   autoStartNewTasks,
   pageSize,
@@ -253,7 +257,13 @@ export function TableView({
           />
         )}
 
-        <FocusHeatmapCard sessions={sessions} compact />
+        <FocusHeatmapCard
+          sessions={sessions}
+          compact
+          selectedDateIso={selectedDateIso}
+          onSelectDate={onSelectDate}
+          onSelectItem={onSelectItem}
+        />
 
         <div className="table-card desktop-table-card">
           <table className="jira-table">

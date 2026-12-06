@@ -2,16 +2,27 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import type { ActiveFocusState } from "@tessera/core";
 import {
+  checkAndroidBatteryOptimizationExemption,
+  checkAndroidExactAlarmPermission,
+  checkAndroidNotificationPermission,
+  checkAndroidOverlayPermission,
   dismissAndroidFocusAlarm,
   dismissDesktopFocusAlarm,
   getAndroidFocusAlarmState,
   isAndroidFocusAlarmRinging,
+  isAndroidFloatingBubbleEnabled,
+  isAndroidNative,
+  isDesktopNative,
   onAndroidAlarmDismissed,
+  onAndroidFocusCompleted,
   previewAndroidFocusAlarm,
+  setAndroidFloatingBubbleEnabled,
+  setDesktopTrayStatus,
   stopAndroidPreviewAlarm,
   syncAndroidBreakAlarm,
   syncAndroidCustomAlarmAudio,
   syncAndroidFocusNotification,
+  syncDesktopBreakAlarm,
   syncDesktopFocusNotification,
   updateAndroidAlarmVolume
 } from "../src/services/nativeBridge.ts";
@@ -168,5 +179,131 @@ test("android alarm bridge passes preset/volume/nudge, previews/stops, syncs cus
     assert.equal(calls[6]?.method, "cancelBreakAlarm");
   } finally {
     delete (globalThis as Record<string, unknown>).window;
+  }
+});
+
+test("desktop break alarm and tray status route through Tauri invoke only on desktop", () => {
+  const invokes: Array<{ cmd: string; args?: Record<string, unknown> }> = [];
+  (globalThis as Record<string, unknown>).window = {
+    __TAURI__: {
+      core: {
+        invoke: async (cmd: string, args?: Record<string, unknown>) => {
+          invokes.push({ cmd, args });
+          return null;
+        }
+      }
+    }
+  };
+  try {
+    assert.equal(isDesktopNative(), true);
+    assert.equal(isAndroidNative(), false);
+    syncDesktopBreakAlarm(Date.now() + 60_000, "5m Recharge Break", 80);
+    setDesktopTrayStatus("Tessera Atlas — Focusing: Deep Work");
+    syncDesktopBreakAlarm(null);
+
+    assert.equal(invokes.length, 3);
+    assert.equal(invokes[0]?.cmd, "sync_desktop_break_alarm");
+    assert.equal(invokes[0]?.args?.running, true);
+    assert.equal(invokes[0]?.args?.alarmVolume, 80);
+    assert.equal(invokes[1]?.cmd, "set_desktop_tray_status");
+    assert.equal(invokes[1]?.args?.tooltip, "Tessera Atlas — Focusing: Deep Work");
+    assert.equal(invokes[2]?.cmd, "sync_desktop_break_alarm");
+    assert.equal(invokes[2]?.args?.running, false);
+  } finally {
+    delete (globalThis as Record<string, unknown>).window;
+  }
+});
+
+test("Tauri Android TesseraAndroid bridge enables isAndroidNative, permissions, and native events without triggering desktop invoke", async () => {
+  const invokes: string[] = [];
+  const calls: string[] = [];
+  (globalThis as Record<string, unknown>).window = {
+    __TAURI_INTERNALS__: {
+      invoke: async (cmd: string) => {
+        invokes.push(cmd);
+        return null;
+      }
+    },
+    TesseraAndroid: {
+      hasOverlayPermission: () => true,
+      hasNotificationPermission: () => false,
+      hasExactAlarmPermission: () => true,
+      isIgnoringBatteryOptimizations: () => false,
+      updateFocusNotification: () => {
+        calls.push("updateFocusNotification");
+        return true;
+      }
+    }
+  };
+  try {
+    assert.equal(isAndroidNative(), true);
+    assert.equal(isDesktopNative(), false);
+    assert.equal(await checkAndroidOverlayPermission(), true);
+    assert.equal(await checkAndroidNotificationPermission(), false);
+    assert.equal(await checkAndroidExactAlarmPermission(), true);
+    assert.equal(await checkAndroidBatteryOptimizationExemption(), false);
+
+    assert.equal(await syncAndroidFocusNotification(makeFocus(), "Android Focus", 30, 85, "chime", false), true);
+    syncDesktopFocusNotification(makeFocus(), "Android Focus", 30, 85);
+    assert.deepEqual(calls, ["updateFocusNotification"]);
+    assert.deepEqual(invokes, []);
+
+    let completedTitle: string | undefined;
+    let dismissed = false;
+    const unsubComp = onAndroidFocusCompleted((title) => {
+      completedTitle = title;
+    });
+    const unsubDismiss = onAndroidAlarmDismissed(() => {
+      dismissed = true;
+    });
+    const w = (globalThis as Record<string, unknown>).window as {
+      __tesseraOnNativeEvent?: (name: string, payload?: { title?: string }) => void;
+    };
+    w.__tesseraOnNativeEvent?.("focusCompleted", { title: "Ship Bubble" });
+    w.__tesseraOnNativeEvent?.("alarmDismissed", {});
+    assert.equal(completedTitle, "Ship Bubble");
+    assert.equal(dismissed, true);
+    unsubComp();
+    unsubDismiss();
+  } finally {
+    delete (globalThis as Record<string, unknown>).window;
+  }
+});
+
+test("android floating bubble setting reads/writes native bridge and localStorage", async () => {
+  let nativeEnabled = true;
+  const store = new Map<string, string>();
+  const dispatched: Array<{ type: string; detail?: unknown }> = [];
+  (globalThis as Record<string, unknown>).localStorage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      store.set(k, v);
+    },
+  };
+  (globalThis as Record<string, unknown>).window = {
+    dispatchEvent: (ev: { type: string; detail?: unknown }) => {
+      dispatched.push({ type: ev.type, detail: ev.detail });
+      return true;
+    },
+    TesseraAndroid: {
+      isFloatingBubbleEnabled: () => nativeEnabled,
+      setFloatingBubbleEnabled: (enabled: boolean) => {
+        nativeEnabled = enabled;
+      },
+    },
+  };
+  try {
+    assert.equal(isAndroidFloatingBubbleEnabled(), true);
+    await setAndroidFloatingBubbleEnabled(false);
+    assert.equal(nativeEnabled, false);
+    assert.equal(store.get("tessera_floating_bubble_enabled_v1"), "false");
+    assert.equal(isAndroidFloatingBubbleEnabled(), false);
+    assert.equal(dispatched.some((d) => d.type === "atlas:bubble-setting-changed"), true);
+    await setAndroidFloatingBubbleEnabled(true);
+    assert.equal(nativeEnabled, true);
+    assert.equal(isAndroidFloatingBubbleEnabled(), true);
+  } finally {
+    delete (globalThis as Record<string, unknown>).window;
+    delete (globalThis as Record<string, unknown>).localStorage;
   }
 });

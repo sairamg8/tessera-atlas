@@ -30,6 +30,7 @@ export interface VaultAttachment {
   mimeType: string;
   sizeBytes: number;
   createdAt: number;
+  pinned?: boolean;
 }
 
 export interface VaultNote {
@@ -42,6 +43,7 @@ export interface VaultNote {
   updatedAt: number;
   createdAt: number;
   favorite?: boolean;
+  pinned?: boolean;
   icon?: string;
   trashedAt?: number | null;
   properties?: Record<string, string>;

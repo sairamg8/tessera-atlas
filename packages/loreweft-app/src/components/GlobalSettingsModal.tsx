@@ -1,18 +1,33 @@
-import { useEffect, useMemo, useState } from "react";
-import {
-  AlertTriangle,
-  Cloud,
-  CloudOff,
-  FolderOpen,
-  LogIn,
-  Palette,
-  RefreshCw,
-  Settings,
-  Trash2,
-  X,
-} from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Cloud, CloudOff, FolderOpen, LogIn, Palette, RefreshCw, Settings, X } from "lucide-react";
 import { isAndroidTauriRuntime, isDesktopRuntime } from "../lib/nativeVault";
 import { selectLiveNotes, THEME_OPTIONS, useVaultStore } from "../store/useVaultStore";
+import {
+  AndroidBubblePermissionsSection,
+  type AndroidPermissionSnapshot,
+} from "./settings/AndroidBubblePermissionsSection";
+import { FactoryResetSection } from "./settings/FactoryResetSection";
+
+const BUBBLE_ENABLED_STORAGE_KEY = "tessera_floating_bubble_enabled_v1";
+
+function readBubbleEnabled(): boolean {
+  if (typeof window === "undefined") return true;
+  const bridge = (window as unknown as {
+    TesseraAndroid?: { isFloatingBubbleEnabled?: () => boolean };
+  }).TesseraAndroid;
+  if (bridge?.isFloatingBubbleEnabled) {
+    try {
+      return Boolean(bridge.isFloatingBubbleEnabled());
+    } catch {
+      // Fall through to localStorage
+    }
+  }
+  try {
+    return localStorage.getItem(BUBBLE_ENABLED_STORAGE_KEY) !== "false";
+  } catch {
+    return true;
+  }
+}
 
 interface GlobalSettingsModalProps {
   open: boolean;
@@ -45,6 +60,77 @@ export function GlobalSettingsModal({
   const [busy, setBusy] = useState(false);
   const [syncBusy, setSyncBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const isAndroidRuntime = isAndroidTauriRuntime();
+  const [bubbleEnabled, setBubbleEnabled] = useState<boolean>(() => readBubbleEnabled());
+  const [androidPerms, setAndroidPerms] = useState<AndroidPermissionSnapshot>({
+    overlay: false,
+    notif: false,
+    exactAlarm: true,
+    batteryExempt: true,
+  });
+
+  const refreshAndroidPerms = useCallback(() => {
+    if (!isAndroidRuntime || typeof window === "undefined") return;
+    const bridge = (window as unknown as {
+      TesseraAndroid?: {
+        hasOverlayPermission?: () => boolean;
+        hasNotificationPermission?: () => boolean;
+        hasExactAlarmPermission?: () => boolean;
+        isIgnoringBatteryOptimizations?: () => boolean;
+        isFloatingBubbleEnabled?: () => boolean;
+      };
+    }).TesseraAndroid;
+    if (!bridge) return;
+    setAndroidPerms({
+      overlay: Boolean(bridge.hasOverlayPermission?.()),
+      notif: Boolean(bridge.hasNotificationPermission?.()),
+      exactAlarm: bridge.hasExactAlarmPermission ? Boolean(bridge.hasExactAlarmPermission()) : true,
+      batteryExempt: bridge.isIgnoringBatteryOptimizations
+        ? Boolean(bridge.isIgnoringBatteryOptimizations())
+        : true,
+    });
+    if (bridge.isFloatingBubbleEnabled) {
+      setBubbleEnabled(Boolean(bridge.isFloatingBubbleEnabled()));
+    }
+  }, [isAndroidRuntime]);
+
+  useEffect(() => {
+    if (!open || !isAndroidRuntime) return;
+    refreshAndroidPerms();
+    const onFocus = () => {
+      if (document.visibilityState === "visible") {
+        refreshAndroidPerms();
+      }
+    };
+    const onBubbleSync = () => setBubbleEnabled(readBubbleEnabled());
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onFocus);
+    window.addEventListener("atlas:bubble-setting-changed", onBubbleSync);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onFocus);
+      window.removeEventListener("atlas:bubble-setting-changed", onBubbleSync);
+    };
+  }, [open, isAndroidRuntime, refreshAndroidPerms]);
+
+  const handleToggleBubbleEnabled = (enabled: boolean) => {
+    setBubbleEnabled(enabled);
+    try {
+      localStorage.setItem(BUBBLE_ENABLED_STORAGE_KEY, enabled ? "true" : "false");
+    } catch {
+      // Ignore storage write errors
+    }
+    const bridge = (window as unknown as {
+      TesseraAndroid?: { setFloatingBubbleEnabled?: (v: boolean) => void };
+    }).TesseraAndroid;
+    try {
+      bridge?.setFloatingBubbleEnabled?.(enabled);
+    } catch {
+      // Ignore native bridge errors
+    }
+    window.dispatchEvent(new CustomEvent("atlas:bubble-setting-changed", { detail: { enabled } }));
+  };
+
   const [tesseraSyncStatus, setTesseraSyncStatus] = useState<{
     connected: boolean;
     syncing: boolean;
@@ -133,18 +219,16 @@ export function GlobalSettingsModal({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="lw-sheet-handle" aria-hidden="true" />
-        {/* Header */}
         <div className="lw-modal-header">
           <div style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 650, fontSize: "var(--text-body)" }}>
             <Settings size={18} style={{ color: "var(--accent)" }} />
             <span>Global Settings</span>
           </div>
-          <button className="icon-btn" onClick={onClose} aria-label="Close Global Settings">
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close Global Settings">
             <X size={20} />
           </button>
         </div>
 
-        {/* 1. Global Theme */}
         <section className="lw-sync-card">
           <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 600, fontSize: "var(--text-secondary)" }}>
             <Palette size={14} style={{ color: "var(--accent)" }} />
@@ -156,6 +240,7 @@ export function GlobalSettingsModal({
               const active = theme === opt.id;
               return (
                 <button
+                  type="button"
                   key={opt.id}
                   onClick={() => setTheme(opt.id)}
                   style={{
@@ -191,7 +276,6 @@ export function GlobalSettingsModal({
           </div>
         </section>
 
-        {/* 2. Global Google Drive Sync */}
         <section className="lw-sync-card">
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
             <span style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 600, fontSize: "var(--text-secondary)" }}>
@@ -256,6 +340,7 @@ export function GlobalSettingsModal({
 
           <div className="lw-btn-grid-2">
             <button
+              type="button"
               className="icon-btn bordered"
               style={{ height: 34, width: "100%", fontSize: "var(--text-meta)" }}
               onClick={() => {
@@ -267,6 +352,7 @@ export function GlobalSettingsModal({
             </button>
             {isDesktopRuntime() && !isAndroidTauriRuntime() && diskVaultPath ? (
               <button
+                type="button"
                 className="icon-btn bordered"
                 style={{ height: 34, width: "100%", fontSize: "var(--text-meta)" }}
                 onClick={() => void revealActiveWorkspaceInOs()}
@@ -292,77 +378,22 @@ export function GlobalSettingsModal({
           </div>
         </section>
 
-        {/* 3. Global Factory Data Reset */}
-        <section className="lw-sync-card">
-          <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 600, fontSize: "var(--text-secondary)", color: "var(--carry-t3-fg)" }}>
-            <Trash2 size={14} />
-            Factory Data Reset
-          </div>
+        {isAndroidRuntime && (
+          <AndroidBubblePermissionsSection
+            bubbleEnabled={bubbleEnabled}
+            onToggleBubbleEnabled={handleToggleBubbleEnabled}
+            androidPerms={androidPerms}
+            onRefreshPerms={refreshAndroidPerms}
+          />
+        )}
 
-          <div style={{ fontSize: "var(--text-meta)", color: "var(--text-secondary)", lineHeight: 1.5 }}>
-            Permanently erase all tasks, boards, focus sessions, notes, canvases, and attachments
-            across both Action and Knowledge, leaving a clean blank workspace.
-          </div>
-
-          {confirmReset ? (
-            <div
-              style={{
-                padding: 10,
-                borderRadius: 9,
-                background: "var(--bg-app)",
-                border: "1px solid var(--carry-t3-border)",
-                display: "grid",
-                gap: 8,
-              }}
-            >
-              <div style={{ fontSize: "var(--text-meta)", fontWeight: 600, color: "var(--carry-t3-fg)", display: "flex", alignItems: "center", gap: 6 }}>
-                <AlertTriangle size={14} />
-                Erase all data in both Action and Knowledge?
-              </div>
-              <div className="lw-btn-grid-2">
-                <button
-                  disabled={busy}
-                  onClick={() => setConfirmReset(false)}
-                  className="icon-btn bordered"
-                  style={{ height: 34, width: "100%" }}
-                >
-                  Cancel
-                </button>
-                <button
-                  disabled={busy}
-                  onClick={() => void handleFactoryReset()}
-                  style={{
-                    height: 34,
-                    borderRadius: 8,
-                    border: "none",
-                    background: "#c83254",
-                    color: "#fff",
-                    fontWeight: 600,
-                    fontSize: "var(--text-secondary)",
-                    cursor: "pointer",
-                  }}
-                >
-                  {busy ? "Resetting..." : "Confirm Factory Reset"}
-                </button>
-              </div>
-            </div>
-          ) : (
-            <button
-              disabled={busy}
-              onClick={() => setConfirmReset(true)}
-              className="icon-btn bordered"
-              style={{
-                height: 36,
-                width: "100%",
-                fontSize: "var(--text-meta)",
-                color: "var(--carry-t3-fg)",
-                borderColor: "var(--carry-t3-border)",
-              }}
-            >
-              <Trash2 size={14} /> Factory Data Reset
-            </button>
-          )}
-        </section>
+        <FactoryResetSection
+          confirmReset={confirmReset}
+          busy={busy}
+          onStartConfirm={() => setConfirmReset(true)}
+          onCancelConfirm={() => setConfirmReset(false)}
+          onConfirmReset={handleFactoryReset}
+        />
 
         {feedback && (
           <div

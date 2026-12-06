@@ -26,7 +26,7 @@ export function QuickCreateSheet({ open, onClose }: QuickCreateSheetProps) {
       icon: FileText,
       color: "var(--accent)",
       onRun: () => {
-        createNote("Inbox", "Untitled Note", true);
+        createNote("Inbox", "", true);
         setMode("page");
       },
     },
@@ -48,7 +48,7 @@ export function QuickCreateSheet({ open, onClose }: QuickCreateSheetProps) {
       icon: FileText,
       color: "var(--status-warn)",
       onRun: () => {
-        createNote(projectFolder, "Untitled Project Note", true);
+        createNote(projectFolder, "", true);
         setMode("page");
       },
     },

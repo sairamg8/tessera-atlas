@@ -951,6 +951,10 @@ select option {
     animation: lw-drawer-right-in var(--ease-default-spatial) both;
     will-change: transform;
   }
+  .lw-folder-actions,
+  .lw-note-actions {
+    opacity: 1;
+  }
 }
 
 @media (max-width: 768px) {

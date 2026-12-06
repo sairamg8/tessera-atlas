@@ -8,6 +8,7 @@ pub struct NoteFrontmatter {
     pub status: String,
     pub tags: Vec<String>,
     pub favorite: bool,
+    pub pinned: bool,
     pub icon: Option<String>,
     pub created_at: Option<u64>,
     pub trashed_at: Option<u64>,
@@ -147,6 +148,7 @@ pub fn parse_note(raw: &str, fallback_id: &str, fallback_title: &str) -> ParsedN
         status: "backlog".to_string(),
         tags: Vec::new(),
         favorite: false,
+        pinned: false,
         icon: None,
         created_at: None,
         trashed_at: None,
@@ -211,6 +213,12 @@ pub fn parse_note(raw: &str, fallback_id: &str, fallback_title: &str) -> ParsedN
                         "status" if !val.is_empty() => fm.status = unquote_yaml(val),
                         "favorite" => {
                             fm.favorite = matches!(
+                                unquote_yaml(val).to_lowercase().as_str(),
+                                "true" | "yes" | "1"
+                            );
+                        }
+                        "pinned" => {
+                            fm.pinned = matches!(
                                 unquote_yaml(val).to_lowercase().as_str(),
                                 "true" | "yes" | "1"
                             );
@@ -288,6 +296,9 @@ pub fn serialize_note(note: &ParsedNote) -> String {
     if note.frontmatter.favorite {
         out.push_str("favorite: true\n");
     }
+    if note.frontmatter.pinned {
+        out.push_str("pinned: true\n");
+    }
     if let Some(icon) = &note.frontmatter.icon {
         if !icon.trim().is_empty() {
             out.push_str(&format!("icon: {}\n", quote_yaml_if_needed(icon)));
@@ -304,7 +315,7 @@ pub fn serialize_note(note: &ParsedNote) -> String {
         if clean_k.is_empty()
             || matches!(
                 clean_k.as_str(),
-                "id" | "title" | "status" | "tags" | "favorite" | "icon" | "createdAt" | "trashedAt"
+                "id" | "title" | "status" | "tags" | "favorite" | "pinned" | "icon" | "createdAt" | "trashedAt"
             )
         {
             continue;
@@ -325,7 +336,7 @@ mod tests {
 
     #[test]
     fn round_trip_frontmatter_with_colons_crlf_and_metadata() {
-        let raw = "---\r\nid: 01JE5X9K2M\r\ntitle: \"Loreweft: Architecture #1\"\r\nstatus: in-progress\r\ntags:\r\n  - architecture\r\n  - \"#local-first\"\r\nfavorite: true\r\nicon: \"🧭\"\r\ncreatedAt: 1700000000000\r\npriority: high\r\n---\r\n\r\n## Vision\r\nOffline first.\r\n";
+        let raw = "---\r\nid: 01JE5X9K2M\r\ntitle: \"Loreweft: Architecture #1\"\r\nstatus: in-progress\r\ntags:\r\n  - architecture\r\n  - \"#local-first\"\r\nfavorite: true\r\npinned: true\r\nicon: \"🧭\"\r\ncreatedAt: 1700000000000\r\npriority: high\r\n---\r\n\r\n## Vision\r\nOffline first.\r\n";
         let parsed = parse_note(raw, "fallback", "Untitled");
         assert_eq!(parsed.frontmatter.id, "01JE5X9K2M");
         assert_eq!(parsed.frontmatter.title, "Loreweft: Architecture #1");
@@ -335,6 +346,7 @@ mod tests {
             vec!["architecture", "local-first"]
         );
         assert!(parsed.frontmatter.favorite);
+        assert!(parsed.frontmatter.pinned);
         assert_eq!(parsed.frontmatter.icon.as_deref(), Some("🧭"));
         assert_eq!(parsed.frontmatter.created_at, Some(1700000000000));
         assert_eq!(
@@ -346,6 +358,7 @@ mod tests {
         let serialized = serialize_note(&parsed);
         assert!(serialized.contains("title: \"Loreweft: Architecture #1\""));
         assert!(serialized.contains("favorite: true"));
+        assert!(serialized.contains("pinned: true"));
         assert!(serialized.contains("priority: high"));
         let reparsed = parse_note(&serialized, "fallback", "Untitled");
         assert_eq!(parsed, reparsed);
@@ -370,6 +383,7 @@ mod tests {
                 status: "backlog".into(),
                 tags: vec!["a, b".into(), "plain".into()],
                 favorite: false,
+                pinned: false,
                 icon: None,
                 created_at: None,
                 trashed_at: None,

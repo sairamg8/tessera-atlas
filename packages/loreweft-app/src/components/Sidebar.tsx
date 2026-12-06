@@ -1,13 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import {
   Calendar,
   CalendarPlus,
-  ChevronDown,
-  ChevronRight,
-  Copy,
-  Folder,
-  FolderInput,
   FolderMinus,
   FolderOpen,
   FolderPlus,
@@ -15,74 +9,24 @@ import {
   LayoutGrid,
   MoreVertical,
   Paperclip,
-  Pencil,
   Plus,
-  RotateCcw,
   Star,
-  Trash2,
-  X,
 } from "lucide-react";
 import { formatLocalDate, getDailyTaskSummary } from "../lib/dailyTasks";
 import { isAndroidTauriRuntime, isDesktopRuntime } from "../lib/nativeVault";
-import { MAX_FOLDER_DEPTH, normalizeFolderPath, useVaultStore } from "../store/useVaultStore";
+import { useVaultStore } from "../store/useVaultStore";
 import type { VaultNote } from "../types/vault";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
-
-interface FolderTreeNode {
-  name: string;
-  path: string;
-  depth: number;
-  children: FolderTreeNode[];
-  notes: VaultNote[];
-}
-
-function buildFolderTree(folderPaths: string[], liveNotes: VaultNote[]): FolderTreeNode[] {
-  const allPaths = new Set<string>();
-  const addWithAncestors = (raw: string) => {
-    const clean = raw.split("/").filter(Boolean);
-    let acc = "";
-    for (const seg of clean) {
-      acc = acc ? `${acc}/${seg}` : seg;
-      allPaths.add(acc);
-    }
-  };
-
-  for (const f of folderPaths) addWithAncestors(f);
-  for (const n of liveNotes) addWithAncestors(n.folder || "Inbox");
-
-  const nodeMap = new Map<string, FolderTreeNode>();
-  const roots: FolderTreeNode[] = [];
-
-  const sortedPaths = Array.from(allPaths).sort((a, b) => a.localeCompare(b));
-  for (const path of sortedPaths) {
-    const parts = path.split("/");
-    const name = parts[parts.length - 1];
-    const node: FolderTreeNode = {
-      name,
-      path,
-      depth: parts.length - 1,
-      children: [],
-      notes: [],
-    };
-    nodeMap.set(path, node);
-    if (parts.length === 1) {
-      roots.push(node);
-    } else {
-      const parentPath = parts.slice(0, -1).join("/");
-      const parent = nodeMap.get(parentPath);
-      if (parent) parent.children.push(node);
-      else roots.push(node);
-    }
-  }
-
-  for (const note of liveNotes) {
-    const cleanFolder = normalizeFolderPath(note.folder || "Inbox") || "Inbox";
-    const target = nodeMap.get(cleanFolder);
-    if (target) target.notes.push(note);
-  }
-
-  return roots;
-}
+import { buildFolderTree } from "./sidebar/folderTree";
+import { SidebarFolderTree } from "./sidebar/SidebarFolderTree";
+import {
+  SidebarModals,
+  type ConfirmTrashState,
+  type FolderDialogState,
+  type NoteMenuState,
+} from "./sidebar/SidebarModals";
+import { SidebarPinnedSection } from "./sidebar/SidebarPinnedSection";
+import { SidebarTrashSection } from "./sidebar/SidebarTrashSection";
 
 export function Sidebar() {
   const {
@@ -104,6 +48,8 @@ export function Sidebar() {
     deleteNote,
     renameNoteAndLinks,
     toggleFavoriteNote,
+    togglePinNote,
+    togglePinAttachment,
     openDailyNote,
     openTomorrowNote,
     createFolder,
@@ -126,24 +72,12 @@ export function Sidebar() {
     Inbox: true,
   });
   const [dragOverFolder, setDragOverFolder] = useState<string | null>(null);
-  const [folderDialog, setFolderDialog] = useState<
-    | { mode: "create"; parentPath: string }
-    | { mode: "rename"; folderPath: string }
-    | { mode: "delete"; folderPath: string }
-    | null
-  >(null);
+  const [folderDialog, setFolderDialog] = useState<FolderDialogState>(null);
   const [folderNameInput, setFolderNameInput] = useState("");
   const [folderError, setFolderError] = useState<string | null>(null);
-  const [noteMenu, setNoteMenu] = useState<{
-    note: VaultNote;
-    view: "menu" | "rename" | "move";
-  } | null>(null);
+  const [noteMenu, setNoteMenu] = useState<NoteMenuState>(null);
   const [noteRenameInput, setNoteRenameInput] = useState("");
-  const [confirmTrash, setConfirmTrash] = useState<
-    | { kind: "single"; note: VaultNote }
-    | { kind: "empty" }
-    | null
-  >(null);
+  const [confirmTrash, setConfirmTrash] = useState<ConfirmTrashState>(null);
   const [sidebarNotice, setSidebarNotice] = useState<string | null>(null);
   const [todayKey, setTodayKey] = useState(() => formatLocalDate());
   const resizingRef = useRef(false);
@@ -205,6 +139,11 @@ export function Sidebar() {
 
   const liveNotes = useMemo(() => notes.filter((n) => !n.trashedAt), [notes]);
   const trashedNotes = useMemo(() => notes.filter((n) => Boolean(n.trashedAt)), [notes]);
+  const pinnedNotes = useMemo(() => liveNotes.filter((n) => Boolean(n.pinned)), [liveNotes]);
+  const pinnedAttachments = useMemo(
+    () => attachments.filter((a) => Boolean(a.pinned)),
+    [attachments]
+  );
   const favoriteNotes = useMemo(() => liveNotes.filter((n) => n.favorite), [liveNotes]);
 
   const filteredNotes = useMemo(
@@ -222,10 +161,8 @@ export function Sidebar() {
     [liveNotes]
   );
 
-  // Live Daily Carry-Forward & Urgency summary for the tiny Sidebar notification bubble
   const dailySummary = useMemo(() => getDailyTaskSummary(notes, todayKey), [notes, todayKey]);
 
-  // Auto-expand ancestor folders whenever active note changes
   useEffect(() => {
     const active = liveNotes.find((n) => n.id === activeNoteId);
     if (!active?.folder) return;
@@ -247,10 +184,6 @@ export function Sidebar() {
 
   const toggleFolder = (path: string) => {
     setExpandedFolders((prev) => ({ ...prev, [path]: !prev[path] }));
-  };
-
-  const collapseAllFolders = () => {
-    setExpandedFolders({});
   };
 
   const openCreateFolderDialog = (parentPath = "") => {
@@ -351,184 +284,6 @@ export function Sidebar() {
     }
   };
 
-  const renderFolderNode = (node: FolderTreeNode) => {
-    const isExpanded = Boolean(expandedFolders[node.path]);
-    const visualDepth = Math.min(node.depth, 5);
-    const canAddSubfolder = node.depth + 1 < MAX_FOLDER_DEPTH;
-    const isDropTarget = dragOverFolder === node.path;
-
-    return (
-      <div key={node.path}>
-        <div
-          className={`lw-folder-row ${isDropTarget ? "drag-over" : ""}`}
-          draggable
-          onDragStart={(e) => {
-            e.dataTransfer.setData("application/x-loreweft-folder", node.path);
-            e.dataTransfer.effectAllowed = "move";
-          }}
-          onDragOver={(e) => {
-            if (
-              e.dataTransfer.types.includes("application/x-loreweft-note") ||
-              e.dataTransfer.types.includes("application/x-loreweft-folder")
-            ) {
-              e.preventDefault();
-              e.stopPropagation();
-              setDragOverFolder(node.path);
-            }
-          }}
-          onDragLeave={() => {
-            if (dragOverFolder === node.path) setDragOverFolder(null);
-          }}
-          onDrop={(e) => void handleFolderDrop(e, node.path)}
-          onClick={() => toggleFolder(node.path)}
-          style={{ paddingLeft: 6 + visualDepth * 11 }}
-        >
-          <span style={{ display: "flex", alignItems: "center", gap: 5, minWidth: 0, flex: 1 }}>
-            {isExpanded ? (
-              <ChevronDown size={11} style={{ flexShrink: 0, color: "var(--text-muted)" }} />
-            ) : (
-              <ChevronRight size={11} style={{ flexShrink: 0, color: "var(--text-muted)" }} />
-            )}
-            {isExpanded ? (
-              <FolderOpen size={12.5} style={{ flexShrink: 0, color: "var(--accent)" }} />
-            ) : (
-              <Folder size={12.5} style={{ flexShrink: 0, color: "var(--text-muted)" }} />
-            )}
-            <span
-              title={node.path}
-              style={{
-                fontWeight: 500,
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-                whiteSpace: "nowrap",
-              }}
-            >
-              {node.name}
-            </span>
-            {node.depth >= 5 && (
-              <span style={{ fontSize: "var(--text-micro)", color: "var(--text-muted)", flexShrink: 0 }}>
-                L{node.depth + 1}
-              </span>
-            )}
-          </span>
-
-          <span className="lw-folder-actions" onClick={(e) => e.stopPropagation()}>
-            <button
-              onClick={() => {
-                createNote(node.path, "Untitled Note");
-                setExpandedFolders((prev) => ({ ...prev, [node.path]: true }));
-                closeOnMobile();
-              }}
-              title={`New note in ${node.path}`}
-              style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer", padding: 2, display: "inline-flex" }}
-            >
-              <Plus size={11.5} />
-            </button>
-            {canAddSubfolder && (
-              <button
-                onClick={() => openCreateFolderDialog(node.path)}
-                title={`New subfolder inside ${node.name}`}
-                style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer", padding: 2, display: "inline-flex" }}
-              >
-                <FolderPlus size={11.5} />
-              </button>
-            )}
-            <button
-              onClick={() => openRenameFolderDialog(node.path)}
-              title={`Rename ${node.name}`}
-              style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer", padding: 2, display: "inline-flex" }}
-            >
-              <Pencil size={11} />
-            </button>
-            <button
-              onClick={() => setFolderDialog({ mode: "delete", folderPath: node.path })}
-              title={`Delete ${node.name}`}
-              style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer", padding: 2, display: "inline-flex" }}
-            >
-              <Trash2 size={11} />
-            </button>
-          </span>
-        </div>
-
-        {isExpanded && (
-          <div
-            style={{
-              marginLeft: 11 + visualDepth * 11,
-              borderLeft: "1px solid var(--border-subtle)",
-              paddingLeft: 4,
-              display: "grid",
-              gap: 1,
-            }}
-          >
-            {node.children.map((child) => renderFolderNode(child))}
-
-            {node.notes.map((n) => {
-              const isActive = n.id === activeNoteId && activeMode === "page";
-              return (
-                <div
-                  key={n.id}
-                  className={`lw-note-row ${isActive ? "active" : ""}`}
-                  draggable
-                  onDragStart={(e) => {
-                    e.dataTransfer.setData("application/x-loreweft-note", n.id);
-                    e.dataTransfer.effectAllowed = "move";
-                  }}
-                  onContextMenu={(e) => {
-                    e.preventDefault();
-                    openNoteActions(n);
-                  }}
-                >
-                  <button
-                    onClick={() => {
-                      setActiveNote(n.id, true);
-                      closeOnMobile();
-                    }}
-                    style={{
-                      flex: 1,
-                      minWidth: 0,
-                      textAlign: "left",
-                      padding: "5px 8px",
-                      border: "none",
-                      background: "transparent",
-                      color: isActive ? "var(--text-primary)" : "var(--text-secondary)",
-                      fontWeight: isActive ? 500 : 400,
-                      fontSize: "var(--text-meta)",
-                      cursor: "pointer",
-                      overflow: "hidden",
-                      textOverflow: "ellipsis",
-                      whiteSpace: "nowrap",
-                    }}
-                  >
-                    {n.icon ? `${n.icon} ` : ""}
-                    {n.title || "Untitled Note"}
-                  </button>
-                  <span className="lw-note-actions" onClick={(e) => e.stopPropagation()}>
-                    <button
-                      onClick={() => openNoteActions(n)}
-                      title={`Actions for ${n.title || "note"}`}
-                      aria-label={`Actions for ${n.title || "note"}`}
-                      style={{
-                        background: "none",
-                        border: "none",
-                        color: "var(--text-muted)",
-                        cursor: "pointer",
-                        padding: 3,
-                        display: "inline-flex",
-                      }}
-                    >
-                      <MoreVertical size={13} />
-                    </button>
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-    );
-  };
-
-
   const dailyTooltip =
     dailySummary.totalPendingCount === 0
       ? "Open Today's Daily Note (⌘D)"
@@ -544,7 +299,7 @@ export function Sidebar() {
         className="sidebar"
         style={{ "--sidebar-w": `${sidebarWidth}px` } as React.CSSProperties}
       >
-        {/* Workspace Switcher & New Note Header */}
+        {/* Workspace Switcher Header (no top + New Note button) */}
         <div
           style={{
             padding: "8px 10px",
@@ -556,25 +311,13 @@ export function Sidebar() {
           }}
         >
           <WorkspaceSwitcher onSwitched={closeOnMobile} />
-          <button
-            className="icon-btn bordered"
-            onClick={() => {
-              const defaultFolder = folders.includes("Inbox") ? "Inbox" : folders[0] || "Inbox";
-              createNote(defaultFolder, "Untitled Note");
-              closeOnMobile();
-            }}
-            title="New Note"
-            aria-label="New Note"
-            style={{ flexShrink: 0 }}
-          >
-            <Plus size={14} />
-          </button>
         </div>
 
-        {/* Quick Shortcuts (with Daily Carry-Forward Notification Bubble + Plan Tomorrow) */}
+        {/* Quick Shortcuts */}
         <div style={{ padding: "8px", borderBottom: "1px solid var(--border-subtle)", display: "grid", gap: 2 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
             <button
+              type="button"
               className="icon-btn"
               style={{ justifyContent: "space-between", flex: 1, fontSize: "var(--text-meta)", minWidth: 0 }}
               aria-label="Open Today's Daily Note"
@@ -592,10 +335,7 @@ export function Sidebar() {
               </span>
               <span style={{ display: "inline-flex", alignItems: "center", gap: 5, flexShrink: 0 }}>
                 {dailySummary.totalPendingCount > 0 && (
-                  <span
-                    className={`lw-daily-bubble tier-${dailySummary.urgency}`}
-                    title={dailyTooltip}
-                  >
+                  <span className={`lw-daily-bubble tier-${dailySummary.urgency}`} title={dailyTooltip}>
                     {dailySummary.totalPendingCount}
                   </span>
                 )}
@@ -608,6 +348,7 @@ export function Sidebar() {
               </span>
             </button>
             <button
+              type="button"
               className="icon-btn"
               style={{ padding: "0 8px", gap: 4, flexShrink: 0, fontSize: "var(--text-meta)", color: "var(--text-secondary)" }}
               aria-label="Plan Tomorrow's Daily Note"
@@ -623,6 +364,7 @@ export function Sidebar() {
           </div>
 
           <button
+            type="button"
             className={`icon-btn ${activeMode === "canvas" ? "active" : ""}`}
             style={{ justifyContent: "flex-start", width: "100%", fontSize: "var(--text-meta)", minWidth: 0 }}
             title={`Open ${activeBoardName}`}
@@ -637,6 +379,7 @@ export function Sidebar() {
             </span>
           </button>
           <button
+            type="button"
             className={`icon-btn ${activeMode === "collections" ? "active" : ""}`}
             style={{ justifyContent: "flex-start", width: "100%", fontSize: "var(--text-meta)" }}
             onClick={() => {
@@ -647,6 +390,7 @@ export function Sidebar() {
             <GitFork size={14} /> Collections
           </button>
           <button
+            type="button"
             className={`icon-btn ${activeMode === "attachments" ? "active" : ""}`}
             style={{ justifyContent: "space-between", width: "100%", fontSize: "var(--text-meta)" }}
             onClick={() => {
@@ -665,8 +409,25 @@ export function Sidebar() {
           </button>
         </div>
 
-        {/* Vault Tree, Favorites, Tags & Trash */}
+        {/* Pinned, Favorites, Vault Tree, Tags & Trash */}
         <div style={{ flex: 1, overflowY: "auto", padding: "10px 8px" }}>
+          <SidebarPinnedSection
+            pinnedNotes={pinnedNotes}
+            pinnedAttachments={pinnedAttachments}
+            activeNoteId={activeNoteId}
+            activeMode={activeMode}
+            onSelectNote={(id) => {
+              setActiveNote(id, true);
+              closeOnMobile();
+            }}
+            onOpenNoteActions={openNoteActions}
+            onOpenFiles={() => {
+              setMode("attachments");
+              closeOnMobile();
+            }}
+            onUnpinAttachment={togglePinAttachment}
+          />
+
           {favoriteNotes.length > 0 && (
             <div style={{ marginBottom: 14 }}>
               <div
@@ -698,6 +459,7 @@ export function Sidebar() {
                       }}
                     >
                       <button
+                        type="button"
                         onClick={() => {
                           setActiveNote(n.id, true);
                           closeOnMobile();
@@ -723,7 +485,11 @@ export function Sidebar() {
                       </button>
                       <span className="lw-note-actions" onClick={(e) => e.stopPropagation()}>
                         <button
-                          onClick={() => openNoteActions(n)}
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openNoteActions(n);
+                          }}
                           title={`Actions for ${n.title || "note"}`}
                           aria-label={`Actions for ${n.title || "note"}`}
                           style={{
@@ -745,7 +511,7 @@ export function Sidebar() {
             </div>
           )}
 
-          {/* Vault Files Header (also drop target to move a subfolder back to root!) */}
+          {/* Vault Files Header */}
           <div
             onDragOver={(e) => {
               if (e.dataTransfer.types.includes("application/x-loreweft-folder")) {
@@ -775,6 +541,7 @@ export function Sidebar() {
             <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
               {activeTagFilter && (
                 <button
+                  type="button"
                   onClick={() => setTagFilter(null)}
                   style={{
                     background: "none",
@@ -789,6 +556,7 @@ export function Sidebar() {
                 </button>
               )}
               <button
+                type="button"
                 onClick={() => openCreateFolderDialog("")}
                 title="New Folder"
                 style={{
@@ -803,7 +571,8 @@ export function Sidebar() {
                 <FolderPlus size={13} />
               </button>
               <button
-                onClick={collapseAllFolders}
+                type="button"
+                onClick={() => setExpandedFolders({})}
                 title="Collapse all folders"
                 style={{
                   background: "none",
@@ -835,9 +604,34 @@ export function Sidebar() {
             </div>
           )}
 
-          {/* Recursive Nested Folder Tree (up to 8 levels deep + Drag & Drop) */}
+          {/* Folder Tree */}
           <div style={{ display: "grid", gap: 2 }}>
-            {folderTree.map((rootNode) => renderFolderNode(rootNode))}
+            <SidebarFolderTree
+              nodes={folderTree}
+              expandedFolders={expandedFolders}
+              dragOverFolder={dragOverFolder}
+              activeNoteId={activeNoteId}
+              activeMode={activeMode}
+              onToggleFolder={toggleFolder}
+              onSetDragOverFolder={setDragOverFolder}
+              onFolderDrop={handleFolderDrop}
+              onCreateNoteInFolder={(folderPath) => {
+                createNote(folderPath, "");
+                setExpandedFolders((prev) => ({ ...prev, [folderPath]: true }));
+                closeOnMobile();
+              }}
+              onOpenCreateFolder={openCreateFolderDialog}
+              onOpenRenameFolder={openRenameFolderDialog}
+              onOpenDeleteFolder={(folderPath) =>
+                setFolderDialog({ mode: "delete", folderPath })
+              }
+              onSelectNote={(id) => {
+                setActiveNote(id, true);
+                closeOnMobile();
+              }}
+              onOpenNoteActions={openNoteActions}
+            />
+
             {liveNotes.length === 0 && (
               <div
                 style={{
@@ -853,10 +647,11 @@ export function Sidebar() {
               >
                 <span>No active notes in this workspace.</span>
                 <button
+                  type="button"
                   className="icon-btn bordered active"
                   style={{ justifyContent: "center" }}
                   onClick={() => {
-                    createNote(folders.includes("Inbox") ? "Inbox" : folders[0] || "Inbox", "Untitled Note");
+                    createNote(folders.includes("Inbox") ? "Inbox" : folders[0] || "Inbox", "");
                     closeOnMobile();
                   }}
                 >
@@ -878,121 +673,22 @@ export function Sidebar() {
                 }}
               >
                 <span>No notes tagged #{activeTagFilter}.</span>
-                <button className="icon-btn bordered" onClick={() => setTagFilter(null)}>
+                <button type="button" className="icon-btn bordered" onClick={() => setTagFilter(null)}>
                   Clear filter
                 </button>
               </div>
             )}
           </div>
 
-          {/* Trash & Recovery Drawer */}
-          {trashedNotes.length > 0 && (
-            <div style={{ marginTop: 12 }}>
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 6,
-                }}
-              >
-                <button
-                  onClick={() => setTrashExpanded((v) => !v)}
-                  style={{
-                    flex: 1,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    padding: "5px 8px",
-                    background: "none",
-                    border: "none",
-                    fontSize: "var(--text-micro)",
-                    fontWeight: 600,
-                    textTransform: "uppercase",
-                    letterSpacing: "0.05em",
-                    color: "var(--text-muted)",
-                    cursor: "pointer",
-                  }}
-                >
-                  <span style={{ display: "flex", alignItems: "center", gap: 5 }}>
-                    <Trash2 size={11} /> Trash ({trashedNotes.length})
-                  </span>
-                  <span>{trashExpanded ? "▾" : "▸"}</span>
-                </button>
-                <button
-                  onClick={() => setConfirmTrash({ kind: "empty" })}
-                  title="Empty Trash permanently"
-                  style={{
-                    background: "none",
-                    border: "none",
-                    color: "var(--status-warn)",
-                    fontSize: "var(--text-micro)",
-                    fontWeight: 600,
-                    cursor: "pointer",
-                    padding: "4px 6px",
-                    flexShrink: 0,
-                  }}
-                >
-                  Empty
-                </button>
-              </div>
-              {trashExpanded && (
-                <div style={{ display: "grid", gap: 4, padding: "4px 6px" }}>
-                  {trashedNotes.map((tn) => (
-                    <div
-                      key={tn.id}
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        gap: 4,
-                        padding: "4px 7px",
-                        borderRadius: 6,
-                        background: "var(--bg-surface)",
-                        border: "1px solid var(--border-subtle)",
-                        fontSize: "var(--text-meta)",
-                      }}
-                    >
-                      <span
-                        style={{
-                          flex: 1,
-                          minWidth: 0,
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap",
-                          color: "var(--text-muted)",
-                        }}
-                      >
-                        {tn.title || "Untitled Note"}
-                      </span>
-                      <span style={{ display: "flex", gap: 2, flexShrink: 0 }}>
-                        <button
-                          className="icon-btn"
-                          onClick={() => restoreTrashedNote(tn.id)}
-                          title="Restore note"
-                          aria-label={`Restore ${tn.title || "note"}`}
-                          style={{ color: "var(--status-ok)", padding: 4 }}
-                        >
-                          <RotateCcw size={13} />
-                        </button>
-                        <button
-                          className="icon-btn"
-                          onClick={() => setConfirmTrash({ kind: "single", note: tn })}
-                          title="Delete permanently"
-                          aria-label={`Delete ${tn.title || "note"} permanently`}
-                          style={{ color: "var(--status-warn)", padding: 4 }}
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+          <SidebarTrashSection
+            trashedNotes={trashedNotes}
+            expanded={trashExpanded}
+            onToggleExpanded={() => setTrashExpanded((v) => !v)}
+            onRequestEmptyTrash={() => setConfirmTrash({ kind: "empty" })}
+            onRestoreNote={restoreTrashedNote}
+            onRequestDeleteSingle={(note) => setConfirmTrash({ kind: "single", note })}
+          />
 
-          {/* Tags */}
           {allTags.length > 0 && (
             <>
               <div
@@ -1012,6 +708,7 @@ export function Sidebar() {
                   const active = activeTagFilter === tag;
                   return (
                     <button
+                      type="button"
                       key={tag}
                       onClick={() => setTagFilter(active ? null : tag)}
                       style={{
@@ -1033,7 +730,6 @@ export function Sidebar() {
           )}
         </div>
 
-        {/* Desktop Local Vault Picker */}
         {desktopMode && (
           <div
             style={{
@@ -1064,6 +760,7 @@ export function Sidebar() {
               </span>
             </span>
             <button
+              type="button"
               className="icon-btn bordered"
               style={{ padding: "0 8px", fontSize: "var(--text-micro)" }}
               onClick={() => void openLocalVault()}
@@ -1075,380 +772,39 @@ export function Sidebar() {
         )}
       </aside>
 
-      {/* Drag handle to resize sidebar smoothly */}
       <div
         className="lw-sidebar-resizer"
         onPointerDown={startSidebarResize}
         title="Drag to resize sidebar"
       />
 
-      {/* Folder Create / Rename / Delete Modal */}
-      {folderDialog &&
-        createPortal(
-          <div className="lw-modal-backdrop" onClick={() => setFolderDialog(null)}>
-            <div
-              className="lw-modal-card"
-              role="dialog"
-              aria-modal="true"
-              aria-label="Folder Action"
-              onClick={(e) => e.stopPropagation()}
-              style={{ maxWidth: 400, display: "grid", gap: 12 }}
-            >
-              <div className="lw-sheet-handle" aria-hidden="true" />
-              {folderDialog.mode === "delete" ? (
-                <>
-                  <div className="lw-modal-header">
-                    <div style={{ fontSize: "var(--text-title)", fontWeight: 650 }}>
-                      Delete folder “{folderDialog.folderPath}”?
-                    </div>
-                    <button className="icon-btn" onClick={() => setFolderDialog(null)} aria-label="Close">
-                      <X size={20} />
-                    </button>
-                  </div>
-                  <div style={{ fontSize: "var(--text-secondary)", color: "var(--text-secondary)", lineHeight: 1.5 }}>
-                    Choose what happens to notes inside this folder and its subfolders:
-                  </div>
-                  <div style={{ display: "grid", gap: 8 }}>
-                    {folderDialog.folderPath !== "Inbox" && (
-                      <button
-                        className="icon-btn bordered"
-                        style={{ justifyContent: "flex-start", fontSize: "var(--text-secondary)" }}
-                        onClick={async () => {
-                          await deleteFolder(folderDialog.folderPath, "move-to-inbox");
-                          setFolderDialog(null);
-                        }}
-                      >
-                        Move notes to Inbox &amp; remove folder (Recommended)
-                      </button>
-                    )}
-                    <button
-                      className="icon-btn bordered"
-                      style={{ justifyContent: "flex-start", fontSize: "var(--text-secondary)", color: "var(--status-warn)" }}
-                      onClick={async () => {
-                        await deleteFolder(folderDialog.folderPath, "trash-notes");
-                        setFolderDialog(null);
-                      }}
-                    >
-                      {folderDialog.folderPath === "Inbox"
-                        ? "Move all notes in Inbox to Trash"
-                        : "Move notes to Trash & delete folder"}
-                    </button>
-                  </div>
-                  <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                    <button className="icon-btn bordered" onClick={() => setFolderDialog(null)}>
-                      Cancel
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className="lw-modal-header">
-                    <div style={{ fontSize: "var(--text-title)", fontWeight: 650 }}>
-                      {folderDialog.mode === "create"
-                        ? folderDialog.parentPath
-                          ? `New Subfolder in "${folderDialog.parentPath}"`
-                          : "New Folder"
-                        : `Rename "${folderDialog.folderPath}"`}
-                    </div>
-                    <button className="icon-btn" onClick={() => setFolderDialog(null)} aria-label="Close">
-                      <X size={20} />
-                    </button>
-                  </div>
-                  <input
-                    autoFocus
-                    className="lw-input"
-                    value={folderNameInput}
-                    onChange={(e) => setFolderNameInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") void submitFolderDialog();
-                      if (e.key === "Escape") setFolderDialog(null);
-                    }}
-                    placeholder={
-                      folderDialog.mode === "create"
-                        ? "e.g. Architecture or Work/Q4 (up to 8 levels)"
-                        : "New folder name"
-                    }
-                    style={{
-                      padding: "8px 11px",
-                      borderRadius: 8,
-                      border: "1px solid var(--border-subtle)",
-                      background: "var(--bg-surface)",
-                      fontSize: "var(--text-secondary)",
-                      outline: "none",
-                    }}
-                  />
-                  {folderError && (
-                    <div style={{ fontSize: "var(--text-meta)", color: "var(--status-warn)" }}>{folderError}</div>
-                  )}
-                  <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-                    <button className="icon-btn bordered" onClick={() => setFolderDialog(null)}>
-                      Cancel
-                    </button>
-                    <button
-                      className="icon-btn bordered active"
-                      style={{ fontWeight: 600, padding: "0 14px" }}
-                      onClick={() => void submitFolderDialog()}
-                    >
-                      {folderDialog.mode === "create" ? "Create Folder" : "Rename"}
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
-          </div>,
-          document.body
-        )}
-
-      {/* Note Actions Sheet / Modal (Rename, Move to Folder, Duplicate, Favorite, Trash) */}
-      {noteMenu &&
-        createPortal(
-          <div className="lw-modal-backdrop" onClick={() => setNoteMenu(null)}>
-            <div
-              className="lw-modal-card"
-              role="dialog"
-              aria-modal="true"
-              aria-label="Note Actions"
-              onClick={(e) => e.stopPropagation()}
-              style={{ maxWidth: 420, display: "grid", gap: 12 }}
-            >
-              <div className="lw-sheet-handle" aria-hidden="true" />
-              <div className="lw-modal-header">
-                <div
-                  style={{
-                    fontSize: "var(--text-title)",
-                    fontWeight: 650,
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                    minWidth: 0,
-                  }}
-                >
-                  {noteMenu.view === "rename"
-                    ? "Rename Note"
-                    : noteMenu.view === "move"
-                    ? "Move Note to Folder"
-                    : noteMenu.note.title || "Untitled Note"}
-                </div>
-                <button className="icon-btn" onClick={() => setNoteMenu(null)} aria-label="Close">
-                  <X size={20} />
-                </button>
-              </div>
-
-              {noteMenu.view === "menu" && (
-                <div style={{ display: "grid", gap: 8 }}>
-                  <button
-                    type="button"
-                    className="lw-action-row"
-                    onClick={() => {
-                      setNoteRenameInput(noteMenu.note.title);
-                      setNoteMenu({ note: noteMenu.note, view: "rename" });
-                    }}
-                  >
-                    <Pencil size={18} style={{ color: "var(--accent)", flexShrink: 0 }} />
-                    <span style={{ flex: 1, fontSize: "var(--text-body)", fontWeight: 500 }}>
-                      Rename Note
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    className="lw-action-row"
-                    onClick={() => setNoteMenu({ note: noteMenu.note, view: "move" })}
-                  >
-                    <FolderInput size={18} style={{ color: "var(--status-info)", flexShrink: 0 }} />
-                    <span style={{ flex: 1, fontSize: "var(--text-body)", fontWeight: 500 }}>
-                      Move to Folder ({noteMenu.note.folder})
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    className="lw-action-row"
-                    onClick={() => {
-                      duplicateNote(noteMenu.note.id);
-                      setNoteMenu(null);
-                      closeOnMobile();
-                    }}
-                  >
-                    <Copy size={18} style={{ color: "var(--text-secondary)", flexShrink: 0 }} />
-                    <span style={{ flex: 1, fontSize: "var(--text-body)", fontWeight: 500 }}>
-                      Duplicate Note
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    className="lw-action-row"
-                    onClick={() => {
-                      toggleFavoriteNote(noteMenu.note.id);
-                      setNoteMenu(null);
-                    }}
-                  >
-                    <Star
-                      size={18}
-                      fill={noteMenu.note.favorite ? "currentColor" : "none"}
-                      style={{ color: "var(--status-warn)", flexShrink: 0 }}
-                    />
-                    <span style={{ flex: 1, fontSize: "var(--text-body)", fontWeight: 500 }}>
-                      {noteMenu.note.favorite ? "Remove from Favorites" : "Pin to Favorites"}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    className="lw-action-row"
-                    style={{ borderColor: "var(--status-warn)" }}
-                    onClick={() => {
-                      deleteNote(noteMenu.note.id);
-                      setNoteMenu(null);
-                    }}
-                  >
-                    <Trash2 size={18} style={{ color: "var(--status-warn)", flexShrink: 0 }} />
-                    <span style={{ flex: 1, fontSize: "var(--text-body)", fontWeight: 600, color: "var(--status-warn)" }}>
-                      Move to Trash
-                    </span>
-                  </button>
-                </div>
-              )}
-
-              {noteMenu.view === "rename" && (
-                <>
-                  <input
-                    autoFocus
-                    className="lw-input"
-                    value={noteRenameInput}
-                    onChange={(e) => setNoteRenameInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        renameNoteAndLinks(noteMenu.note.id, noteRenameInput);
-                        setNoteMenu(null);
-                      }
-                    }}
-                    placeholder="Note title"
-                    style={{
-                      padding: "8px 11px",
-                      borderRadius: 8,
-                      border: "1px solid var(--border-subtle)",
-                      background: "var(--bg-surface)",
-                      fontSize: "var(--text-secondary)",
-                      outline: "none",
-                    }}
-                  />
-                  <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-                    <button
-                      className="icon-btn bordered"
-                      onClick={() => setNoteMenu({ note: noteMenu.note, view: "menu" })}
-                    >
-                      Back
-                    </button>
-                    <button
-                      className="icon-btn bordered active"
-                      style={{ fontWeight: 600, padding: "0 14px" }}
-                      onClick={() => {
-                        renameNoteAndLinks(noteMenu.note.id, noteRenameInput);
-                        setNoteMenu(null);
-                      }}
-                    >
-                      Save Name
-                    </button>
-                  </div>
-                </>
-              )}
-
-              {noteMenu.view === "move" && (
-                <>
-                  <div style={{ display: "grid", gap: 6, maxHeight: 280, overflowY: "auto" }}>
-                    {Array.from(new Set(["Inbox", ...folders])).sort((a, b) => a.localeCompare(b)).map((f) => {
-                      const isCurrent = noteMenu.note.folder === f;
-                      return (
-                        <button
-                          key={f}
-                          type="button"
-                          className="lw-action-row"
-                          style={{
-                            borderColor: isCurrent ? "var(--accent)" : undefined,
-                            background: isCurrent ? "var(--accent-soft)" : undefined,
-                          }}
-                          onClick={() => {
-                            moveNoteToFolder(noteMenu.note.id, f);
-                            setExpandedFolders((prev) => ({ ...prev, [f]: true }));
-                            setNoteMenu(null);
-                          }}
-                        >
-                          <Folder size={16} style={{ color: isCurrent ? "var(--accent)" : "var(--text-muted)", flexShrink: 0 }} />
-                          <span style={{ flex: 1, fontSize: "var(--text-body)", fontWeight: isCurrent ? 600 : 450 }}>
-                            {f}
-                          </span>
-                          {isCurrent && (
-                            <span style={{ fontSize: "var(--text-micro)", color: "var(--accent)" }}>Current</span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                    <button
-                      className="icon-btn bordered"
-                      onClick={() => setNoteMenu({ note: noteMenu.note, view: "menu" })}
-                    >
-                      Back
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
-          </div>,
-          document.body
-        )}
-
-      {/* Permanent Trash Deletion Confirmation Modal */}
-      {confirmTrash &&
-        createPortal(
-          <div className="lw-modal-backdrop" onClick={() => setConfirmTrash(null)}>
-            <div
-              className="lw-modal-card"
-              role="dialog"
-              aria-modal="true"
-              aria-label="Confirm Permanent Delete"
-              onClick={(e) => e.stopPropagation()}
-              style={{ maxWidth: 400, display: "grid", gap: 12 }}
-            >
-              <div className="lw-sheet-handle" aria-hidden="true" />
-              <div className="lw-modal-header">
-                <div style={{ fontSize: "var(--text-title)", fontWeight: 650 }}>
-                  {confirmTrash.kind === "empty"
-                    ? `Empty Trash (${trashedNotes.length})?`
-                    : `Delete “${confirmTrash.note.title || "Untitled Note"}” permanently?`}
-                </div>
-                <button className="icon-btn" onClick={() => setConfirmTrash(null)} aria-label="Close">
-                  <X size={20} />
-                </button>
-              </div>
-              <div style={{ fontSize: "var(--text-secondary)", color: "var(--text-secondary)", lineHeight: 1.5 }}>
-                {confirmTrash.kind === "empty"
-                  ? "This permanently deletes all trashed notes from this workspace and removes their .md files from disk. This cannot be undone."
-                  : "This permanently deletes the note and removes its .md file from disk. This cannot be undone."}
-              </div>
-              <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-                <button className="icon-btn bordered" onClick={() => setConfirmTrash(null)}>
-                  Cancel
-                </button>
-                <button
-                  className="icon-btn bordered"
-                  style={{ color: "var(--status-warn)", fontWeight: 600, padding: "0 14px" }}
-                  onClick={async () => {
-                    const target = confirmTrash;
-                    setConfirmTrash(null);
-                    if (target.kind === "empty") {
-                      await emptyTrash();
-                    } else {
-                      permanentlyDeleteNote(target.note.id);
-                    }
-                  }}
-                >
-                  Delete Forever
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
+      <SidebarModals
+        folderDialog={folderDialog}
+        folderNameInput={folderNameInput}
+        folderError={folderError}
+        setFolderNameInput={setFolderNameInput}
+        setFolderDialog={setFolderDialog}
+        submitFolderDialog={submitFolderDialog}
+        deleteFolder={deleteFolder}
+        noteMenu={noteMenu}
+        noteRenameInput={noteRenameInput}
+        setNoteRenameInput={setNoteRenameInput}
+        setNoteMenu={setNoteMenu}
+        folders={folders}
+        renameNoteAndLinks={renameNoteAndLinks}
+        moveNoteToFolder={moveNoteToFolder}
+        duplicateNote={duplicateNote}
+        togglePinNote={togglePinNote}
+        toggleFavoriteNote={toggleFavoriteNote}
+        deleteNote={deleteNote}
+        onExpandFolder={(f) => setExpandedFolders((prev) => ({ ...prev, [f]: true }))}
+        onCloseMobile={closeOnMobile}
+        confirmTrash={confirmTrash}
+        trashedCount={trashedNotes.length}
+        setConfirmTrash={setConfirmTrash}
+        emptyTrash={emptyTrash}
+        permanentlyDeleteNote={permanentlyDeleteNote}
+      />
     </>
   );
 }

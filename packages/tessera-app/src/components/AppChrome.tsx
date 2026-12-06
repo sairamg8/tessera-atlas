@@ -104,6 +104,7 @@ export function AppChrome({
             items={items}
             activeWorkspaceId={prefs.activeWorkspaceId}
             timeFilter={prefs.timeFilter}
+            selectedDateIso={prefs.selectedDateIso ?? null}
             showTimeRibbon={prefs.view !== "desk" && prefs.view !== "whiteboard" && prefs.view !== "river" && prefs.view !== "settings"}
             filteredCount={filteredCount}
             totalInWorkspace={totalInWorkspace}
@@ -153,7 +154,8 @@ export function AppChrome({
               setPrefs((p) => ({ ...p, activeWorkspaceId: wsId, clusterFilter: "all", activeDeskTabId: "desk_all" }));
               showToast(`Created workspace "${res.value.trim()}"`);
             }}
-            onSelectTimeFilter={(tf: TimeFilter) => setPrefs((p) => ({ ...p, timeFilter: tf }))}
+            onSelectTimeFilter={(tf: TimeFilter) => setPrefs((p) => ({ ...p, timeFilter: tf, selectedDateIso: null }))}
+            onClearDateFilter={() => setPrefs((p) => ({ ...p, selectedDateIso: null }))}
           />
         </header>
       ) : (

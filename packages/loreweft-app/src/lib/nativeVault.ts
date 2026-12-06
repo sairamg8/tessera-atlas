@@ -22,6 +22,7 @@ export interface DiskNoteDto {
   tags: string[];
   body: string;
   favorite: boolean;
+  pinned?: boolean;
   icon: string | null;
   createdAt: number;
   updatedAt: number;
@@ -158,6 +159,7 @@ export async function saveDiskNote(
       tags: note.tags,
       body: note.body,
       favorite: Boolean(note.favorite),
+      pinned: Boolean(note.pinned),
       icon: note.icon ?? null,
       createdAt: note.createdAt ?? Date.now(),
       trashedAt: note.trashedAt ?? null,
@@ -448,6 +450,7 @@ export function dtoToVaultNote(dto: DiskNoteDto): VaultNote {
     tags: dto.tags,
     body: dto.body,
     favorite: dto.favorite,
+    pinned: Boolean(dto.pinned),
     icon: dto.icon ?? undefined,
     createdAt: dto.createdAt || dto.updatedAt || Date.now(),
     updatedAt: dto.updatedAt || Date.now(),

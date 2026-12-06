@@ -153,6 +153,24 @@ export function matchesTimeFilter(
   }
 }
 
+/** Returns true when an item belongs to a specific local YYYY-MM-DD calendar date (due date, activity timestamp, or logged focus session). */
+export function matchesIsoDate(
+  item: Pick<TesseraItem, "id" | "dueDate" | "updatedAt" | "createdAt">,
+  isoDate: string,
+  sessionItemIds?: ReadonlySet<string>
+): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return true;
+  if (sessionItemIds?.has(item.id)) return true;
+  if (item.dueDate === isoDate) return true;
+  const ts =
+    typeof item.updatedAt === "number" && Number.isFinite(item.updatedAt) && item.updatedAt > 0
+      ? item.updatedAt
+      : typeof item.createdAt === "number" && Number.isFinite(item.createdAt) && item.createdAt > 0
+        ? item.createdAt
+        : null;
+  return ts !== null && toLocalIsoDate(ts) === isoDate;
+}
+
 export function formatClock(seconds: number): string {
   const s = Number.isFinite(seconds) ? Math.max(0, Math.floor(seconds)) : 0;
   const hrs = Math.floor(s / 3600);

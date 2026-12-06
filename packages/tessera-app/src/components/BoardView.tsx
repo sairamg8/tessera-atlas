@@ -15,6 +15,8 @@ interface BoardViewProps {
   workspaces: Workspace[];
   boardTabs: BoardTab[];
   activeBoardTabId: string;
+  selectedDateIso?: string | null;
+  onSelectDate?: (isoDate: string | null) => void;
   activeFocus: ActiveFocusState | null;
   androidUi?: boolean;
   onSelectTab: (tabId: string) => void;
@@ -39,6 +41,8 @@ export function BoardView({
   workspaces,
   boardTabs,
   activeBoardTabId,
+  selectedDateIso = null,
+  onSelectDate,
   activeFocus,
   androidUi = false,
   onSelectTab,
@@ -220,7 +224,13 @@ export function BoardView({
           />
         )}
 
-        <FocusHeatmapCard sessions={sessions} compact />
+        <FocusHeatmapCard
+          sessions={sessions}
+          compact
+          selectedDateIso={selectedDateIso}
+          onSelectDate={onSelectDate}
+          onSelectItem={onSelectItem}
+        />
 
         {androidUi && columns.length > 0 && (
           <div className="android-board-col-strip" role="tablist" aria-label="Board Columns">

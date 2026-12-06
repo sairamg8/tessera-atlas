@@ -1,12 +1,17 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Flame } from "lucide-react";
 import type { FocusSession } from "@tessera/core";
 import { buildFocusHeatmap } from "@tessera/core";
 import { useLocalDayKey } from "../hooks/useLocalDayKey";
+import { FocusDateViewBar } from "./FocusDateViewBar";
 
 interface FocusHeatmapCardProps {
   sessions: FocusSession[];
   compact?: boolean;
+  selectedDateIso?: string | null;
+  onSelectDate?: (isoDate: string | null) => void;
+  onSelectItem?: (itemId: string) => void;
+  liveItemIds?: ReadonlySet<string>;
 }
 
 function formatHoursMinutes(totalMin: number): string {
@@ -20,9 +25,23 @@ const DAY_LABELS = ["M", "", "W", "", "F", "", "S"];
 const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const HEATMAP_WEEKS = 52;
 
-export function FocusHeatmapCard({ sessions, compact = false }: FocusHeatmapCardProps) {
+export function FocusHeatmapCard({
+  sessions,
+  compact = false,
+  selectedDateIso,
+  onSelectDate,
+  onSelectItem,
+  liveItemIds,
+}: FocusHeatmapCardProps) {
   const dayKey = useLocalDayKey();
   const scrollRef = useRef<HTMLDivElement>(null);
+  const [uncontrolledDateIso, setUncontrolledDateIso] = useState<string | null>(null);
+  const isControlled = selectedDateIso !== undefined;
+  const activeDateIso = isControlled ? selectedDateIso : uncontrolledDateIso;
+  const setDateIso = (next: string | null) => {
+    if (!isControlled) setUncontrolledDateIso(next);
+    onSelectDate?.(next);
+  };
   const grid = useMemo(() => buildFocusHeatmap(sessions, { weeks: HEATMAP_WEEKS }), [sessions, dayKey]);
   const todayMin = grid.days[grid.days.length - 1]?.minutes ?? 0;
 
@@ -109,20 +128,36 @@ export function FocusHeatmapCard({ sessions, compact = false }: FocusHeatmapCard
             <div className="river-heatmap-weeks">
               {grid.weeks.map((week, wIdx) => (
                 <div key={wIdx} className="river-heatmap-col">
-                  {week.map((day) => (
-                    <div
-                      key={day.isoDate}
-                      className={`river-heatmap-cell level-${day.level}`}
-                      title={`${day.label}: ${day.minutes}m (${day.sessions} ${day.sessions === 1 ? "session" : "sessions"})`}
-                      aria-label={`${day.label}: ${day.minutes} minutes`}
-                    />
-                  ))}
+                  {week.map((day) => {
+                    const isSelected = activeDateIso === day.isoDate;
+                    return (
+                      <button
+                        key={day.isoDate}
+                        type="button"
+                        className={`river-heatmap-cell level-${day.level}${isSelected ? " is-selected" : ""}`}
+                        aria-pressed={isSelected}
+                        onClick={() => setDateIso(isSelected ? null : day.isoDate)}
+                        title={`${day.label}: ${day.minutes}m (${day.sessions} ${day.sessions === 1 ? "session" : "sessions"}) — Click to view day`}
+                        aria-label={`${day.label}: ${day.minutes} minutes`}
+                      />
+                    );
+                  })}
                 </div>
               ))}
             </div>
           </div>
         </div>
       </div>
+
+      {activeDateIso && (
+        <FocusDateViewBar
+          selectedDateIso={activeDateIso}
+          sessions={sessions}
+          onSelectDate={setDateIso}
+          onSelectItem={onSelectItem}
+          liveItemIds={liveItemIds}
+        />
+      )}
 
       <div className="river-heatmap-legend" aria-hidden="true">
         <span>Less</span>

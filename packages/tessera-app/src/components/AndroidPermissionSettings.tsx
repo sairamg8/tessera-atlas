@@ -1,12 +1,20 @@
-import type { CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { CheckCircle2, ShieldAlert, Smartphone } from "lucide-react";
-import { checkAndroidExactAlarmPermission, requestAndroidExactAlarmPermission, requestAndroidNotificationPermission, requestAndroidOverlayPermission } from "../services/storage";
+import {
+  isAndroidFloatingBubbleEnabled,
+  requestAndroidBatteryOptimizationExemption,
+  requestAndroidExactAlarmPermission,
+  requestAndroidNotificationPermission,
+  requestAndroidOverlayPermission,
+  setAndroidFloatingBubbleEnabled
+} from "../services/storage";
 
 interface AndroidPermissionSettingsProps {
   android: boolean;
   overlayGranted: boolean | null;
   notifGranted: boolean | null;
   exactAlarmGranted: boolean | null;
+  batteryExemptGranted?: boolean | null;
   refreshAndroidPermissions: () => Promise<void>;
 }
 
@@ -35,8 +43,23 @@ export function AndroidPermissionSettings({
   overlayGranted,
   notifGranted,
   exactAlarmGranted,
+  batteryExemptGranted = null,
   refreshAndroidPermissions
 }: AndroidPermissionSettingsProps) {
+  const [bubbleEnabled, setBubbleEnabled] = useState<boolean>(() => isAndroidFloatingBubbleEnabled());
+
+  useEffect(() => {
+    setBubbleEnabled(isAndroidFloatingBubbleEnabled());
+    const onChanged = (e: Event) => {
+      const detail = (e as CustomEvent<{ enabled?: boolean }>).detail;
+      setBubbleEnabled(
+        typeof detail?.enabled === "boolean" ? detail.enabled : isAndroidFloatingBubbleEnabled()
+      );
+    };
+    window.addEventListener("atlas:bubble-setting-changed", onChanged);
+    return () => window.removeEventListener("atlas:bubble-setting-changed", onChanged);
+  }, []);
+
   return (
     <div style={cardStyle}>
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -47,9 +70,30 @@ export function AndroidPermissionSettings({
         <>
           <div style={rowStyle}>
             <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+              <span style={{ fontWeight: 600 }}>Floating Notification Bubble</span>
+              <span style={{ fontSize: "var(--text-meta)", color: "var(--text-secondary)" }}>
+                Show the floating focus pill over other apps while a focus timer is running in the background.
+              </span>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={bubbleEnabled}
+              className={bubbleEnabled ? "primary-btn" : "pill-btn"}
+              onClick={async () => {
+                const next = !bubbleEnabled;
+                setBubbleEnabled(next);
+                await setAndroidFloatingBubbleEnabled(next);
+              }}
+            >
+              {bubbleEnabled ? "Enabled" : "Disabled"}
+            </button>
+          </div>
+          <div style={rowStyle}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
               <span style={{ fontWeight: 600 }}>Floating Bubble (Display over other apps)</span>
               <span style={{ fontSize: "var(--text-meta)", color: "var(--text-secondary)" }}>
-                Shows the Shazam-style live timer pill when you exit Tessera Flow during an active focus session.
+                Shows the Shazam-style live timer pill when you exit Tessera Atlas during an active focus session.
               </span>
             </div>
             <PermissionStatus granted={overlayGranted} allowedLabel="Allow Overlay" onRequest={requestAndroidOverlayPermission} onRefresh={refreshAndroidPermissions} />
@@ -71,6 +115,20 @@ export function AndroidPermissionSettings({
               </span>
             </div>
             <PermissionStatus granted={exactAlarmGranted} allowedLabel="Allow Exact Alarm" onRequest={requestAndroidExactAlarmPermission} onRefresh={refreshAndroidPermissions} />
+          </div>
+          <div style={rowStyle}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+              <span style={{ fontWeight: 600 }}>Unrestricted Background (Battery)</span>
+              <span style={{ fontSize: "var(--text-meta)", color: "var(--text-secondary)" }}>
+                Prevents Android from pausing the timer service, floating bubble, or Drive sync in the background.
+              </span>
+            </div>
+            <PermissionStatus
+              granted={batteryExemptGranted}
+              allowedLabel="Allow Background"
+              onRequest={requestAndroidBatteryOptimizationExemption}
+              onRefresh={refreshAndroidPermissions}
+            />
           </div>
         </>
       ) : (

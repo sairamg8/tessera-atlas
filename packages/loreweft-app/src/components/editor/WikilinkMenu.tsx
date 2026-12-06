@@ -26,7 +26,7 @@ export function WikilinkMenu({
 
   const q = query.trim().toLowerCase();
   const liveNotes = notes.filter((n) => !n.trashedAt);
-  const matches = liveNotes.filter((n) => !q || n.title.toLowerCase().includes(q));
+  const matches = liveNotes.filter((n) => n.title.trim().length > 0 && (!q || n.title.toLowerCase().includes(q)));
   const exactMatch = liveNotes.some((n) => n.title.toLowerCase() === q);
   const showCreate = q.length > 0 && !exactMatch;
   const totalCount = matches.length + (showCreate ? 1 : 0);

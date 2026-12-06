@@ -44,6 +44,8 @@ export function TablePanel({
             boardTabs={boardTabs}
             activeWorkspaceId={prefs.activeWorkspaceId}
             timeFilter={prefs.timeFilter}
+            selectedDateIso={prefs.selectedDateIso ?? null}
+            onSelectDate={(iso) => setPrefs((p) => ({ ...p, selectedDateIso: iso }))}
             activeFocus={activeFocus}
             autoStartNewTasks={prefs.autoStartNewTasks !== false}
             pageSize={prefs.tablePageSize}

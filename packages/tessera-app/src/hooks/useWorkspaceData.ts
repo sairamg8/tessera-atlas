@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import type { AppPreferences, TesseraSnapshot, TimeFilter } from "@tessera/core";
-import { ALL_WORKSPACES_ID, getOverdueItems, matchesTimeFilter } from "@tessera/core";
+import { ALL_WORKSPACES_ID, getOverdueItems, matchesIsoDate, matchesTimeFilter, toLocalIsoDate } from "@tessera/core";
 import { useLocalDayKey } from "./useLocalDayKey";
 
 export function useWorkspaceData(snapshot: TesseraSnapshot, prefs: AppPreferences) {
@@ -25,7 +25,27 @@ export function useWorkspaceData(snapshot: TesseraSnapshot, prefs: AppPreference
 
   const overdueItems = useMemo(() => getOverdueItems(workspaceItems), [workspaceItems, dayKey]);
 
+  const activeDateIso =
+    prefs.selectedDateIso &&
+    (prefs.view === "table" || prefs.view === "board" || prefs.view === "river")
+      ? prefs.selectedDateIso
+      : null;
+
+  const dateSessionItemIds = useMemo(() => {
+    if (!activeDateIso) return null;
+    const ids = new Set<string>();
+    for (const s of workspaceSessions) {
+      if (toLocalIsoDate(s.endTime || s.startTime) === activeDateIso) {
+        ids.add(s.itemId);
+      }
+    }
+    return ids;
+  }, [workspaceSessions, activeDateIso]);
+
   const filteredItems = useMemo(() => {
+    if (activeDateIso) {
+      return workspaceItems.filter((item) => matchesIsoDate(item, activeDateIso, dateSessionItemIds ?? undefined));
+    }
     const tf: TimeFilter =
       prefs.view === "desk"
         ? prefs.deskTimeFilter
@@ -37,7 +57,7 @@ export function useWorkspaceData(snapshot: TesseraSnapshot, prefs: AppPreference
       if (!matchesTimeFilter(item, tf)) return false;
       return true;
     });
-  }, [workspaceItems, prefs.view, prefs.deskTimeFilter, prefs.timeFilter, prefs.vitalityFilter, dayKey]);
+  }, [workspaceItems, prefs.view, prefs.deskTimeFilter, prefs.timeFilter, prefs.vitalityFilter, activeDateIso, dateSessionItemIds, dayKey]);
 
   return { workspaceItems, workspaceClusters, workspaceSessions, overdueItems, filteredItems };
 }

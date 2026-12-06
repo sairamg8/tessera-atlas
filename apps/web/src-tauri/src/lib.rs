@@ -21,7 +21,7 @@ use tauri::menu::{MenuBuilder, MenuItemBuilder};
 #[cfg(desktop)]
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 #[cfg(desktop)]
-use tauri::{AppHandle, WindowEvent};
+use tauri::{AppHandle, Emitter, WindowEvent};
 use tauri::Manager;
 
 mod oauth;
@@ -235,6 +235,8 @@ pub struct DiskNoteDto {
     pub tags: Vec<String>,
     pub body: String,
     pub favorite: bool,
+    #[serde(default)]
+    pub pinned: bool,
     pub icon: Option<String>,
     pub created_at: u64,
     pub updated_at: u64,
@@ -267,6 +269,8 @@ pub struct SaveNotePayload {
     pub body: String,
     #[serde(default)]
     pub favorite: bool,
+    #[serde(default)]
+    pub pinned: bool,
     pub icon: Option<String>,
     pub created_at: Option<u64>,
     pub trashed_at: Option<u64>,
@@ -446,6 +450,7 @@ fn vault_open(
                     tags: parsed.frontmatter.tags,
                     body: parsed.body,
                     favorite: parsed.frontmatter.favorite,
+                    pinned: parsed.frontmatter.pinned,
                     icon: parsed.frontmatter.icon,
                     created_at,
                     updated_at,
@@ -546,6 +551,7 @@ fn vault_save_note(
             status: note.status,
             tags: note.tags,
             favorite: note.favorite,
+            pinned: note.pinned,
             icon: note.icon,
             created_at: note.created_at,
             trashed_at: note.trashed_at,
@@ -861,7 +867,11 @@ pub fn run() {
         if let WindowEvent::CloseRequested { api, .. } = event {
             if window.label() == "main" && TRAY_READY.load(Ordering::SeqCst) {
                 api.prevent_close();
+                if let Some(win) = window.app_handle().get_webview_window("main") {
+                    let _ = win.eval("window.__loreweftFlushPendingWrites && window.__loreweftFlushPendingWrites()");
+                }
                 let _ = window.hide();
+                let _ = window.app_handle().emit("tessera-hidden-to-tray", ());
             }
         }
     });
@@ -911,6 +921,8 @@ pub fn run() {
             tessera::platform_commands::send_desktop_notification,
             tessera::platform_commands::sync_desktop_focus_alarm,
             tessera::platform_commands::dismiss_desktop_focus_alarm,
+            tessera::platform_commands::sync_desktop_break_alarm,
+            tessera::platform_commands::set_desktop_tray_status,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Tessera Atlas application");

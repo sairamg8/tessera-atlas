@@ -10,6 +10,7 @@ import {
   FileVideo,
   LayoutGrid,
   Paperclip,
+  Pin,
   Plus,
   Search,
   Sparkles,
@@ -26,6 +27,7 @@ import {
 } from "../lib/assetResolver";
 import { formatRelativeTime } from "../lib/markdown";
 import { copyTextWithNativeFallback, isAndroidTauriRuntime, isDesktopRuntime } from "../lib/nativeVault";
+import { getLoreweftPortalTarget } from "../lib/portalHost";
 import { selectLiveNotes, useVaultStore } from "../store/useVaultStore";
 import type { VaultAttachment } from "../types/vault";
 import { findFreeCanvasSpot } from "./canvas/canvasGeometry";
@@ -210,6 +212,7 @@ export function AttachmentsView() {
     uploadAttachmentFile,
     importDesktopAttachments,
     deleteAttachment,
+    togglePinAttachment,
     openAttachmentExternal,
     updateNote,
     addCanvasNode,
@@ -339,7 +342,7 @@ export function AttachmentsView() {
         return !u || (u.noteRefs.length === 0 && u.canvasCount === 0);
       }
       return true;
-    });
+    }).sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
   }, [attachments, filter, sourceFilter, query, usageMap]);
 
   const filteredAction = useMemo(() => {
@@ -810,6 +813,19 @@ export function AttachmentsView() {
                     </div>
                     <div style={{ display: "flex", gap: 4 }}>
                       <button
+                        type="button"
+                        className="icon-btn"
+                        style={{
+                          padding: "0 8px",
+                          color: att.pinned ? "var(--accent)" : undefined,
+                        }}
+                        onClick={() => togglePinAttachment(att.relPath)}
+                        title={att.pinned ? "Unpin file from vault" : "Pin file to vault"}
+                        aria-label={att.pinned ? `Unpin ${att.fileName}` : `Pin ${att.fileName}`}
+                      >
+                        <Pin size={12} />
+                      </button>
+                      <button
                         className="icon-btn"
                         style={{ padding: "0 8px" }}
                         onClick={() =>
@@ -1042,7 +1058,7 @@ export function AttachmentsView() {
               </div>
             </div>
           </div>,
-          document.body
+          getLoreweftPortalTarget()
         )}
 
       {(confirmDelete || confirmCleanOrphans) &&
@@ -1124,7 +1140,7 @@ export function AttachmentsView() {
               )}
             </div>
           </div>,
-          document.body
+          getLoreweftPortalTarget()
         )}
     </div>
   );

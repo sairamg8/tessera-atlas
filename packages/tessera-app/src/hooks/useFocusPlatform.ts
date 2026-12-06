@@ -7,6 +7,7 @@ import {
   isAndroidNative,
   loadSnapshotFromIdb,
   onAndroidFocusCompleted,
+  setDesktopTrayStatus,
   syncAndroidCustomAlarmAudio,
   syncAndroidFocusNotification,
   syncDesktopFocusNotification
@@ -102,6 +103,16 @@ export function useFocusPlatform(
     }).catch(() => {});
 
     syncDesktopFocusNotification(activeFocus, activeFocusItem?.title, alarmDurationSec, alarmVolume);
+    const title = activeFocusItem?.title || "Deep Focus";
+    if (!activeFocus) {
+      setDesktopTrayStatus("Tessera Atlas — Running in background");
+    } else if (activeFocus.running) {
+      setDesktopTrayStatus(`Tessera Atlas — Focusing: ${title}`);
+    } else if (activeFocus.remainingSec === 0 && !activeFocus.isOvertime) {
+      setDesktopTrayStatus(`Tessera Atlas — Target reached: ${title}`);
+    } else {
+      setDesktopTrayStatus(`Tessera Atlas — Paused: ${title}`);
+    }
 
     const dismissKey = activeFocus ? `${activeFocus.itemId}:${activeFocus.running}` : "none";
     if (dismissKey !== lastDismissKeyRef.current) {

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import {
   Check,
   ChevronDown,
@@ -11,16 +10,16 @@ import {
   Plus,
   Settings,
   Trash2,
-  X,
 } from "lucide-react";
 import { isAndroidTauriRuntime, isDesktopRuntime } from "../lib/nativeVault";
 import {
   selectLiveNotes,
   useVaultStore,
   WORKSPACE_ACCENT_COLORS,
-  WORKSPACE_ICONS,
 } from "../store/useVaultStore";
 import type { WorkspaceRecord, WorkspaceStorageKind } from "../types/vault";
+import { WorkspaceDeleteModal } from "./workspace/WorkspaceDeleteModal";
+import { WorkspaceFormModal } from "./workspace/WorkspaceFormModal";
 
 interface WorkspaceSwitcherProps {
   onSwitched?: () => void;
@@ -162,8 +161,8 @@ export function WorkspaceSwitcher({ onSwitched }: WorkspaceSwitcherProps) {
 
   return (
     <div ref={wrapRef} style={{ position: "relative", minWidth: 0, flex: 1 }}>
-      {/* Active Workspace Trigger */}
       <button
+        type="button"
         onClick={() => setOpen((v) => !v)}
         style={{
           width: "100%",
@@ -212,14 +211,21 @@ export function WorkspaceSwitcher({ onSwitched }: WorkspaceSwitcherProps) {
             </span>
             <ChevronDown size={12} style={{ color: "var(--text-muted)", flexShrink: 0 }} />
           </div>
-          <div style={{ fontSize: "var(--text-micro)", color: "var(--text-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+          <div
+            style={{
+              fontSize: "var(--text-micro)",
+              color: "var(--text-muted)",
+              whiteSpace: "nowrap",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+            }}
+          >
             {activeWs?.storageKind === "local-folder" ? "Local Vault" : "Browser Vault"} · {liveCount} notes
             {attachments.length > 0 ? ` · ${attachments.length} files` : ""}
           </div>
         </div>
       </button>
 
-      {/* Workspace Switcher Popover */}
       {open && (
         <div
           style={{
@@ -227,7 +233,7 @@ export function WorkspaceSwitcher({ onSwitched }: WorkspaceSwitcherProps) {
             top: "calc(100% + 6px)",
             left: 0,
             width: 276,
-            zIndex: 80,
+            zIndex: 90,
             borderRadius: 12,
             border: "1px solid var(--border-subtle)",
             background: "var(--bg-elevated)",
@@ -252,6 +258,7 @@ export function WorkspaceSwitcher({ onSwitched }: WorkspaceSwitcherProps) {
           >
             <span>Workspaces ({workspaces.length})</span>
             <button
+              type="button"
               onClick={openSettingsModal}
               title="Active Workspace Settings"
               style={{
@@ -287,6 +294,7 @@ export function WorkspaceSwitcher({ onSwitched }: WorkspaceSwitcherProps) {
                   }}
                 >
                   <button
+                    type="button"
                     onClick={async () => {
                       setOpen(false);
                       if (!active) {
@@ -359,6 +367,7 @@ export function WorkspaceSwitcher({ onSwitched }: WorkspaceSwitcherProps) {
                   </button>
 
                   <button
+                    type="button"
                     className="icon-btn"
                     onClick={() => void updateWorkspaceMeta(ws.id, { pinned: !ws.pinned })}
                     title={ws.pinned ? "Unpin workspace" : "Pin workspace"}
@@ -372,6 +381,7 @@ export function WorkspaceSwitcher({ onSwitched }: WorkspaceSwitcherProps) {
                   </button>
                   {workspaces.length > 1 && (
                     <button
+                      type="button"
                       className="icon-btn"
                       onClick={() => {
                         setOpen(false);
@@ -409,6 +419,7 @@ export function WorkspaceSwitcher({ onSwitched }: WorkspaceSwitcherProps) {
             }}
           >
             <button
+              type="button"
               className="icon-btn"
               style={{ width: "100%", justifyContent: "flex-start", fontSize: "var(--text-meta)" }}
               onClick={openCreateModal}
@@ -417,6 +428,7 @@ export function WorkspaceSwitcher({ onSwitched }: WorkspaceSwitcherProps) {
             </button>
             {desktop && !androidNative && (
               <button
+                type="button"
                 className="icon-btn"
                 style={{ width: "100%", justifyContent: "flex-start", fontSize: "var(--text-meta)" }}
                 onClick={async () => {
@@ -430,6 +442,7 @@ export function WorkspaceSwitcher({ onSwitched }: WorkspaceSwitcherProps) {
             )}
             {desktop && !androidNative && activeWs?.path && (
               <button
+                type="button"
                 className="icon-btn"
                 style={{ width: "100%", justifyContent: "flex-start", fontSize: "var(--text-meta)" }}
                 onClick={() => {
@@ -444,202 +457,36 @@ export function WorkspaceSwitcher({ onSwitched }: WorkspaceSwitcherProps) {
         </div>
       )}
 
-      {/* Create / Settings Modal (portaled to body so mobile sidebar transform never traps fixed positioning) */}
-      {modalMode !== "none" &&
-        createPortal(
-          <div
-            className="lw-modal-backdrop"
-            onClick={() => setModalMode("none")}
-          >
-            <div
-              className="lw-modal-card"
-              role="dialog"
-              aria-modal="true"
-              aria-label={modalMode === "create" ? "Create New Workspace" : "Workspace Settings"}
-              onClick={(e) => e.stopPropagation()}
-              style={{
-                maxWidth: 440,
-                display: "grid",
-                gap: 14,
-              }}
-            >
-              <div className="lw-sheet-handle" aria-hidden="true" />
-              <div className="lw-modal-header">
-                <div style={{ fontSize: "var(--text-title)", fontWeight: 650 }}>
-                  {modalMode === "create" ? "Create New Workspace" : "Workspace Settings"}
-                </div>
-                <button className="icon-btn" onClick={() => setModalMode("none")} aria-label="Close">
-                  <X size={20} />
-                </button>
-              </div>
+      {modalMode !== "none" && (
+        <WorkspaceFormModal
+          mode={modalMode}
+          nameInput={nameInput}
+          setNameInput={setNameInput}
+          iconInput={iconInput}
+          setIconInput={setIconInput}
+          accentInput={accentInput}
+          setAccentInput={setAccentInput}
+          attachmentsDirInput={attachmentsDirInput}
+          setAttachmentsDirInput={setAttachmentsDirInput}
+          storageKind={storageKind}
+          androidNative={androidNative}
+          statusMsg={statusMsg}
+          busy={busy}
+          onClose={() => setModalMode("none")}
+          onSubmit={modalMode === "create" ? handleCreate : handleSaveSettings}
+        />
+      )}
 
-              <div style={{ display: "grid", gap: 6 }}>
-                <label style={{ fontSize: "var(--text-meta)", fontWeight: 500, color: "var(--text-secondary)" }}>
-                  Workspace Name
-                </label>
-                <input
-                  autoFocus
-                  className="lw-input"
-                  value={nameInput}
-                  onChange={(e) => setNameInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      void (modalMode === "create" ? handleCreate() : handleSaveSettings());
-                    }
-                  }}
-                  placeholder="e.g. Engineering Wiki, Research Vault, Work..."
-                  style={{
-                    padding: "8px 11px",
-                    borderRadius: 8,
-                    border: "1px solid var(--border-subtle)",
-                    background: "var(--bg-surface)",
-                    fontSize: "var(--text-secondary)",
-                    outline: "none",
-                  }}
-                />
-              </div>
-
-              <div style={{ display: "grid", gap: 6 }}>
-                <label style={{ fontSize: "var(--text-meta)", fontWeight: 500, color: "var(--text-secondary)" }}>
-                  Icon &amp; Accent Color
-                </label>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                  {WORKSPACE_ICONS.map((ic) => (
-                    <button
-                      key={ic}
-                      type="button"
-                      onClick={() => setIconInput(ic)}
-                      style={{
-                        minWidth: 36,
-                        minHeight: 36,
-                        borderRadius: 7,
-                        border: `1px solid ${iconInput === ic ? "var(--accent)" : "var(--border-subtle)"}`,
-                        background: iconInput === ic ? "var(--accent-soft)" : "var(--bg-surface)",
-                        cursor: "pointer",
-                        fontSize: "var(--text-body)",
-                      }}
-                    >
-                      {ic}
-                    </button>
-                  ))}
-                </div>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 4 }}>
-                  {WORKSPACE_ACCENT_COLORS.map((c) => (
-                    <button
-                      key={c}
-                      type="button"
-                      onClick={() => setAccentInput(c)}
-                      aria-label={`Accent ${c}`}
-                      style={{
-                        width: 28,
-                        height: 28,
-                        borderRadius: "50%",
-                        background: c,
-                        border: accentInput === c ? "2px solid var(--text-primary)" : "2px solid transparent",
-                        cursor: "pointer",
-                      }}
-                    />
-                  ))}
-                </div>
-              </div>
-
-              <div style={{ display: "grid", gap: 6 }}>
-                <label style={{ fontSize: "var(--text-meta)", fontWeight: 500, color: "var(--text-secondary)" }}>
-                  Attachments Folder Name
-                </label>
-                <input
-                  className="lw-input"
-                  value={attachmentsDirInput}
-                  onChange={(e) => setAttachmentsDirInput(e.target.value)}
-                  placeholder="Assets"
-                  style={{
-                    padding: "7px 10px",
-                    borderRadius: 8,
-                    border: "1px solid var(--border-subtle)",
-                    background: "var(--bg-surface)",
-                    fontSize: "var(--text-secondary)",
-                    fontFamily: "var(--font-mono)",
-                    outline: "none",
-                  }}
-                />
-              </div>
-
-              {statusMsg && (
-                <div style={{ fontSize: "var(--text-meta)", color: "var(--status-warn)" }}>{statusMsg}</div>
-              )}
-
-              <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 4 }}>
-                <button className="icon-btn bordered" onClick={() => setModalMode("none")}>
-                  Cancel
-                </button>
-                <button
-                  className="icon-btn bordered active"
-                  disabled={busy}
-                  onClick={() => void (modalMode === "create" ? handleCreate() : handleSaveSettings())}
-                  style={{ fontWeight: 600, padding: "0 14px" }}
-                >
-                  {busy
-                    ? "Working..."
-                    : modalMode === "create"
-                    ? storageKind === "local-folder" && !androidNative
-                      ? "Choose Folder & Create"
-                      : "Create Workspace"
-                    : "Save Changes"}
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
-
-      {/* In-app Workspace Detach / Delete Confirmation Modal (replaces browser window.confirm) */}
-      {deleteTarget &&
-        createPortal(
-          <div className="lw-modal-backdrop" onClick={() => setDeleteTarget(null)}>
-            <div
-              className="lw-modal-card"
-              role="dialog"
-              aria-modal="true"
-              aria-label="Remove Workspace"
-              onClick={(e) => e.stopPropagation()}
-              style={{ maxWidth: 400, display: "grid", gap: 12 }}
-            >
-              <div className="lw-sheet-handle" aria-hidden="true" />
-              <div className="lw-modal-header">
-                <div style={{ fontSize: "var(--text-title)", fontWeight: 650 }}>
-                  {deleteTarget.storageKind === "local-folder"
-                    ? `Detach “${deleteTarget.name}”?`
-                    : `Delete “${deleteTarget.name}”?`}
-                </div>
-                <button className="icon-btn" onClick={() => setDeleteTarget(null)} aria-label="Close">
-                  <X size={20} />
-                </button>
-              </div>
-              <div style={{ fontSize: "var(--text-secondary)", color: "var(--text-secondary)", lineHeight: 1.5 }}>
-                {deleteTarget.storageKind === "local-folder"
-                  ? "This removes the workspace shortcut from Loreweft. Your local Markdown files and attachments on disk will NOT be deleted."
-                  : "This permanently deletes this browser workspace and all of its stored notes and attachments."}
-              </div>
-              <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-                <button className="icon-btn bordered" onClick={() => setDeleteTarget(null)}>
-                  Cancel
-                </button>
-                <button
-                  className="icon-btn bordered"
-                  style={{ color: "var(--status-warn)", fontWeight: 600, padding: "0 14px" }}
-                  onClick={async () => {
-                    const id = deleteTarget.id;
-                    setDeleteTarget(null);
-                    await removeWorkspaceFromList(id);
-                  }}
-                >
-                  {deleteTarget.storageKind === "local-folder" ? "Detach" : "Delete"}
-                </button>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )}
+      {deleteTarget && (
+        <WorkspaceDeleteModal
+          target={deleteTarget}
+          onClose={() => setDeleteTarget(null)}
+          onConfirm={async (id) => {
+            setDeleteTarget(null);
+            await removeWorkspaceFromList(id);
+          }}
+        />
+      )}
     </div>
   );
 }

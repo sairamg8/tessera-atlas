@@ -10,11 +10,22 @@ interface RiverViewProps {
   allItems?: TesseraItem[];
   sessions: FocusSession[];
   workspaces: Workspace[];
+  selectedDateIso?: string | null;
+  onSelectDate?: (isoDate: string | null) => void;
   onSelectItem: (id: string) => void;
   onUpdateItem: (id: string, patch: Partial<TesseraItem>) => void;
 }
 
-export function RiverView({ items, allItems, sessions, workspaces, onSelectItem, onUpdateItem }: RiverViewProps) {
+export function RiverView({
+  items,
+  allItems,
+  sessions,
+  workspaces,
+  selectedDateIso = null,
+  onSelectDate,
+  onSelectItem,
+  onUpdateItem,
+}: RiverViewProps) {
   const [showAllSessions, setShowAllSessions] = useState(false);
 
   const wsMap = useMemo(() => new Map(workspaces.map((w) => [w.id, w])), [workspaces]);
@@ -61,7 +72,13 @@ export function RiverView({ items, allItems, sessions, workspaces, onSelectItem,
         </div>
 
         {/* Phase 5 Focus Intelligence Pack (ported from FlexPomo) */}
-        <FocusHeatmapCard sessions={sortedSessions} />
+        <FocusHeatmapCard
+          sessions={sortedSessions}
+          selectedDateIso={selectedDateIso}
+          onSelectDate={onSelectDate}
+          onSelectItem={onSelectItem}
+          liveItemIds={liveItemIds}
+        />
         <FocusIntelligenceGrid sessions={sortedSessions} workspaces={workspaces} />
 
         {sortedSessions.length > 0 && (

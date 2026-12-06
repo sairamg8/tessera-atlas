@@ -384,6 +384,7 @@ mod tests {
                 status: "done".into(),
                 tags: vec!["rust".into()],
                 favorite: true,
+                pinned: false,
                 icon: Some("📝".into()),
                 created_at: Some(12345),
                 trashed_at: None,
