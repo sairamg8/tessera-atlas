@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { atlasBus } from "@atlas/shared";
 import type { ActiveFocusState } from "@tessera/core";
 import { openExternalUrl } from "../src/services/googleOAuth.ts";
 import {
@@ -276,18 +277,17 @@ test("Tauri Android TesseraAndroid bridge enables isAndroidNative, permissions, 
 test("android floating bubble setting reads/writes native bridge and localStorage", async () => {
   let nativeEnabled = true;
   const store = new Map<string, string>();
-  const dispatched: Array<{ type: string; detail?: unknown }> = [];
   (globalThis as Record<string, unknown>).localStorage = {
     getItem: (k: string) => store.get(k) ?? null,
     setItem: (k: string, v: string) => {
       store.set(k, v);
     },
   };
+  const busEvents: Array<{ enabled: boolean }> = [];
+  const offBubble = atlasBus.on("bubble-setting-changed", (detail) => {
+    busEvents.push(detail);
+  });
   (globalThis as Record<string, unknown>).window = {
-    dispatchEvent: (ev: { type: string; detail?: unknown }) => {
-      dispatched.push({ type: ev.type, detail: ev.detail });
-      return true;
-    },
     TesseraAndroid: {
       isFloatingBubbleEnabled: () => nativeEnabled,
       setFloatingBubbleEnabled: (enabled: boolean) => {
@@ -301,11 +301,13 @@ test("android floating bubble setting reads/writes native bridge and localStorag
     assert.equal(nativeEnabled, false);
     assert.equal(store.get("tessera_floating_bubble_enabled_v1"), "false");
     assert.equal(isAndroidFloatingBubbleEnabled(), false);
-    assert.equal(dispatched.some((d) => d.type === "atlas:bubble-setting-changed"), true);
+    assert.equal(busEvents.some((d) => d.enabled === false), true);
     await setAndroidFloatingBubbleEnabled(true);
     assert.equal(nativeEnabled, true);
     assert.equal(isAndroidFloatingBubbleEnabled(), true);
+    assert.equal(busEvents.some((d) => d.enabled === true), true);
   } finally {
+    offBubble();
     delete (globalThis as Record<string, unknown>).window;
     delete (globalThis as Record<string, unknown>).localStorage;
   }

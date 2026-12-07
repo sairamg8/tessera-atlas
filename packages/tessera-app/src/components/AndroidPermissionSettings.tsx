@@ -1,4 +1,5 @@
 import { useEffect, useState, type CSSProperties } from "react";
+import { atlasBus } from "@atlas/shared";
 import { CheckCircle2, ShieldAlert, Smartphone } from "lucide-react";
 import {
   isAndroidFloatingBubbleEnabled,
@@ -49,8 +50,7 @@ export function AndroidPermissionSettings({
   const [bubbleEnabled, setBubbleEnabled] = useState<boolean>(() => isAndroidFloatingBubbleEnabled());
 
   useEffect(() => {
-    const syncBubble = (e?: Event) => {
-      const detail = (e as CustomEvent<{ enabled?: boolean }> | undefined)?.detail;
+    const syncBubble = (detail?: { enabled?: boolean }) => {
       setBubbleEnabled(
         typeof detail?.enabled === "boolean" ? detail.enabled : isAndroidFloatingBubbleEnabled()
       );
@@ -61,11 +61,11 @@ export function AndroidPermissionSettings({
       }
     };
     syncBubble();
-    window.addEventListener("atlas:bubble-setting-changed", syncBubble);
+    const offBubble = atlasBus.on("bubble-setting-changed", syncBubble);
     window.addEventListener("focus", onVisible);
     document.addEventListener("visibilitychange", onVisible);
     return () => {
-      window.removeEventListener("atlas:bubble-setting-changed", syncBubble);
+      offBubble();
       window.removeEventListener("focus", onVisible);
       document.removeEventListener("visibilitychange", onVisible);
     };

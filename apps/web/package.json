@@ -12,6 +12,7 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@atlas/shared": "*",
     "@excalidraw/excalidraw": "^0.18.1",
     "@loreweft/module": "*",
     "@tauri-apps/api": "^2.13.0",

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { atlasBus } from "@atlas/shared";
 import { extractWikilinks } from "../lib/markdown";
 import { useVaultStore } from "../store/useVaultStore";
 
@@ -194,14 +195,13 @@ export function GraphView() {
 
   useEffect(() => {
     draw();
-    const onThemeSync = () => scheduleDraw();
-    window.addEventListener("atlas:theme-sync", onThemeSync);
+    const offThemeSync = atlasBus.on("theme-sync", () => scheduleDraw());
     const canvas = canvasRef.current;
     const parent = canvas?.parentElement;
     if (!parent || typeof ResizeObserver === "undefined") {
       window.addEventListener("resize", draw);
       return () => {
-        window.removeEventListener("atlas:theme-sync", onThemeSync);
+        offThemeSync();
         window.removeEventListener("resize", draw);
         if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
       };
@@ -209,7 +209,7 @@ export function GraphView() {
     const ro = new ResizeObserver(() => scheduleDraw());
     ro.observe(parent);
     return () => {
-      window.removeEventListener("atlas:theme-sync", onThemeSync);
+      offThemeSync();
       ro.disconnect();
       if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
     };

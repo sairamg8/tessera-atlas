@@ -6,6 +6,7 @@
     "noEmit": true,
     "allowImportingTsExtensions": true,
     "paths": {
+      "@atlas/shared": ["../../packages/atlas-shared/src/index.ts"],
       "@tessera/core": ["../../packages/tessera-core/src/index.ts"]
     }
   },

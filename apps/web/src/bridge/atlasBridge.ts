@@ -1,3 +1,4 @@
+import { atlasBus } from "@atlas/shared";
 import type { TesseraSnapshot } from "@tessera/core";
 import { useVaultStore } from "@loreweft/module/store/useVaultStore";
 import {
@@ -26,15 +27,12 @@ export interface UnifiedSearchEntry {
 
 declare global {
   interface Window {
-    __atlasTesseraState?: TesseraBridgeSnapshot;
     __atlasHandleBack?: () => boolean;
-    __tesseraHandleAndroidBack?: () => boolean;
-    __loreweftHandleBack?: () => boolean;
   }
 }
 
 export function getTesseraBridgeState(): TesseraBridgeSnapshot | null {
-  return typeof window !== "undefined" ? window.__atlasTesseraState ?? null : null;
+  return atlasBus.getTesseraState<TesseraSnapshot>();
 }
 
 export function sendActiveNoteToTessera(options: {
@@ -55,17 +53,13 @@ export function sendActiveNoteToTessera(options: {
     note.folder ? `Folder: ${note.folder}` : ""
   ].filter(Boolean);
 
-  window.dispatchEvent(
-    new CustomEvent("atlas:create-tessera-task", {
-      detail: {
-        title: note.title || "Follow up note",
-        body: bodyLines.join("\n"),
-        tags: note.tags.slice(0, 4),
-        autoStart: Boolean(options.startFocus),
-        estimatedMin: 25
-      }
-    })
-  );
+  atlasBus.emit("create-tessera-task", {
+    title: note.title || "Follow up note",
+    body: bodyLines.join("\n"),
+    tags: note.tags.slice(0, 4),
+    autoStart: Boolean(options.startFocus),
+    estimatedMin: 25
+  });
 
   if (options.currentMode === "knowledge") {
     options.switchMode("action");

@@ -1,4 +1,5 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
+import { atlasBus } from "@atlas/shared";
 import type { DriveSyncMeta, TesseraSnapshot } from "@tessera/core";
 import type { PendingDeviceAuth } from "../services/storage";
 import {
@@ -49,7 +50,7 @@ export function SyncOverlays({
             if (st.clientId) {
               setDriveMeta((m) => ({ ...m, clientId: st.clientId || m.clientId }));
             }
-            window.dispatchEvent(new CustomEvent("atlas:oauth-changed", { detail: { source: "tessera", configured: st.configured } }));
+            atlasBus.emit("oauth-changed", { source: "tessera", configured: st.configured });
             showToast("OAuth credentials saved! Click Sign in with Google.");
           } catch (err) {
             showToast(err instanceof Error ? err.message : "Invalid OAuth JSON");
@@ -60,7 +61,7 @@ export function SyncOverlays({
           oauthTokenRef.current = null;
           setLocalOAuthConfigured(st.configured);
           setDriveMeta((m) => ({ ...m, connected: false, accountEmail: null }));
-          window.dispatchEvent(new CustomEvent("atlas:oauth-changed", { detail: { source: "tessera", connected: false } }));
+          atlasBus.emit("oauth-changed", { source: "tessera", connected: false });
           showToast("OAuth config cleared");
         }}
         onClose={() => {
@@ -78,7 +79,7 @@ export function SyncOverlays({
             await disconnectLocalOAuth();
             oauthTokenRef.current = null;
             setDriveMeta((m) => ({ ...m, connected: false, accountEmail: null }));
-            window.dispatchEvent(new CustomEvent("atlas:oauth-changed", { detail: { source: "tessera", connected: false } }));
+            atlasBus.emit("oauth-changed", { source: "tessera", connected: false });
             showToast("Google OAuth disconnected");
             return;
           }
@@ -111,12 +112,7 @@ export function SyncOverlays({
         }}
         onSyncNow={async () => {
           await handleSyncNow();
-          const lwSync = (window as unknown as {
-            __atlasSyncLoreweft?: () => Promise<{ ok: boolean; message: string; skipped?: boolean }>;
-          }).__atlasSyncLoreweft;
-          if (lwSync) {
-            await lwSync();
-          }
+          await atlasBus.syncLoreweft();
         }}
         onTestConflict={() => {
           const sample = snapshot.items.find((i) => !i.deletedAt);

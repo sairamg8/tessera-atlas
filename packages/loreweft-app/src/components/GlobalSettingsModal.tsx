@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { atlasBus, type TesseraSyncStatus } from "@atlas/shared";
 import { Cloud, CloudOff, FolderOpen, LogIn, Palette, RefreshCw, Settings, X } from "lucide-react";
 import { isAndroidTauriRuntime, isDesktopRuntime } from "../lib/nativeVault";
 import { selectLiveNotes, THEME_OPTIONS, useVaultStore } from "../store/useVaultStore";
@@ -117,11 +118,11 @@ export function GlobalSettingsModal({
     const onBubbleSync = () => setBubbleEnabled(readBubbleEnabled());
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onFocus);
-    window.addEventListener("atlas:bubble-setting-changed", onBubbleSync);
+    const offBubble = atlasBus.on("bubble-setting-changed", onBubbleSync);
     return () => {
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onFocus);
-      window.removeEventListener("atlas:bubble-setting-changed", onBubbleSync);
+      offBubble();
     };
   }, [open, isAndroidRuntime, refreshAndroidPerms]);
 
@@ -140,30 +141,17 @@ export function GlobalSettingsModal({
     } catch {
       // Ignore native bridge errors
     }
-    window.dispatchEvent(new CustomEvent("atlas:bubble-setting-changed", { detail: { enabled } }));
+    atlasBus.emit("bubble-setting-changed", { enabled });
   };
 
-  const [tesseraSyncStatus, setTesseraSyncStatus] = useState<{
-    connected: boolean;
-    syncing: boolean;
-    itemCount: number;
-    lastSyncedAt: number | null;
-  } | null>(() => {
-    const w = window as unknown as {
-      __atlasTesseraSyncStatus?: { connected: boolean; syncing: boolean; itemCount: number; lastSyncedAt: number | null };
-    };
-    return w.__atlasTesseraSyncStatus ?? null;
-  });
+  const [tesseraSyncStatus, setTesseraSyncStatus] = useState<TesseraSyncStatus | null>(() =>
+    atlasBus.getTesseraSyncStatus()
+  );
 
   useEffect(() => {
-    const onSyncChange = () => {
-      const w = window as unknown as {
-        __atlasTesseraSyncStatus?: { connected: boolean; syncing: boolean; itemCount: number; lastSyncedAt: number | null };
-      };
-      setTesseraSyncStatus(w.__atlasTesseraSyncStatus ?? null);
-    };
-    window.addEventListener("atlas:sync-status-changed", onSyncChange);
-    return () => window.removeEventListener("atlas:sync-status-changed", onSyncChange);
+    return atlasBus.on("sync-status-changed", () => {
+      setTesseraSyncStatus(atlasBus.getTesseraSyncStatus());
+    });
   }, []);
 
   useEffect(() => {
@@ -200,12 +188,9 @@ export function GlobalSettingsModal({
     setSyncBusy(true);
     setFeedback(null);
     try {
-      const w = window as unknown as {
-        __atlasSyncTessera?: () => Promise<{ ok: boolean; message: string }>;
-      };
       const [lRes, tRes] = await Promise.all([
         syncWithGoogleDrive("manual"),
-        w.__atlasSyncTessera ? w.__atlasSyncTessera() : Promise.resolve({ ok: true, message: "Synced" }),
+        atlasBus.syncTessera().then((r) => r ?? { ok: true, message: "Synced" }),
       ]);
       if (lRes.ok && tRes.ok) {
         setFeedback("Synced with Google Drive.");

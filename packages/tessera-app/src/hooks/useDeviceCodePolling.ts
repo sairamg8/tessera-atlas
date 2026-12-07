@@ -1,4 +1,5 @@
 import { useEffect, useRef, type MutableRefObject, type Dispatch, type SetStateAction } from "react";
+import { atlasBus } from "@atlas/shared";
 import type { DriveSyncMeta } from "@tessera/core";
 import { pollDeviceCodeToken, savePendingDeviceAuth } from "../services/storage";
 import type { PendingDeviceAuth } from "../services/storage";
@@ -64,16 +65,12 @@ export function useDeviceCodePolling({
             connected: true,
             accountEmail: pollRes.email ?? "Google User"
           }));
-          window.dispatchEvent(
-            new CustomEvent("atlas:oauth-changed", {
-              detail: {
-                source: "tessera",
-                connected: true,
-                accessToken: pollRes.accessToken,
-                email: pollRes.email ?? null
-              }
-            })
-          );
+          atlasBus.emit("oauth-changed", {
+            source: "tessera",
+            connected: true,
+            accessToken: pollRes.accessToken,
+            email: pollRes.email ?? null
+          });
           showToastRef.current(`Connected as ${pollRes.email ?? "Google User"}!`);
           void runDriveSyncRef.current({ silent: true, uploadIfClean: true });
           return;

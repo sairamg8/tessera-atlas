@@ -1,3 +1,4 @@
+import { atlasBus } from "@atlas/shared";
 import { revokeWorkspaceObjectUrls } from "../../lib/assetResolver.ts";
 import {
   idbDeleteAttachment,
@@ -1147,10 +1148,7 @@ export function createWorkspaceSlice(
       }));
       get().markDirty();
 
-      if (typeof window !== "undefined") {
-        const w = window as unknown as { __atlasResetTessera?: () => void };
-        w.__atlasResetTessera?.();
-      }
+      atlasBus.resetTessera();
     },
   };
 }

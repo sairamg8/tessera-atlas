@@ -61,6 +61,7 @@ export default defineConfig({
   resolve: {
     dedupe: ["react", "react-dom"],
     alias: {
+      "@atlas/shared": path.resolve(import.meta.dirname, "../../packages/atlas-shared/src/index.ts"),
       "@tessera/core": path.resolve(import.meta.dirname, "../../packages/tessera-core/src/index.ts"),
       "@tessera/module": path.resolve(import.meta.dirname, "../../packages/tessera-app/src"),
       "@loreweft/module": path.resolve(import.meta.dirname, "../../packages/loreweft-app/src")

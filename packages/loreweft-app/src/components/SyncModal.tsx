@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { atlasBus } from "@atlas/shared";
 import {
   CheckCircle2,
   CloudDownload,
@@ -128,16 +129,15 @@ export function SyncModal({ open, onClose }: SyncModalProps) {
           setDeviceFlow(null);
           const status = await getDesktopGoogleOAuthStatus();
           setOauthStatus(status);
-          window.dispatchEvent(
-            new CustomEvent("atlas:oauth-changed", {
-              detail: { source: "loreweft", connected: true, accessToken: res.accessToken },
-            })
-          );
+          atlasBus.emit("oauth-changed", {
+            source: "loreweft",
+            connected: true,
+            accessToken: res.accessToken,
+          });
           setFeedback({ ok: true, text: "Google Drive connected! Automatic sync started." });
           void Promise.all([
             syncWithGoogleDrive("connect"),
-            (window as unknown as { __atlasSyncTessera?: () => Promise<{ ok: boolean; message: string }> }).__atlasSyncTessera?.() ??
-              Promise.resolve(null),
+            atlasBus.syncTessera(),
           ]).then(([syncRes]) => {
             if (syncRes && !syncRes.skipped) {
               setFeedback({ ok: syncRes.ok, text: syncRes.message });
@@ -195,16 +195,15 @@ export function SyncModal({ open, onClose }: SyncModalProps) {
         setToken(accessToken);
         configureSyncCredentials(accessToken, passphrase);
         await refreshOAuthStatus();
-        window.dispatchEvent(
-          new CustomEvent("atlas:oauth-changed", {
-            detail: { source: "loreweft", connected: true, accessToken },
-          })
-        );
+        atlasBus.emit("oauth-changed", {
+          source: "loreweft",
+          connected: true,
+          accessToken,
+        });
         setFeedback({ ok: true, text: "Signed in to Google Drive! Automatic sync started." });
         void Promise.all([
           syncWithGoogleDrive("connect"),
-          (window as unknown as { __atlasSyncTessera?: () => Promise<{ ok: boolean; message: string }> }).__atlasSyncTessera?.() ??
-            Promise.resolve(null),
+          atlasBus.syncTessera(),
         ]).then(([syncRes]) => {
           if (syncRes && !syncRes.skipped) {
             setFeedback({ ok: syncRes.ok, text: syncRes.message });
@@ -226,11 +225,10 @@ export function SyncModal({ open, onClose }: SyncModalProps) {
       setDeviceFlow(null);
       disconnectGoogleDrive();
       await refreshOAuthStatus();
-      window.dispatchEvent(
-        new CustomEvent("atlas:oauth-changed", {
-          detail: { source: "loreweft", connected: false },
-        })
-      );
+      atlasBus.emit("oauth-changed", {
+        source: "loreweft",
+        connected: false,
+      });
       setFeedback({ ok: true, text: "Disconnected Google Drive session." });
     } catch (err) {
       setFeedback({ ok: false, text: err instanceof Error ? err.message : "Disconnect failed" });
@@ -245,11 +243,10 @@ export function SyncModal({ open, onClose }: SyncModalProps) {
       await saveDesktopGoogleOAuthConfig(clientIdInput, clientSecretInput);
       await refreshOAuthStatus();
       setShowAdvancedOAuth(false);
-      window.dispatchEvent(
-        new CustomEvent("atlas:oauth-changed", {
-          detail: { source: "loreweft", configured: true },
-        })
-      );
+      atlasBus.emit("oauth-changed", {
+        source: "loreweft",
+        configured: true,
+      });
       setFeedback({ ok: true, text: "Custom Google OAuth client saved." });
     } catch (err) {
       setFeedback({ ok: false, text: err instanceof Error ? err.message : "Failed to save OAuth config" });
@@ -269,19 +266,18 @@ export function SyncModal({ open, onClose }: SyncModalProps) {
     }
     configureSyncCredentials(nativeRuntime ? "" : token, cleanPass);
     if (!nativeRuntime && token.trim().length > 10) {
-      window.dispatchEvent(
-        new CustomEvent("atlas:oauth-changed", {
-          detail: { source: "loreweft", connected: true, accessToken: token.trim() },
-        })
-      );
+      atlasBus.emit("oauth-changed", {
+        source: "loreweft",
+        connected: true,
+        accessToken: token.trim(),
+      });
     }
     const isConnected = sync.googleConnected || (!nativeRuntime && token.trim().length > 10);
     if (isConnected && !sync.offline) {
       setBusy(true);
-      const tSync = (window as unknown as { __atlasSyncTessera?: () => Promise<{ ok: boolean; message: string }> }).__atlasSyncTessera;
       const [res, tRes] = await Promise.all([
         syncWithGoogleDrive("manual"),
-        tSync ? tSync() : Promise.resolve(null),
+        atlasBus.syncTessera(),
       ]);
       setBusy(false);
       setFeedback({
@@ -322,10 +318,9 @@ export function SyncModal({ open, onClose }: SyncModalProps) {
     configureSyncCredentials(nativeRuntime ? "" : token, cleanPass);
     setBusy(true);
     setFeedback(null);
-    const tSync = (window as unknown as { __atlasSyncTessera?: () => Promise<{ ok: boolean; message: string }> }).__atlasSyncTessera;
     const [res, tRes] = await Promise.all([
       pushToGoogleDrive(),
-      tSync ? tSync() : Promise.resolve(null),
+      atlasBus.syncTessera(),
     ]);
     setBusy(false);
     setFeedback({
@@ -347,10 +342,9 @@ export function SyncModal({ open, onClose }: SyncModalProps) {
     configureSyncCredentials(nativeRuntime ? "" : token, cleanPass);
     setBusy(true);
     setFeedback(null);
-    const tSync = (window as unknown as { __atlasSyncTessera?: () => Promise<{ ok: boolean; message: string }> }).__atlasSyncTessera;
     const [res, tRes] = await Promise.all([
       pullFromGoogleDrive(),
-      tSync ? tSync() : Promise.resolve(null),
+      atlasBus.syncTessera(),
     ]);
     setBusy(false);
     setFeedback({

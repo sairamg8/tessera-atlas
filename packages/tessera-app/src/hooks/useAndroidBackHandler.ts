@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { atlasBus } from "@atlas/shared";
 import type { Attachment, SyncConflict, TesseraItem } from "@tessera/core";
 import type { DialogConfig, DialogResult } from "../components/modalTypes";
 
@@ -36,57 +37,55 @@ export function useAndroidBackHandler({
   zenTarget, attemptCloseZen
 }: AndroidBackDependencies) {
   useEffect(() => {
-    const w = window as unknown as { __tesseraHandleAndroidBack?: () => boolean };
-    w.__tesseraHandleAndroidBack = () => {
-      if (dialogConfig) {
-        closeDialog(null);
-        return true;
+    return atlasBus.registerTesseraActions({
+      handleBack: () => {
+        if (dialogConfig) {
+          closeDialog(null);
+          return true;
+        }
+        if (cmdOpen) {
+          setCmdOpen(false);
+          return true;
+        }
+        if (boardWizardOpen) {
+          setBoardWizardOpen(false);
+          return true;
+        }
+        if (focusCompleteOpen) {
+          onDismissFocusComplete?.();
+          return true;
+        }
+        if (previewAttachment) {
+          setPreviewAttachment(null);
+          return true;
+        }
+        if (tonesOpen) {
+          setTonesOpen(false);
+          return true;
+        }
+        if (pendingConflicts.length > 0) {
+          setPendingConflicts([]);
+          return true;
+        }
+        if (syncOpen) {
+          setSyncOpen(false);
+          return true;
+        }
+        if (focusSheetOpen) {
+          setFocusSheetOpen(false);
+          return true;
+        }
+        if (moreSheetOpen) {
+          setMoreSheetOpen(false);
+          return true;
+        }
+        if (zenTarget) {
+          void attemptCloseZen();
+          return true;
+        }
+        return false;
       }
-      if (cmdOpen) {
-        setCmdOpen(false);
-        return true;
-      }
-      if (boardWizardOpen) {
-        setBoardWizardOpen(false);
-        return true;
-      }
-      if (focusCompleteOpen) {
-        onDismissFocusComplete?.();
-        return true;
-      }
-      if (previewAttachment) {
-        setPreviewAttachment(null);
-        return true;
-      }
-      if (tonesOpen) {
-        setTonesOpen(false);
-        return true;
-      }
-      if (pendingConflicts.length > 0) {
-        setPendingConflicts([]);
-        return true;
-      }
-      if (syncOpen) {
-        setSyncOpen(false);
-        return true;
-      }
-      if (focusSheetOpen) {
-        setFocusSheetOpen(false);
-        return true;
-      }
-      if (moreSheetOpen) {
-        setMoreSheetOpen(false);
-        return true;
-      }
-      if (zenTarget) {
-        void attemptCloseZen();
-        return true;
-      }
-      return false;
-    };
-    return () => {
-      delete w.__tesseraHandleAndroidBack;
-    };
+    });
   }, [
     dialogConfig,
     closeDialog,

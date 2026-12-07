@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BookOpen, Cloud, CloudOff, RefreshCw, Settings, Zap } from "lucide-react";
+import { atlasBus, type TesseraSyncStatus } from "@atlas/shared";
 import { App as TesseraApp } from "@tessera/module/App";
 import { App as LoreweftApp } from "@loreweft/module/App";
 import { GlobalSettingsModal } from "@loreweft/module/components/GlobalSettingsModal";
@@ -41,16 +42,9 @@ export function AtlasShell() {
   const loreTheme = useVaultStore((s) => s.theme);
   const syncWithGoogleDrive = useVaultStore((s) => s.syncWithGoogleDrive);
 
-  const [tesseraSyncStatus, setTesseraSyncStatus] = useState<{
-    connected: boolean;
-    syncing: boolean;
-    lastSyncedAt: number | null;
-  } | null>(() => {
-    const w = window as unknown as {
-      __atlasTesseraSyncStatus?: { connected: boolean; syncing: boolean; lastSyncedAt: number | null };
-    };
-    return w.__atlasTesseraSyncStatus ?? null;
-  });
+  const [tesseraSyncStatus, setTesseraSyncStatus] = useState<TesseraSyncStatus | null>(() =>
+    atlasBus.getTesseraSyncStatus()
+  );
 
   const notify = useCallback((msg: string) => {
     setToast(msg);
@@ -112,39 +106,29 @@ export function AtlasShell() {
 
   // Listen for cross-app mode switches & global modal open requests
   useEffect(() => {
-    const onSwitchMode = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ mode?: AtlasMode }>).detail;
+    const offSwitch = atlasBus.on("switch-mode", (detail) => {
       if (detail?.mode) switchMode(detail.mode);
-    };
-    const onOpenSettings = () => setGlobalSettingsOpen(true);
-    const onOpenSync = () => setSyncModalOpen(true);
-    const onSyncChange = () => {
-      const w = window as unknown as {
-        __atlasTesseraSyncStatus?: { connected: boolean; syncing: boolean; lastSyncedAt: number | null };
-      };
-      setTesseraSyncStatus(w.__atlasTesseraSyncStatus ?? null);
-    };
-    window.addEventListener("atlas:switch-mode", onSwitchMode);
-    window.addEventListener("atlas:open-global-settings", onOpenSettings);
-    window.addEventListener("atlas:open-sync", onOpenSync);
-    window.addEventListener("atlas:sync-status-changed", onSyncChange);
+    });
+    const offOpenSettings = atlasBus.on("open-global-settings", () => setGlobalSettingsOpen(true));
+    const offOpenSync = atlasBus.on("open-sync", () => setSyncModalOpen(true));
+    const offSyncChange = atlasBus.on("sync-status-changed", () => {
+      setTesseraSyncStatus(atlasBus.getTesseraSyncStatus());
+    });
     return () => {
-      window.removeEventListener("atlas:switch-mode", onSwitchMode);
-      window.removeEventListener("atlas:open-global-settings", onOpenSettings);
-      window.removeEventListener("atlas:open-sync", onOpenSync);
-      window.removeEventListener("atlas:sync-status-changed", onSyncChange);
+      offSwitch();
+      offOpenSettings();
+      offOpenSync();
+      offSyncChange();
     };
   }, [switchMode]);
 
   // Track unified theme polarity across Action and Knowledge
   useEffect(() => {
-    const onThemeSync = (ev: Event) => {
-      const nextDark = parseThemeSyncDetail((ev as CustomEvent<unknown>).detail);
+    return atlasBus.on("theme-sync", (detail) => {
+      const nextDark = parseThemeSyncDetail(detail);
       if (nextDark === null) return;
       setIsDark(nextDark);
-    };
-    window.addEventListener("atlas:theme-sync", onThemeSync);
-    return () => window.removeEventListener("atlas:theme-sync", onThemeSync);
+    });
   }, []);
 
   // Global Atlas shortcuts: Ctrl/Cmd+Shift+K for unified search, Ctrl/Cmd+, for Global Settings, Alt+1/2 to switch modes
@@ -203,8 +187,8 @@ export function AtlasShell() {
           closeSyncModal: () => setSyncModalOpen(false),
           closeGlobalSettings: () => setGlobalSettingsOpen(false),
           closePalette: () => setPaletteOpen(false),
-          handleTesseraBack: window.__tesseraHandleAndroidBack,
-          handleLoreweftBack: window.__loreweftHandleBack
+          handleTesseraBack: () => atlasBus.handleTesseraBack(),
+          handleLoreweftBack: () => atlasBus.handleLoreweftBack()
         }
       );
     return () => {
@@ -242,12 +226,9 @@ export function AtlasShell() {
     if (isSyncing) return;
     setManualSyncing(true);
     try {
-      const w = window as unknown as {
-        __atlasSyncTessera?: () => Promise<{ ok: boolean; message: string }>;
-      };
       const [lRes, tRes] = await Promise.all([
         syncWithGoogleDrive("manual"),
-        w.__atlasSyncTessera ? w.__atlasSyncTessera() : Promise.resolve({ ok: true, message: "Synced" })
+        atlasBus.syncTessera().then((r) => r ?? { ok: true, message: "Synced" })
       ]);
       if (lRes.ok && tRes.ok) {
         notify("Synced with Google Drive");

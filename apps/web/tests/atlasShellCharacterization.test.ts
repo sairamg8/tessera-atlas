@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import { createAtlasBus } from "@atlas/shared";
 import { openAtlasUri, parseAtlasUri, type AtlasMode } from "../src/bridge/atlasUri.ts";
 import {
   ATLAS_MODE_STORAGE_KEY,
@@ -25,7 +26,20 @@ function makeMemoryStorage(initial: Record<string, string> = {}) {
   };
 }
 
-test("Phase 0: AtlasShell mode switching, persistence, and pane activity contracts", () => {
+function collectSourceFiles(dir: string): string[] {
+  const out: string[] = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      out.push(...collectSourceFiles(full));
+    } else if (entry.isFile() && /\.(ts|tsx)$/.test(entry.name)) {
+      out.push(full);
+    }
+  }
+  return out;
+}
+
+test("Phase 0/1: AtlasShell mode switching, persistence, and pane activity contracts", () => {
   assert.equal(loadInitialMode(makeMemoryStorage({ [ATLAS_MODE_STORAGE_KEY]: "action" })), "action");
   assert.equal(loadInitialMode(makeMemoryStorage({ [ATLAS_MODE_STORAGE_KEY]: "knowledge" })), "knowledge");
   assert.equal(loadInitialMode(makeMemoryStorage({ [ATLAS_MODE_STORAGE_KEY]: "split" })), "action");
@@ -62,7 +76,7 @@ test("Phase 0: AtlasShell mode switching, persistence, and pane activity contrac
   });
 
   const atlasShellSrc = fs.readFileSync(path.join(REPO_ROOT, "apps/web/src/AtlasShell.tsx"), "utf8");
-  assert.ok(atlasShellSrc.includes('window.addEventListener("atlas:switch-mode"'));
+  assert.ok(atlasShellSrc.includes('atlasBus.on("switch-mode"'));
   assert.ok(atlasShellSrc.includes('e.key === "1"') && atlasShellSrc.includes('switchMode("action")'));
   assert.ok(atlasShellSrc.includes('e.key === "2"') && atlasShellSrc.includes('switchMode("knowledge")'));
   assert.ok(atlasShellSrc.includes("localStorage.setItem(ATLAS_MODE_STORAGE_KEY, safeNext)"));
@@ -70,7 +84,7 @@ test("Phase 0: AtlasShell mode switching, persistence, and pane activity contrac
   assert.ok(atlasShellSrc.includes("el.inert = isInert"));
 });
 
-test("Phase 0: unified theme sync polarity and cross-module loop guards", () => {
+test("Phase 0/1: unified theme sync polarity and cross-module loop guards", () => {
   assert.equal(loadInitialIsDark(makeMemoryStorage({ [ATLAS_THEME_STORAGE_KEY]: "obsidian" })), true);
   assert.equal(loadInitialIsDark(makeMemoryStorage({ [ATLAS_THEME_STORAGE_KEY]: "warm" })), false);
   assert.equal(loadInitialIsDark(makeMemoryStorage({ [ATLAS_THEME_STORAGE_KEY]: "dark" })), false);
@@ -101,16 +115,16 @@ test("Phase 0: unified theme sync polarity and cross-module loop guards", () => 
     "utf8"
   );
 
-  assert.ok(atlasShellSrc.includes('window.addEventListener("atlas:theme-sync"'));
+  assert.ok(atlasShellSrc.includes('atlasBus.on("theme-sync"'));
   assert.ok(tesseraPersistSrc.includes(`"${ATLAS_THEME_STORAGE_KEY}"`));
-  assert.ok(tesseraPersistSrc.includes('new CustomEvent("atlas:theme-sync"'));
+  assert.ok(tesseraPersistSrc.includes('atlasBus.emit("theme-sync"'));
   assert.ok(tesseraPersistSrc.includes('detail.source === "tessera"'));
   assert.ok(loreweftAppSrc.includes(`"${ATLAS_THEME_STORAGE_KEY}"`));
-  assert.ok(loreweftAppSrc.includes('new CustomEvent("atlas:theme-sync"'));
+  assert.ok(loreweftAppSrc.includes('atlasBus.emit("theme-sync"'));
   assert.ok(loreweftAppSrc.includes('detail.source === "loreweft"'));
 });
 
-test("Phase 0: tessera:// and loreweft:// deep link parsing and dispatch", () => {
+test("Phase 0/1: tessera:// and loreweft:// deep link parsing and dispatch", () => {
   assert.deepEqual(parseAtlasUri("  tessera://item/TES-42  "), {
     app: "tessera",
     kind: "item",
@@ -131,20 +145,22 @@ test("Phase 0: tessera:// and loreweft:// deep link parsing and dispatch", () =>
   assert.equal(parseAtlasUri("loreweft://note"), null);
 
   const runOpen = (uri: string, currentMode: AtlasMode) => {
+    const bus = createAtlasBus();
     const switched: AtlasMode[] = [];
     const delays: number[] = [];
     const scheduled: Array<() => void> = [];
     const dispatched: Array<{ type: string; detail: unknown }> = [];
+    bus.on("focus-tessera-item", (detail) => {
+      dispatched.push({ type: "focus-tessera-item", detail });
+    });
+    bus.on("focus-loreweft-note", (detail) => {
+      dispatched.push({ type: "focus-loreweft-note", detail });
+    });
     const ok = openAtlasUri(uri, (next) => switched.push(next), currentMode, {
+      bus,
       schedule(fn, ms) {
         delays.push(ms);
         scheduled.push(fn);
-      },
-      dispatch(ev) {
-        dispatched.push({
-          type: ev.type,
-          detail: (ev as CustomEvent<unknown>).detail
-        });
       }
     });
     for (const fn of scheduled) fn();
@@ -155,25 +171,25 @@ test("Phase 0: tessera:// and loreweft:// deep link parsing and dispatch", () =>
     ok: true,
     switched: ["action"],
     delays: [20],
-    dispatched: [{ type: "atlas:focus-tessera-item", detail: { itemIdOrKey: "TES-9" } }]
+    dispatched: [{ type: "focus-tessera-item", detail: { itemIdOrKey: "TES-9" } }]
   });
   assert.deepEqual(runOpen("tessera://whiteboard/wb-1", "action"), {
     ok: true,
     switched: [],
     delays: [20],
-    dispatched: [{ type: "atlas:focus-tessera-item", detail: { whiteboardId: "wb-1" } }]
+    dispatched: [{ type: "focus-tessera-item", detail: { whiteboardId: "wb-1" } }]
   });
   assert.deepEqual(runOpen("loreweft://note/note%201", "action"), {
     ok: true,
     switched: ["knowledge"],
     delays: [20],
-    dispatched: [{ type: "atlas:focus-loreweft-note", detail: { noteId: "note 1" } }]
+    dispatched: [{ type: "focus-loreweft-note", detail: { noteId: "note 1" } }]
   });
   assert.deepEqual(runOpen("loreweft://note/n-2", "split"), {
     ok: true,
     switched: [],
     delays: [20],
-    dispatched: [{ type: "atlas:focus-loreweft-note", detail: { noteId: "n-2" } }]
+    dispatched: [{ type: "focus-loreweft-note", detail: { noteId: "n-2" } }]
   });
   assert.deepEqual(runOpen("invalid://foo/bar", "action"), {
     ok: false,
@@ -183,7 +199,7 @@ test("Phase 0: tessera:// and loreweft:// deep link parsing and dispatch", () =>
   });
 });
 
-test("Phase 0: Android back delegation priority order and split-pane fallback", () => {
+test("Phase 0/1: Android back delegation priority order and split-pane fallback", () => {
   const makeHandlers = (tesseraResult: boolean, loreweftResult: boolean) => {
     const calls: string[] = [];
     return {
@@ -204,7 +220,6 @@ test("Phase 0: Android back delegation priority order and split-pane fallback", 
     };
   };
 
-  // Single-close priority: syncModal > globalSettings > palette > active micro-app
   {
     const { calls, handlers } = makeHandlers(true, true);
     assert.equal(
@@ -257,7 +272,6 @@ test("Phase 0: Android back delegation priority order and split-pane fallback", 
     assert.deepEqual(calls, ["closePalette"]);
   }
 
-  // Single-pane isolation
   {
     const { calls, handlers } = makeHandlers(false, true);
     assert.equal(
@@ -293,7 +307,6 @@ test("Phase 0: Android back delegation priority order and split-pane fallback", 
     assert.deepEqual(calls, ["loreweftBack"]);
   }
 
-  // Split-mode active-pane-first with fallback
   {
     const { calls, handlers } = makeHandlers(true, false);
     assert.equal(
@@ -344,5 +357,39 @@ test("Phase 0: Android back delegation priority order and split-pane fallback", 
       false
     );
     assert.deepEqual(calls, ["tesseraBack", "loreweftBack"]);
+  }
+});
+
+test("Phase 1 regression guard: zero legacy __atlas globals or CustomEvent('atlas:*') remain", () => {
+  const forbidden = [
+    "__atlasTesseraState",
+    "__atlasTesseraSyncStatus",
+    "__atlasLoreweftSyncStatus",
+    "__atlasSyncTessera",
+    "__atlasSyncLoreweft",
+    "__atlasResetTessera",
+    "__atlasPreviewTesseraAttachment",
+    "__tesseraHandleAndroidBack",
+    "__loreweftHandleBack",
+    'CustomEvent("atlas:'
+  ];
+
+  const srcDirs = [
+    path.join(REPO_ROOT, "apps/web/src"),
+    path.join(REPO_ROOT, "packages/tessera-app/src"),
+    path.join(REPO_ROOT, "packages/loreweft-app/src")
+  ];
+
+  for (const dir of srcDirs) {
+    for (const file of collectSourceFiles(dir)) {
+      const content = fs.readFileSync(file, "utf8");
+      for (const token of forbidden) {
+        assert.equal(
+          content.includes(token),
+          false,
+          `Legacy cross-app token "${token}" still present in ${path.relative(REPO_ROOT, file)}`
+        );
+      }
+    }
   }
 });

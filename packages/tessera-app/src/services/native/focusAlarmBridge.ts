@@ -1,3 +1,4 @@
+import { atlasBus } from "@atlas/shared";
 import type { ActiveFocusState } from "@tessera/core";
 import {
   getCapacitorNativePlugin,
@@ -49,9 +50,7 @@ export async function setAndroidFloatingBubbleEnabled(enabled: boolean): Promise
   } else {
     getTauriAndroidRaw()?.setFloatingBubbleEnabled?.(Boolean(enabled));
   }
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent("atlas:bubble-setting-changed", { detail: { enabled } }));
-  }
+  atlasBus.emit("bubble-setting-changed", { enabled });
 }
 
 export function computeFocusEndsAtEpochMs(focus: ActiveFocusState, nowTs: number = Date.now()): number {

@@ -8,6 +8,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@atlas/shared": "*",
     "@excalidraw/excalidraw": "^0.18.1",
     "@tessera/core": "*",
     "lucide-react": "^1.84.0",

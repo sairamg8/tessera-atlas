@@ -1,4 +1,5 @@
 import { useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import { atlasBus } from "@atlas/shared";
 import type { ActiveFocusState, AppPreferences, DriveSyncMeta, PersistedSyncState, TesseraSnapshot } from "@tessera/core";
 import { sanitizeSnapshot } from "@tessera/core";
 import {
@@ -88,11 +89,11 @@ export function useAppPersistence(deps: AppPersistenceDependencies) {
       } catch {
         // Ignore storage write errors
       }
-      window.dispatchEvent(
-        new CustomEvent("atlas:theme-sync", {
-          detail: { source: "tessera", dark: prefs.theme === "obsidian", theme: prefs.theme }
-        })
-      );
+      atlasBus.emit("theme-sync", {
+        source: "tessera",
+        dark: prefs.theme === "obsidian",
+        theme: prefs.theme
+      });
     }
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
@@ -110,14 +111,11 @@ export function useAppPersistence(deps: AppPersistenceDependencies) {
 
   // Listen for unified Atlas theme changes initiated from Knowledge Global Settings
   useEffect(() => {
-    const onAtlasThemeSync = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ source?: string; dark?: boolean }>).detail;
+    return atlasBus.on("theme-sync", (detail) => {
       if (!detail || detail.source === "tessera") return;
       const nextTheme = detail.dark ? "obsidian" : "warm";
       setPrefs((prev) => (prev.theme === nextTheme ? prev : { ...prev, theme: nextTheme }));
-    };
-    window.addEventListener("atlas:theme-sync", onAtlasThemeSync);
-    return () => window.removeEventListener("atlas:theme-sync", onAtlasThemeSync);
+    });
   }, [setPrefs]);
 
   useEffect(() => {

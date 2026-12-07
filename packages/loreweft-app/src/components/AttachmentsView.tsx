@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { atlasBus } from "@atlas/shared";
 import {
   Copy,
   Eye,
@@ -78,21 +79,16 @@ function resolveActionMediaSrc(localPath?: string | null): string | null {
 
 function collectActionFiles(): ActionFileEntry[] {
   if (typeof window === "undefined") return [];
-  const w = window as unknown as {
-    __atlasTesseraState?: {
-      snapshot?: {
-        items?: Array<{
-          id: string;
-          key: string;
-          title: string;
-          updatedAt: number;
-          deletedAt?: number | null;
-          attachments?: ActionAttachmentDto[];
-        }>;
-      };
-    };
-  };
-  let items = w.__atlasTesseraState?.snapshot?.items;
+  let items = atlasBus.getTesseraState()?.snapshot?.items as
+    | Array<{
+        id: string;
+        key: string;
+        title: string;
+        updatedAt: number;
+        deletedAt?: number | null;
+        attachments?: ActionAttachmentDto[];
+      }>
+    | undefined;
   if (!items) {
     try {
       const raw = localStorage.getItem("tessera_flow_snapshot_v1");
@@ -237,8 +233,7 @@ export function AttachmentsView() {
   useEffect(() => {
     const syncActionFiles = () => setActionFiles(collectActionFiles());
     syncActionFiles();
-    window.addEventListener("atlas:tessera-state-updated", syncActionFiles);
-    return () => window.removeEventListener("atlas:tessera-state-updated", syncActionFiles);
+    return atlasBus.on("tessera-state-updated", syncActionFiles);
   }, []);
 
   const activeWs = workspaces.find((w) => w.id === activeWorkspaceId);
@@ -374,9 +369,9 @@ export function AttachmentsView() {
   }, [actionFiles, filter, sourceFilter, query]);
 
   const jumpToActionTask = (itemId: string) => {
-    window.dispatchEvent(new CustomEvent("atlas:switch-mode", { detail: { mode: "action" } }));
+    atlasBus.emit("switch-mode", { mode: "action" });
     window.setTimeout(() => {
-      window.dispatchEvent(new CustomEvent("atlas:focus-tessera-item", { detail: { itemIdOrKey: itemId } }));
+      atlasBus.emit("focus-tessera-item", { itemIdOrKey: itemId });
     }, 30);
   };
 

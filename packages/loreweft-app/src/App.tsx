@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { atlasBus } from "@atlas/shared";
 import { FileText, GitFork, LayoutGrid, Network, Paperclip } from "lucide-react";
 import { AttachmentsView } from "./components/AttachmentsView";
 import { CollectionsView } from "./components/CollectionsView";
@@ -24,7 +25,6 @@ import type { UiScaleMode, WorkspaceMode } from "./types/vault";
 
 declare global {
   interface Window {
-    __loreweftHandleBack?: () => boolean;
     __loreweftOnOsFontScale?: (scale: number) => void;
   }
 }
@@ -123,30 +123,23 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
   const gdriveAccessToken = useVaultStore((s) => s.gdriveAccessToken);
 
   useEffect(() => {
-    const w = window as unknown as {
-      __atlasSyncLoreweft?: () => Promise<{ ok: boolean; message: string; skipped?: boolean }>;
-      __atlasLoreweftSyncStatus?: {
-        connected: boolean;
-        status: string;
-        lastSyncedAt?: number;
-        lastError?: string;
-        noteCount: number;
-      };
-    };
-    w.__atlasSyncLoreweft = () => useVaultStore.getState().syncWithGoogleDrive("manual");
-    w.__atlasLoreweftSyncStatus = {
+    return atlasBus.registerLoreweftActions({
+      sync: () => useVaultStore.getState().syncWithGoogleDrive("manual")
+    });
+  }, []);
+
+  useEffect(() => {
+    atlasBus.setLoreweftSyncStatus({
       connected: Boolean(syncState.googleConnected || gdriveAccessToken.trim().length > 10),
       status: syncState.status,
       lastSyncedAt: syncState.lastSyncedAt ?? undefined,
       lastError: syncState.lastError ?? undefined,
       noteCount: selectLiveNotes(notes).length,
-    };
-    window.dispatchEvent(new CustomEvent("atlas:sync-status-changed"));
+    });
   }, [syncState, gdriveAccessToken, notes]);
 
   useEffect(() => {
-    const onOAuthChanged = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ source?: string; connected?: boolean; accessToken?: string }>).detail;
+    return atlasBus.on("oauth-changed", (detail) => {
       if (!detail || detail.source === "loreweft") return;
       const store = useVaultStore.getState();
       if (detail.connected === false) {
@@ -167,9 +160,7 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
           })
           .catch(() => {});
       }
-    };
-    window.addEventListener("atlas:oauth-changed", onOAuthChanged);
-    return () => window.removeEventListener("atlas:oauth-changed", onOAuthChanged);
+    });
   }, []);
 
   // Automatic Google Drive sync & push lifecycle hooks (online, resume, background flush, 60s poll)
@@ -224,16 +215,13 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
     } catch {
       // Ignore storage read errors
     }
-    const onAtlasThemeSync = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ source?: string; dark?: boolean }>).detail;
+    return atlasBus.on("theme-sync", (detail) => {
       if (!detail || detail.source === "loreweft") return;
       const next = detail.dark ? "dark" : "light";
       if (useVaultStore.getState().theme !== next) {
         useVaultStore.getState().setTheme(next);
       }
-    };
-    window.addEventListener("atlas:theme-sync", onAtlasThemeSync);
-    return () => window.removeEventListener("atlas:theme-sync", onAtlasThemeSync);
+    });
   }, []);
 
   // Sync active theme (Soft Light | Obsidian) to all scoped Loreweft roots + modal host + Android system bars
@@ -255,11 +243,11 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
     } catch {
       // Ignore storage write errors
     }
-    window.dispatchEvent(
-      new CustomEvent("atlas:theme-sync", {
-        detail: { source: "loreweft", dark: isObsidian, theme: normalizedTheme }
-      })
-    );
+    atlasBus.emit("theme-sync", {
+      source: "loreweft",
+      dark: isObsidian,
+      theme: normalizedTheme
+    });
     syncAndroidSystemBarTheme(normalizedTheme);
   }, [theme]);
 
@@ -283,47 +271,43 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
 
   // Listen for Atlas cross-app note navigation events
   useEffect(() => {
-    const onOpenNote = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ noteId?: string }>).detail;
+    return atlasBus.on("focus-loreweft-note", (detail) => {
       if (!detail?.noteId) return;
       const store = useVaultStore.getState();
       const target = store.notes.find((n) => !n.trashedAt && n.id === detail.noteId);
       if (target) {
         store.setActiveNote(target.id, true);
       }
-    };
-    window.addEventListener("atlas:focus-loreweft-note", onOpenNote);
-    return () => window.removeEventListener("atlas:focus-loreweft-note", onOpenNote);
+    });
   }, []);
 
   // Android Predictive Back Stack:
   // Foreground app modals -> active view/editor popovers -> mobile drawer -> secondary tab -> moveTaskToBack
   useEffect(() => {
-    window.__loreweftHandleBack = () => {
-      if (paletteOpen) {
-        setPaletteOpen(false);
-        return true;
-      }
+    return atlasBus.registerLoreweftActions({
+      handleBack: () => {
+        if (paletteOpen) {
+          setPaletteOpen(false);
+          return true;
+        }
 
-      const backEvt = new CustomEvent("loreweft:back", { cancelable: true });
-      window.dispatchEvent(backEvt);
-      if (backEvt.defaultPrevented) return true;
+        const backEvt = new CustomEvent("loreweft:back", { cancelable: true });
+        window.dispatchEvent(backEvt);
+        if (backEvt.defaultPrevented) return true;
 
-      const isNarrowViewport = typeof window !== "undefined" && window.innerWidth <= 900;
-      if (isNarrowViewport && (sidebarOpen || inspectorOpen)) {
-        setSidebarOpen(false);
-        setInspectorOpen(false);
-        return true;
+        const isNarrowViewport = typeof window !== "undefined" && window.innerWidth <= 900;
+        if (isNarrowViewport && (sidebarOpen || inspectorOpen)) {
+          setSidebarOpen(false);
+          setInspectorOpen(false);
+          return true;
+        }
+        if (activeMode !== "page") {
+          setMode("page");
+          return true;
+        }
+        return false;
       }
-      if (activeMode !== "page") {
-        setMode("page");
-        return true;
-      }
-      return false;
-    };
-    return () => {
-      delete window.__loreweftHandleBack;
-    };
+    });
   }, [
     paletteOpen,
     sidebarOpen,
@@ -568,8 +552,8 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
       <CommandPalette
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}
-        onOpenSync={() => window.dispatchEvent(new CustomEvent("atlas:open-sync"))}
-        onOpenSettings={() => window.dispatchEvent(new CustomEvent("atlas:open-global-settings"))}
+        onOpenSync={() => atlasBus.emit("open-sync")}
+        onOpenSettings={() => atlasBus.emit("open-global-settings")}
       />
       </div>
     </LoreweftPaneActiveContext.Provider>
