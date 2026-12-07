@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@atlas/shared": "*",
+    "@atlas/theme": "*",
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-dialog": "^2.9.0",
     "@tiptap/core": "^3.35.1",

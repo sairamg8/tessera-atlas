@@ -113,7 +113,7 @@ export function GraphView() {
     const posById = new Map(positioned.map((p) => [p.id, p]));
 
     const styleTarget =
-      (canvas.closest("[data-lore-theme], [data-theme]") as HTMLElement | null) ??
+      (canvas.closest("[data-atlas-theme]") as HTMLElement | null) ??
       document.documentElement;
     const cs = getComputedStyle(styleTarget);
     const isDarkTheme = theme === "dark" || theme === "comfort-dark";

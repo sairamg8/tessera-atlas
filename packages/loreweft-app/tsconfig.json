@@ -12,7 +12,8 @@
     "noEmit": true,
     "jsx": "react-jsx",
     "paths": {
-      "@atlas/shared": ["../../packages/atlas-shared/src/index.ts"]
+      "@atlas/shared": ["../../packages/atlas-shared/src/index.ts"],
+      "@atlas/theme": ["../../packages/atlas-theme/src/index.ts"]
     },
     "strict": true,
     "noUnusedLocals": true,

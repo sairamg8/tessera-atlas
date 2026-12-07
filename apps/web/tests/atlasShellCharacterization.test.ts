@@ -116,10 +116,10 @@ test("Phase 0/1: unified theme sync polarity and cross-module loop guards", () =
   );
 
   assert.ok(atlasShellSrc.includes('atlasBus.on("theme-sync"'));
-  assert.ok(tesseraPersistSrc.includes(`"${ATLAS_THEME_STORAGE_KEY}"`));
+  assert.ok(tesseraPersistSrc.includes("ATLAS_THEME_STORAGE_KEY"));
   assert.ok(tesseraPersistSrc.includes('atlasBus.emit("theme-sync"'));
   assert.ok(tesseraPersistSrc.includes('detail.source === "tessera"'));
-  assert.ok(loreweftAppSrc.includes(`"${ATLAS_THEME_STORAGE_KEY}"`));
+  assert.ok(loreweftAppSrc.includes("ATLAS_THEME_STORAGE_KEY"));
   assert.ok(loreweftAppSrc.includes('atlasBus.emit("theme-sync"'));
   assert.ok(loreweftAppSrc.includes('detail.source === "loreweft"'));
 });

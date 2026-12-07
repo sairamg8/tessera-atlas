@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BookOpen, Cloud, CloudOff, RefreshCw, Settings, Zap } from "lucide-react";
 import { atlasBus, type TesseraSyncStatus } from "@atlas/shared";
+import { applyAtlasTheme } from "@atlas/theme";
 import { App as TesseraApp } from "@tessera/module/App";
 import { App as LoreweftApp } from "@loreweft/module/App";
 import { GlobalSettingsModal } from "@loreweft/module/components/GlobalSettingsModal";
@@ -39,8 +40,12 @@ export function AtlasShell() {
 
   const loreSync = useVaultStore((s) => s.sync);
   const loreToken = useVaultStore((s) => s.gdriveAccessToken);
-  const loreTheme = useVaultStore((s) => s.theme);
   const syncWithGoogleDrive = useVaultStore((s) => s.syncWithGoogleDrive);
+  const atlasTheme = isDark ? "obsidian" : "light";
+
+  useEffect(() => {
+    applyAtlasTheme(atlasTheme);
+  }, [atlasTheme]);
 
   const [tesseraSyncStatus, setTesseraSyncStatus] = useState<TesseraSyncStatus | null>(() =>
     atlasBus.getTesseraSyncStatus()
@@ -248,7 +253,7 @@ export function AtlasShell() {
   );
 
   return (
-    <div className="atlas-shell" data-atlas-dark={isDark ? "true" : "false"}>
+    <div className="atlas-shell" data-atlas-theme={atlasTheme}>
       <header className="atlas-bar">
         <div className="atlas-bar-left">
           <div className="atlas-brand">
@@ -338,7 +343,7 @@ export function AtlasShell() {
           onPointerDownCapture={() => setActiveSplitPane("action")}
           onFocusCapture={() => setActiveSplitPane("action")}
         >
-          <div className="atlas-scope-tessera" data-tessera-theme={isDark ? "obsidian" : "warm"}>
+          <div className="atlas-scope-tessera">
             <TesseraApp isActive={isActionActive} />
           </div>
         </section>
@@ -350,7 +355,7 @@ export function AtlasShell() {
           onPointerDownCapture={() => setActiveSplitPane("knowledge")}
           onFocusCapture={() => setActiveSplitPane("knowledge")}
         >
-          <div className="atlas-scope-loreweft" data-lore-theme={loreTheme} data-theme={loreTheme}>
+          <div className="atlas-scope-loreweft">
             <LoreweftApp isActive={isKnowledgeActive} />
           </div>
         </section>
@@ -361,13 +366,11 @@ export function AtlasShell() {
         className={`atlas-scope-loreweft atlas-modal-host atlas-knowledge-modal-host${mode === "action" ? " is-hidden" : ""}`}
         hidden={mode === "action"}
         aria-hidden={mode === "action"}
-        data-lore-theme={loreTheme}
-        data-theme={loreTheme}
         onPointerDownCapture={() => setActiveSplitPane("knowledge")}
         onFocusCapture={() => setActiveSplitPane("knowledge")}
       />
 
-      <div className="atlas-scope-loreweft atlas-modal-host" data-lore-theme={loreTheme} data-theme={loreTheme}>
+      <div className="atlas-scope-loreweft atlas-modal-host">
         <GlobalSettingsModal
           open={globalSettingsOpen}
           onClose={() => setGlobalSettingsOpen(false)}

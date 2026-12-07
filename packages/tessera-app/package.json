@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@atlas/shared": "*",
+    "@atlas/theme": "*",
     "@excalidraw/excalidraw": "^0.18.1",
     "@tessera/core": "*",
     "lucide-react": "^1.84.0",

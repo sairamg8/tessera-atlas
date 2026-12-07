@@ -1,5 +1,6 @@
 import { useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import { atlasBus } from "@atlas/shared";
+import { applyAtlasTheme, ATLAS_THEME_STORAGE_KEY, normalizeAtlasTheme } from "@atlas/theme";
 import type { ActiveFocusState, AppPreferences, DriveSyncMeta, PersistedSyncState, TesseraSnapshot } from "@tessera/core";
 import { sanitizeSnapshot } from "@tessera/core";
 import {
@@ -75,17 +76,14 @@ export function useAppPersistence(deps: AppPersistenceDependencies) {
       prefsDirtyBeforeHydrationRef.current = true;
     }
     const scopeTarget = (document.querySelector(".atlas-scope-tessera") as HTMLElement | null) ?? document.documentElement;
-    scopeTarget.setAttribute("data-tessera-theme", prefs.theme);
-    if (scopeTarget === document.documentElement) {
-      document.documentElement.setAttribute("data-theme", prefs.theme);
-    }
+    applyAtlasTheme(normalizeAtlasTheme(prefs.theme));
     const densityScale = prefs.uiDensity === "compact" ? "0.94" : prefs.uiDensity === "large" ? "1.15" : "1";
     const docFontSize = Math.max(13, Math.min(22, Math.round(prefs.docFontSize ?? 16)));
     scopeTarget.style.setProperty("--ui-density", densityScale);
     scopeTarget.style.setProperty("--doc-font-size", `${docFontSize}px`);
     if (storageHydrated) {
       try {
-        localStorage.setItem("tessera_atlas_theme_v1", prefs.theme);
+        localStorage.setItem(ATLAS_THEME_STORAGE_KEY, prefs.theme);
       } catch {
         // Ignore storage write errors
       }
@@ -94,10 +92,6 @@ export function useAppPersistence(deps: AppPersistenceDependencies) {
         dark: prefs.theme === "obsidian",
         theme: prefs.theme
       });
-    }
-    const metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (metaTheme) {
-      metaTheme.setAttribute("content", prefs.theme === "obsidian" ? "#0a0d14" : "#f6f8fc");
     }
     syncAndroidSystemBarTheme(prefs.theme);
     if (storageHydrated) {

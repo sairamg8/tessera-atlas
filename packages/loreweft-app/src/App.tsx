@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { atlasBus } from "@atlas/shared";
+import { applyAtlasTheme, ATLAS_THEME_STORAGE_KEY, normalizeAtlasTheme } from "@atlas/theme";
 import { FileText, GitFork, LayoutGrid, Network, Paperclip } from "lucide-react";
 import { AttachmentsView } from "./components/AttachmentsView";
 import { CollectionsView } from "./components/CollectionsView";
@@ -206,7 +207,7 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
   // Hydrate unified Atlas theme on initial mount & listen for Action <-> Knowledge theme changes
   useEffect(() => {
     try {
-      const unified = localStorage.getItem("tessera_atlas_theme_v1");
+      const unified = localStorage.getItem(ATLAS_THEME_STORAGE_KEY);
       if (unified === "obsidian") {
         useVaultStore.getState().setTheme("dark");
       } else if (unified === "warm") {
@@ -224,22 +225,14 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
     });
   }, []);
 
-  // Sync active theme (Soft Light | Obsidian) to all scoped Loreweft roots + modal host + Android system bars
+  // Sync active theme (Soft Light | Obsidian) to document root + Android system bars
   useEffect(() => {
-    const isObsidian = theme === "dark" || theme === "comfort-dark";
+    const atlasTheme = normalizeAtlasTheme(theme);
+    const isObsidian = atlasTheme === "obsidian";
     const normalizedTheme = isObsidian ? "dark" : "light";
-    const scopeTargets = Array.from(document.querySelectorAll<HTMLElement>(".atlas-scope-loreweft"));
-    if (scopeTargets.length > 0) {
-      for (const el of scopeTargets) {
-        el.setAttribute("data-lore-theme", normalizedTheme);
-        el.setAttribute("data-theme", normalizedTheme);
-      }
-    } else {
-      document.documentElement.setAttribute("data-lore-theme", normalizedTheme);
-      document.documentElement.setAttribute("data-theme", normalizedTheme);
-    }
+    applyAtlasTheme(atlasTheme);
     try {
-      localStorage.setItem("tessera_atlas_theme_v1", isObsidian ? "obsidian" : "warm");
+      localStorage.setItem(ATLAS_THEME_STORAGE_KEY, isObsidian ? "obsidian" : "warm");
     } catch {
       // Ignore storage write errors
     }

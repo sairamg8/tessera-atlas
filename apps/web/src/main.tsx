@@ -1,7 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import "@atlas/theme/tokens.css";
 import "./styles/atlas.css";
-import "@tessera/module/styles/tokens.css";
 import "@tessera/module/styles/app.css";
 import "@loreweft/module/styles/themes.css";
 import { AtlasShell } from "./AtlasShell";

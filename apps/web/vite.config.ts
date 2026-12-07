@@ -4,16 +4,14 @@ import path from "node:path";
 import type { Plugin as PostcssPlugin } from "postcss";
 import { tesseraGoogleOAuthPlugin } from "../../packages/tessera-app/server/googleOAuthPlugin.ts";
 
-function rewriteScopedSelector(sel: string, scopeClass: string, themeAttr: string): string {
-  let out = sel.trim().replace(/\[data-theme=(["'][^"']+["'])\]/g, `[${themeAttr}=$1]`);
+function rewriteScopedSelector(sel: string, scopeClass: string): string {
+  let out = sel.trim();
   if (!out) return out;
+  const rootTarget = scopeClass === ".atlas-scope-loreweft" ? `${scopeClass}:not(.atlas-modal-host)` : scopeClass;
   if (out === ":root" || out === "html" || out === "body" || out === "#root") {
-    return scopeClass;
+    return rootTarget;
   }
-  out = out.replace(/^(?:html|body|:root|#root)(?=(?:$|[\s>+~.:[#]))/, scopeClass);
-  if (out.startsWith(`[${themeAttr}`)) {
-    return `${scopeClass}${out}`;
-  }
+  out = out.replace(/^(?:html|body|:root|#root)(?=(?:$|[\s>+~.:[#]))/, rootTarget);
   if (!out.startsWith(scopeClass)) {
     out = `${scopeClass} ${out}`;
   }
@@ -25,13 +23,10 @@ const atlasCssScopePlugin: PostcssPlugin = {
   Once(root, { result }) {
     const from = (result.opts.from ?? "").replace(/\\/g, "/");
     let scopeClass = "";
-    let themeAttr = "";
     if (from.includes("/packages/tessera-app/src/styles/")) {
       scopeClass = ".atlas-scope-tessera";
-      themeAttr = "data-tessera-theme";
     } else if (from.includes("/packages/loreweft-app/src/styles/")) {
       scopeClass = ".atlas-scope-loreweft";
-      themeAttr = "data-lore-theme";
     } else {
       return;
     }
@@ -40,7 +35,7 @@ const atlasCssScopePlugin: PostcssPlugin = {
       if (rule.parent && rule.parent.type === "atrule" && /keyframes$/i.test(rule.parent.name)) {
         return;
       }
-      const rewritten = rule.selectors.map((s) => rewriteScopedSelector(s, scopeClass, themeAttr));
+      const rewritten = rule.selectors.map((s) => rewriteScopedSelector(s, scopeClass));
       rule.selectors = Array.from(new Set(rewritten));
     });
   }
@@ -62,6 +57,8 @@ export default defineConfig({
     dedupe: ["react", "react-dom"],
     alias: {
       "@atlas/shared": path.resolve(import.meta.dirname, "../../packages/atlas-shared/src/index.ts"),
+      "@atlas/theme/tokens.css": path.resolve(import.meta.dirname, "../../packages/atlas-theme/src/tokens.css"),
+      "@atlas/theme": path.resolve(import.meta.dirname, "../../packages/atlas-theme/src/index.ts"),
       "@tessera/core": path.resolve(import.meta.dirname, "../../packages/tessera-core/src/index.ts"),
       "@tessera/module": path.resolve(import.meta.dirname, "../../packages/tessera-app/src"),
       "@loreweft/module": path.resolve(import.meta.dirname, "../../packages/loreweft-app/src")

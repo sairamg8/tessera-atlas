@@ -9,6 +9,7 @@
     "allowImportingTsExtensions": true,
     "paths": {
       "@atlas/shared": ["../../packages/atlas-shared/src/index.ts"],
+      "@atlas/theme": ["../../packages/atlas-theme/src/index.ts"],
       "@tessera/core": ["../../packages/tessera-core/src/index.ts"],
       "@tessera/module/*": ["../../packages/tessera-app/src/*"],
       "@loreweft/module/*": ["../../packages/loreweft-app/src/*"]

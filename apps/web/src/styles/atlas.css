@@ -22,13 +22,8 @@ html, body, #root {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: #0d111a;
-  color: #e5e7eb;
-}
-
-.atlas-shell[data-atlas-dark="false"] {
-  background: #f3f5fa;
-  color: #0f172a;
+  background: var(--atlas-shell-bg);
+  color: var(--atlas-shell-fg);
 }
 
 .atlas-bar {
@@ -39,15 +34,10 @@ html, body, #root {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(15, 20, 32, 0.96);
+  border-bottom: 1px solid var(--atlas-bar-border);
+  background: var(--atlas-bar-bg);
   backdrop-filter: blur(10px);
   z-index: 40;
-}
-
-.atlas-shell[data-atlas-dark="false"] .atlas-bar {
-  background: rgba(255, 255, 255, 0.96);
-  border-bottom: 1px solid rgba(15, 23, 42, 0.09);
 }
 
 .atlas-bar-left {
@@ -138,13 +128,8 @@ html, body, #root {
   gap: 4px;
   padding: 3px;
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.atlas-shell[data-atlas-dark="false"] .atlas-mode-group {
-  background: rgba(15, 23, 42, 0.05);
-  border-color: rgba(15, 23, 42, 0.08);
+  background: var(--atlas-control-bg);
+  border: 1px solid var(--atlas-control-border);
 }
 
 .atlas-mode-btn {
@@ -167,11 +152,7 @@ html, body, #root {
 
 .atlas-mode-btn:hover {
   opacity: 0.95;
-  background: rgba(255, 255, 255, 0.07);
-}
-
-.atlas-shell[data-atlas-dark="false"] .atlas-mode-btn:hover {
-  background: rgba(15, 23, 42, 0.06);
+  background: var(--atlas-btn-hover);
 }
 
 .atlas-shell .atlas-mode-btn.is-active,
@@ -194,18 +175,13 @@ html, body, #root {
   height: 30px;
   padding: 0 10px;
   border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--atlas-action-border);
+  background: var(--atlas-action-bg);
   color: inherit;
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-}
-
-.atlas-shell[data-atlas-dark="false"] .atlas-action-btn {
-  border-color: rgba(15, 23, 42, 0.12);
-  background: rgba(15, 23, 42, 0.04);
 }
 
 .atlas-action-btn:hover {
@@ -245,11 +221,7 @@ html, body, #root {
 }
 
 .atlas-stage.is-split .atlas-pane + .atlas-pane {
-  border-left: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.atlas-shell[data-atlas-dark="false"] .atlas-stage.is-split .atlas-pane + .atlas-pane {
-  border-left-color: rgba(15, 23, 42, 0.1);
+  border-left: 1px solid var(--atlas-split-divider);
 }
 
 .atlas-pane > .atlas-scope-tessera,
@@ -353,16 +325,10 @@ html, body, #root {
   flex-direction: column;
   border-radius: 16px;
   overflow: hidden;
-  background: #141926;
-  color: #f1f5f9;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: var(--atlas-palette-bg);
+  color: var(--atlas-palette-fg);
+  border: 1px solid var(--atlas-palette-border);
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
-}
-
-.atlas-shell[data-atlas-dark="false"] .atlas-palette-card {
-  background: #ffffff;
-  color: #0f172a;
-  border-color: rgba(15, 23, 42, 0.12);
 }
 
 .atlas-palette-head {
