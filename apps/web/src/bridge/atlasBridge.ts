@@ -1,7 +1,13 @@
 import type { TesseraSnapshot } from "@tessera/core";
 import { useVaultStore } from "@loreweft/module/store/useVaultStore";
+import {
+  openAtlasUri,
+  parseAtlasUri,
+  type AtlasMode,
+  type ParsedAtlasUri
+} from "./atlasUri";
 
-export type AtlasMode = "action" | "knowledge" | "split";
+export { openAtlasUri, parseAtlasUri, type AtlasMode, type ParsedAtlasUri };
 
 export interface TesseraBridgeSnapshot {
   snapshot: TesseraSnapshot;
@@ -29,50 +35,6 @@ declare global {
 
 export function getTesseraBridgeState(): TesseraBridgeSnapshot | null {
   return typeof window !== "undefined" ? window.__atlasTesseraState ?? null : null;
-}
-
-export function parseAtlasUri(uri: string): { app: "tessera" | "loreweft"; kind: string; id: string } | null {
-  const trimmed = uri.trim();
-  if (trimmed.startsWith("tessera://")) {
-    const rest = trimmed.slice("tessera://".length);
-    const [kind, ...parts] = rest.split("/");
-    const id = decodeURIComponent(parts.join("/"));
-    if (kind && id) return { app: "tessera", kind, id };
-  }
-  if (trimmed.startsWith("loreweft://")) {
-    const rest = trimmed.slice("loreweft://".length);
-    const [kind, ...parts] = rest.split("/");
-    const id = decodeURIComponent(parts.join("/"));
-    if (kind && id) return { app: "loreweft", kind, id };
-  }
-  return null;
-}
-
-export function openAtlasUri(uri: string, switchMode: (next: AtlasMode) => void, currentMode: AtlasMode): boolean {
-  const parsed = parseAtlasUri(uri);
-  if (!parsed) return false;
-
-  if (parsed.app === "tessera") {
-    if (currentMode === "knowledge") switchMode("action");
-    window.setTimeout(() => {
-      if (parsed.kind === "whiteboard") {
-        window.dispatchEvent(new CustomEvent("atlas:focus-tessera-item", { detail: { whiteboardId: parsed.id } }));
-      } else {
-        window.dispatchEvent(new CustomEvent("atlas:focus-tessera-item", { detail: { itemIdOrKey: parsed.id } }));
-      }
-    }, 20);
-    return true;
-  }
-
-  if (parsed.app === "loreweft") {
-    if (currentMode === "action") switchMode("knowledge");
-    window.setTimeout(() => {
-      window.dispatchEvent(new CustomEvent("atlas:focus-loreweft-note", { detail: { noteId: parsed.id } }));
-    }, 20);
-    return true;
-  }
-
-  return false;
 }
 
 export function sendActiveNoteToTessera(options: {

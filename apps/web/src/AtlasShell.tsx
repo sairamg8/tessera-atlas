@@ -13,38 +13,23 @@ import {
 } from "./bridge/atlasBridge";
 import { AtlasCommandPalette } from "./bridge/AtlasCommandPalette";
 import { AtlasLogo } from "./components/AtlasLogo";
+import {
+  ATLAS_MODE_STORAGE_KEY,
+  dispatchAtlasBack,
+  loadInitialIsDark,
+  loadInitialMode,
+  normalizeNextMode,
+  parseThemeSyncDetail
+} from "./shellContract";
 import { resolveAtlasPaneActivity, type AtlasPaneId } from "./shellPanePolicy";
 
-const ATLAS_MODE_STORAGE_KEY = "tessera_atlas_active_mode_v1";
-
-function loadInitialMode(): AtlasMode {
-  try {
-    const saved = localStorage.getItem(ATLAS_MODE_STORAGE_KEY);
-    if (saved === "action" || saved === "knowledge") return saved;
-  } catch {
-    // Ignore storage read errors
-  }
-  return "action";
-}
-
-function loadInitialIsDark(): boolean {
-  try {
-    const unified = localStorage.getItem("tessera_atlas_theme_v1");
-    if (unified === "obsidian") return true;
-    if (unified === "warm") return false;
-  } catch {
-    // Ignore storage read errors
-  }
-  return false;
-}
-
 export function AtlasShell() {
-  const [mode, setMode] = useState<AtlasMode>(loadInitialMode);
+  const [mode, setMode] = useState<AtlasMode>(() => loadInitialMode());
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [globalSettingsOpen, setGlobalSettingsOpen] = useState(false);
   const [syncModalOpen, setSyncModalOpen] = useState(false);
   const [manualSyncing, setManualSyncing] = useState(false);
-  const [isDark, setIsDark] = useState<boolean>(loadInitialIsDark);
+  const [isDark, setIsDark] = useState<boolean>(() => loadInitialIsDark());
   const [toast, setToast] = useState<string | null>(null);
   const [activeSplitPane, setActiveSplitPane] = useState<AtlasPaneId>("action");
   const actionPaneRef = useRef<HTMLElement | null>(null);
@@ -78,7 +63,7 @@ export function AtlasShell() {
   }, [toast]);
 
   const switchMode = useCallback((next: AtlasMode) => {
-    const safeNext: AtlasMode = next === "knowledge" ? "knowledge" : "action";
+    const safeNext = normalizeNextMode(next);
     const activeEl = typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
     if (activeEl) {
       if (safeNext === "knowledge" && actionPaneRef.current?.contains(activeEl)) {
@@ -154,9 +139,9 @@ export function AtlasShell() {
   // Track unified theme polarity across Action and Knowledge
   useEffect(() => {
     const onThemeSync = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ source?: string; dark?: boolean }>).detail;
-      if (!detail || typeof detail.dark !== "boolean") return;
-      setIsDark(detail.dark);
+      const nextDark = parseThemeSyncDetail((ev as CustomEvent<unknown>).detail);
+      if (nextDark === null) return;
+      setIsDark(nextDark);
     };
     window.addEventListener("atlas:theme-sync", onThemeSync);
     return () => window.removeEventListener("atlas:theme-sync", onThemeSync);
@@ -205,36 +190,23 @@ export function AtlasShell() {
 
   // Unified Android predictive back handler across Atlas Wrapper + active micro-app
   useEffect(() => {
-    window.__atlasHandleBack = () => {
-      if (syncModalOpen) {
-        setSyncModalOpen(false);
-        return true;
-      }
-      if (globalSettingsOpen) {
-        setGlobalSettingsOpen(false);
-        return true;
-      }
-      if (paletteOpen) {
-        setPaletteOpen(false);
-        return true;
-      }
-      if (mode === "action" && window.__tesseraHandleAndroidBack?.()) {
-        return true;
-      }
-      if (mode === "knowledge" && window.__loreweftHandleBack?.()) {
-        return true;
-      }
-      if (mode === "split") {
-        if (activeSplitPane === "knowledge") {
-          if (window.__loreweftHandleBack?.()) return true;
-          if (window.__tesseraHandleAndroidBack?.()) return true;
-        } else {
-          if (window.__tesseraHandleAndroidBack?.()) return true;
-          if (window.__loreweftHandleBack?.()) return true;
+    window.__atlasHandleBack = () =>
+      dispatchAtlasBack(
+        {
+          syncModalOpen,
+          globalSettingsOpen,
+          paletteOpen,
+          mode,
+          activeSplitPane
+        },
+        {
+          closeSyncModal: () => setSyncModalOpen(false),
+          closeGlobalSettings: () => setGlobalSettingsOpen(false),
+          closePalette: () => setPaletteOpen(false),
+          handleTesseraBack: window.__tesseraHandleAndroidBack,
+          handleLoreweftBack: window.__loreweftHandleBack
         }
-      }
-      return false;
-    };
+      );
     return () => {
       delete window.__atlasHandleBack;
     };
