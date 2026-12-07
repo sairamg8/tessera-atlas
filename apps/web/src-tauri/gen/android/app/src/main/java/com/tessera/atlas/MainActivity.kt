@@ -212,29 +212,38 @@ class MainActivity : TauriActivity() {
     super.onStop()
     flushPendingWebWrites()
     val shouldSuppress = suppressNextBubbleOnStop
+    val activeOrPersisted = TesseraFocusService.hasActiveOrPersistedTimer(this)
+    val bubbleEnabled = TesseraFocusService.isFloatingBubbleEnabled(this)
+    android.util.Log.d(
+      "TesseraMainActivity",
+      "onStop: suppress=$shouldSuppress activeOrPersisted=$activeOrPersisted bubbleEnabled=$bubbleEnabled"
+    )
     if (shouldSuppress) {
       suppressNextBubbleOnStop = false
       return
     }
     if (FocusServiceLogic.shouldShowBubbleOnStop(
         false,
-        TesseraFocusService.hasActiveOrPersistedTimer(this),
-        TesseraFocusService.isFloatingBubbleEnabled(this)
+        activeOrPersisted,
+        bubbleEnabled
       )) {
       val show = Intent(this, TesseraFocusService::class.java).apply {
         action = TesseraFocusService.ACTION_SHOW_BUBBLE
       }
       try {
         startService(show)
-      } catch (_: IllegalStateException) {
+      } catch (err: IllegalStateException) {
+        android.util.Log.w("TesseraMainActivity", "startService(ACTION_SHOW_BUBBLE) failed; retrying foreground", err)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
           show.putExtra(TesseraFocusService.EXTRA_STARTED_AS_FOREGROUND, true)
           try {
             ContextCompat.startForegroundService(this, show)
-          } catch (_: Exception) {
+          } catch (fgErr: Exception) {
+            android.util.Log.w("TesseraMainActivity", "startForegroundService(ACTION_SHOW_BUBBLE) failed", fgErr)
           }
         }
-      } catch (_: Exception) {
+      } catch (err: Exception) {
+        android.util.Log.w("TesseraMainActivity", "startService(ACTION_SHOW_BUBBLE) failed", err)
       }
     }
   }

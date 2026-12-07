@@ -80,9 +80,19 @@ public class TesseraFocusService extends Service {
     static volatile boolean alarmRinging = false;
     private static volatile AlarmKind activeAlarmKind = AlarmKind.NONE;
     private static volatile long completionAlarmEndsAtElapsedMs = 0L;
+    private static volatile TesseraFocusService activeInstance = null;
 
     public static boolean isTimerActive() {
         return timerActive;
+    }
+
+    static boolean isBubbleShowing() {
+        TesseraFocusService inst = activeInstance;
+        return inst != null && inst.bubbleController != null && inst.bubbleController.isShowing();
+    }
+
+    static TesseraFocusService getActiveInstanceForTest() {
+        return activeInstance;
     }
 
     public static boolean hasActiveOrPersistedTimer(Context context) {
@@ -128,6 +138,7 @@ public class TesseraFocusService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        activeInstance = this;
         FocusAlarmAudio.restorePendingSystemAlarmVolumeIfAny(this);
     }
 
@@ -436,7 +447,9 @@ public class TesseraFocusService extends Service {
 
         if (ACTION_SHOW_BUBBLE.equals(action)) {
             boolean startedFg = intent.getBooleanExtra(EXTRA_STARTED_AS_FOREGROUND, false);
-            if (!isFloatingBubbleEnabled(this)) {
+            boolean enabled = isFloatingBubbleEnabled(this);
+            android.util.Log.d("TesseraFocusService", "ACTION_SHOW_BUBBLE: startedFg=" + startedFg + " enabled=" + enabled + " timerActive=" + timerActive);
+            if (!enabled) {
                 hideBubble();
                 if (timerActive || alarmRinging) {
                     if (startedFg) {
@@ -470,11 +483,13 @@ public class TesseraFocusService extends Service {
                 showBubble();
                 return START_STICKY;
             }
+            android.util.Log.d("TesseraFocusService", "ACTION_SHOW_BUBBLE: no active or persisted timer, stopping");
             finishStubForegroundAndStop(startId, startedFg);
             return START_NOT_STICKY;
         }
 
         if (ACTION_HIDE_BUBBLE.equals(action)) {
+            android.util.Log.d("TesseraFocusService", "ACTION_HIDE_BUBBLE: timerActive=" + timerActive + " alarmRinging=" + alarmRinging);
             hideBubble();
             if (!timerActive && !alarmRinging) {
                 stopSelf(startId);
@@ -771,6 +786,9 @@ public class TesseraFocusService extends Service {
         }
         stopAlarmSound();
         hideBubble();
+        if (activeInstance == this) {
+            activeInstance = null;
+        }
         super.onDestroy();
     }
 }

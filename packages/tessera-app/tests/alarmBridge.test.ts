@@ -367,6 +367,8 @@ test("Item 11: focus overlay gate, permission recheck, break race guard, and neu
 
   const permSettings = read("packages/tessera-app/src/components/AndroidPermissionSettings.tsx");
   assert.ok(permSettings.includes("if (granted === false) {\n          await onRequest();"));
+  assert.ok(permSettings.includes('className={bubbleEnabled ? "pill-btn" : "primary-btn"}'));
+  assert.ok(permSettings.includes('{bubbleEnabled ? "Turn Off" : "Enable Bubble"}'));
 
   const globalSettings = read("packages/loreweft-app/src/components/GlobalSettingsModal.tsx");
   assert.ok(globalSettings.includes("exactAlarm: null"));

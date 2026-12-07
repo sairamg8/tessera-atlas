@@ -86,19 +86,34 @@ export function AndroidPermissionSettings({
                 Show the floating focus pill over other apps while a focus timer is running in the background.
               </span>
             </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={bubbleEnabled}
-              className={bubbleEnabled ? "primary-btn" : "pill-btn"}
-              onClick={async () => {
-                const next = !bubbleEnabled;
-                setBubbleEnabled(next);
-                await setAndroidFloatingBubbleEnabled(next);
-              }}
-            >
-              {bubbleEnabled ? "Enabled" : "Disabled"}
-            </button>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <span
+                className="key-badge"
+                style={{
+                  color: bubbleEnabled ? "var(--crystal)" : "var(--spark)",
+                  borderColor: bubbleEnabled ? "var(--crystal)" : "var(--spark)",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 4
+                }}
+              >
+                {bubbleEnabled ? <CheckCircle2 size={12} /> : <ShieldAlert size={12} />}
+                {bubbleEnabled ? "Enabled" : "Disabled"}
+              </span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={bubbleEnabled}
+                className={bubbleEnabled ? "pill-btn" : "primary-btn"}
+                onClick={async () => {
+                  const next = !bubbleEnabled;
+                  setBubbleEnabled(next);
+                  await setAndroidFloatingBubbleEnabled(next);
+                }}
+              >
+                {bubbleEnabled ? "Turn Off" : "Enable Bubble"}
+              </button>
+            </div>
           </div>
           <div style={rowStyle}>
             <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
