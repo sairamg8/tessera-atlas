@@ -1,1 +1,4 @@
-540c84fc735944e82ae9f9a0c642bf4e19bbcd57707f923aa25efffb0b5ad62d  Tessera-Atlas-v0.1.0-android.apk
+fee58f65bb84b2870d3f9d8d888fb562d62766954d63e8d454635e3e0ccdd9ab  Tessera Atlas_0.1.0_amd64.deb
+37c7e0a1e96f0471513ef5fdd5789249d2414fcb14efaffca74c48b3de3900de  Tessera-Atlas-v0.1.0-linux-x64.tar.gz
+11afe582e8889aaf735c71ca9eb6d33f0e7425bd25c6f3f815e8f15640e9363d  Tessera-Atlas-v0.1.0-linux-x64.zip
+89c317086794fec89fdf064fa371c793efa2527ce8fec133ce3d96e946287f16  Tessera-Atlas-v0.1.0-android.apk
