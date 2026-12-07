@@ -16,13 +16,16 @@ test("Item 4: responsive.css and android-ui.css exclude .river-heatmap-cell from
   const androidRoot = readCss("packages/tessera-app/src/styles/app/android-ui.css");
   const featureRoot = readCss("packages/tessera-app/src/styles/app/feature-content.css");
 
-  const assertButton44Excluded = (root: postcss.Root, fileLabel: string) => {
+  const assertButtonTouchRuleExcluded = (root: postcss.Root, fileLabel: string) => {
     let checkedRules = 0;
     root.walkRules((rule) => {
-      const hasMinHeight44 = rule.nodes.some(
-        (n) => n.type === "decl" && n.prop === "min-height" && n.value.trim() === "44px"
+      const hasButtonMinHeight = rule.nodes.some(
+        (n) =>
+          n.type === "decl" &&
+          n.prop === "min-height" &&
+          (n.value.trim() === "44px" || n.value.trim() === "34px")
       );
-      if (!hasMinHeight44) return;
+      if (!hasButtonMinHeight) return;
       for (const sel of rule.selectors) {
         const isGenericButtonOrRoleRule =
           /^\.app-root(?:\.is-android-ui)?\s+(?:button|\[role="button"\])/.test(sel.trim());
@@ -30,7 +33,7 @@ test("Item 4: responsive.css and android-ui.css exclude .river-heatmap-cell from
           checkedRules++;
           assert.ok(
             sel.includes(":not(.river-heatmap-cell)"),
-            `${fileLabel} selector "${sel}" sets min-height: 44px without excluding :not(.river-heatmap-cell)`
+            `${fileLabel} selector "${sel}" sets min-height without excluding :not(.river-heatmap-cell)`
           );
         }
       }
@@ -38,11 +41,11 @@ test("Item 4: responsive.css and android-ui.css exclude .river-heatmap-cell from
         assert.equal(Boolean(decl.important), false, `${fileLabel} must not use !important on ${decl.prop}`);
       });
     });
-    assert.ok(checkedRules >= 2, `${fileLabel} expected at least 2 button/[role="button"] 44px rules`);
+    assert.ok(checkedRules >= 2, `${fileLabel} expected at least 2 button/[role="button"] touch-height rules`);
   };
 
-  assertButton44Excluded(responsiveRoot, "responsive.css");
-  assertButton44Excluded(androidRoot, "android-ui.css");
+  assertButtonTouchRuleExcluded(responsiveRoot, "responsive.css");
+  assertButtonTouchRuleExcluded(androidRoot, "android-ui.css");
 
   // Also ensure android-ui generic button position/press-scale rules exclude .river-heatmap-cell
   androidRoot.walkRules((rule) => {

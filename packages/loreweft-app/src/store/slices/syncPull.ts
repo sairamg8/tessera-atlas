@@ -1,3 +1,4 @@
+import { atlasBus } from "@atlas/shared";
 import {
   computeNoteContentDigest,
   mergeNotesSafely,
@@ -86,6 +87,16 @@ export async function executePullFromGoogleDrive(
   }));
 
   try {
+    const startWsName = startState.workspaces.find((w) => w.id === expectedWsId)?.name ?? expectedWsId;
+    atlasBus.setSyncProgress("knowledge", {
+      phase: "Downloading vault snapshot",
+      currentItem: startWsName,
+    });
+    atlasBus.appendSyncLog({
+      source: "knowledge",
+      level: "info",
+      message: `↓ Downloading vault snapshot for "${startWsName}"`,
+    });
     const remote = await runDriveOpWithRefresh(set, get, (tk) =>
       pullVaultFromDrive<SyncPayload>(tk, cleanPass, expectedWsId)
     );
@@ -161,12 +172,23 @@ export async function executePullFromGoogleDrive(
     let failedBlobs = 0;
 
     if (!remoteIsPreLocalReset) {
-      for (const remoteAtt of payload.attachments ?? []) {
-        if (isStaleSyncContext(get, expectedWsId, startGen, startResetAt)) break;
-        if (effectiveResetAt > 0 && remoteAtt.createdAt <= effectiveResetAt) continue;
+      const missingRemoteAtts = (payload.attachments ?? []).filter((remoteAtt) => {
+        if (effectiveResetAt > 0 && remoteAtt.createdAt <= effectiveResetAt) return false;
         if (existingHashes.has(remoteAtt.hash) || get().attachments.some((a) => a.hash === remoteAtt.hash)) {
-          continue;
+          return false;
         }
+        return true;
+      });
+      for (let i = 0; i < missingRemoteAtts.length; i++) {
+        const remoteAtt = missingRemoteAtts[i];
+        if (isStaleSyncContext(get, expectedWsId, startGen, startResetAt)) break;
+        const attLabel = remoteAtt.fileName || remoteAtt.relPath;
+        atlasBus.setSyncProgress("knowledge", {
+          phase: "Downloading attachments",
+          currentItem: attLabel,
+          processed: i + 1,
+          total: missingRemoteAtts.length,
+        });
         try {
           const bytes = await runDriveOpWithRefresh(set, get, (tk) =>
             pullBlobFromDrive(tk, remoteAtt.hash, cleanPass)
@@ -212,11 +234,27 @@ export async function executePullFromGoogleDrive(
           if (staleAfterBlobSave) return staleAfterBlobSave;
           existingHashes.add(remoteAtt.hash);
           pulledBlobs++;
-        } catch {
+          atlasBus.appendSyncLog({
+            source: "knowledge",
+            level: "item",
+            message: `↓ Downloaded attachment "${attLabel}"`,
+          });
+        } catch (attErr) {
           failedBlobs++;
+          atlasBus.appendSyncLog({
+            source: "knowledge",
+            level: "error",
+            message: `Attachment download failed: "${attLabel}"`,
+            detail: attErr instanceof Error ? attErr.message : String(attErr),
+          });
         }
       }
     }
+
+    atlasBus.setSyncProgress("knowledge", {
+      phase: "Merging notes & boards",
+      currentItem: `${payload.notes.length} remote note(s)`,
+    });
 
     const staleAfterBlobs = abortIfStale(
       set,
@@ -603,9 +641,15 @@ export async function executePullFromGoogleDrive(
     ]
       .filter(Boolean)
       .join(", ");
+    const summaryMsg = `Merged ${committedNotesCount} notes from Google Drive${extras ? ` (${extras})` : ""}.`;
+    atlasBus.appendSyncLog({
+      source: "knowledge",
+      level: failedBlobs > 0 || conflictCount > 0 ? "warn" : "success",
+      message: summaryMsg,
+    });
     return {
       ok: true,
-      message: `Merged ${committedNotesCount} notes from Google Drive${extras ? ` (${extras})` : ""}.`,
+      message: summaryMsg,
     };
   } catch (err) {
     const staleOnErr = abortIfStale(
@@ -618,6 +662,12 @@ export async function executePullFromGoogleDrive(
     );
     if (staleOnErr) return staleOnErr;
     const msg = err instanceof Error ? err.message : "Decryption or Drive pull failed";
+    atlasBus.appendSyncLog({
+      source: "knowledge",
+      level: "error",
+      message: "Knowledge pull failed",
+      detail: msg,
+    });
     const isPassErr =
       err instanceof PassphraseRequiredError || err instanceof WrongPassphraseError;
     set((s) => ({
@@ -630,5 +680,7 @@ export async function executePullFromGoogleDrive(
       },
     }));
     return { ok: false, message: msg };
+  } finally {
+    atlasBus.setSyncProgress("knowledge", null);
   }
 }

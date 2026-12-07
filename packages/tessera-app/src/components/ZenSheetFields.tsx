@@ -1,5 +1,6 @@
 
 import type { Dispatch, RefObject, SetStateAction } from "react";
+import { AtlasSelect } from "@atlas/theme/AtlasSelect";
 import type { BoardTab, TaskPriority, TaskStatus, TesseraItem, VitalityState, WhiteboardDoc } from "@tessera/core";
 import { buildStatusOptions, formatDueDateLabel, isItemOverdue, shiftLocalIsoDate, toLocalIsoDate } from "@tessera/core";
 import { Calendar, PenTool } from "lucide-react";
@@ -97,72 +98,77 @@ export function ZenSheetFields({
 
         {/* Decoupled Workflow Status & Knowledge Vitality */}
         <div className="zen-two-col">
-          <label style={{ fontSize: "var(--text-meta)", color: "var(--text-secondary)", display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
-            Workflow Status
-            <select
+          <div style={{ fontSize: "var(--text-meta)", color: "var(--text-secondary)", display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+            <span>Workflow Status</span>
+            <AtlasSelect<TaskStatus>
+              ariaLabel="Workflow Status"
+              fullWidth
               className="status-select"
-              style={{ width: "100%", minWidth: 0 }}
-              data-s={draft.status}
+              dataS={draft.status}
               value={draft.status}
-              onChange={(e) => patchDraft({ status: e.target.value as TaskStatus })}
-            >
-              {statusOptions.map((s) => (
-                <option key={s.key} value={s.key}>{s.label}</option>
-              ))}
-              {!hasCurrentStatus && <option value={draft.status}>{draft.status}</option>}
-            </select>
-          </label>
-          <label style={{ fontSize: "var(--text-meta)", color: "var(--text-secondary)", display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
-            Knowledge Vitality
-            <select
+              onChange={(val) => patchDraft({ status: val })}
+              options={[
+                ...statusOptions.map((s) => ({ value: s.key as TaskStatus, label: s.label })),
+                ...(hasCurrentStatus ? [] : [{ value: draft.status, label: draft.status }]),
+              ]}
+            />
+          </div>
+          <div style={{ fontSize: "var(--text-meta)", color: "var(--text-secondary)", display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+            <span>Knowledge Vitality</span>
+            <AtlasSelect<VitalityState>
+              ariaLabel="Knowledge Vitality"
+              fullWidth
               className="select-pill"
-              style={{ width: "100%", minWidth: 0 }}
               value={draft.vitality}
-              onChange={(e) => patchDraft({ vitality: e.target.value as VitalityState })}
-            >
-              <option value="spark">✦ Spark</option>
-              <option value="active">● Active</option>
-              <option value="crystallized">◆ Crystallized</option>
-              <option value="patina">◌ Patina</option>
-            </select>
-          </label>
+              onChange={(val) => patchDraft({ vitality: val })}
+              options={[
+                { value: "spark", label: "✦ Spark" },
+                { value: "active", label: "● Active" },
+                { value: "crystallized", label: "◆ Crystallized" },
+                { value: "patina", label: "◌ Patina" },
+              ]}
+            />
+          </div>
         </div>
 
         {/* Clean FlexPomo Focus Strip: Priority + Duration Dropdown + Custom + Focus */}
         <div className="zen-focus-strip" style={{ padding: 10, borderRadius: 12, background: "var(--surface-2)", display: "flex", flexDirection: "column", gap: 8 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: "var(--text-meta)" }}>
-            <label style={{ display: "flex", alignItems: "center", gap: 4 }}>
-              Priority:
-              <select
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <span>Priority:</span>
+              <AtlasSelect<TaskPriority>
+                ariaLabel="Priority"
                 className="select-pill"
                 value={draft.priority}
-                onChange={(e) => patchDraft({ priority: e.target.value as TaskPriority })}
-              >
-                <option value="high">🔴 High</option>
-                <option value="medium">🟡 Medium</option>
-                <option value="low">🟢 Low</option>
-              </select>
-            </label>
+                onChange={(val) => patchDraft({ priority: val })}
+                options={[
+                  { value: "high", label: "🔴 High" },
+                  { value: "medium", label: "🟡 Medium" },
+                  { value: "low", label: "🟢 Low" },
+                ]}
+              />
+            </div>
 
-            <label style={{ display: "flex", alignItems: "center", gap: 4 }}>
-              Duration:
-              <select
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              <span>Duration:</span>
+              <AtlasSelect
+                ariaLabel="Duration"
+                align="right"
                 className="select-pill"
                 value={customMinMode ? "custom" : String(draft.estimatedMin)}
-                onChange={(e) => {
-                  if (e.target.value === "custom") {
+                onChange={(val) => {
+                  if (val === "custom") {
                     setCustomMinMode(true);
                   } else {
                     setCustomMinMode(false);
-                    patchDraft({ estimatedMin: Number(e.target.value) });
+                    patchDraft({ estimatedMin: Number(val) });
                   }
                 }}
-              >
-                {DURATION_OPTIONS.map((m) => (
-                  <option key={m} value={String(m)}>{m}m</option>
-                ))}
-                <option value="custom">Custom…</option>
-              </select>
+                options={[
+                  ...DURATION_OPTIONS.map((m) => ({ value: String(m), label: `${m}m` })),
+                  { value: "custom", label: "Custom…" },
+                ]}
+              />
               {customMinMode && (
                 <input
                   type="number"
@@ -178,7 +184,7 @@ export function ZenSheetFields({
                   onBlur={() => patchDraft({ estimatedMin: Math.min(480, Math.max(1, draft.estimatedMin || 25)) })}
                 />
               )}
-            </label>
+            </div>
           </div>
 
           <div className="zen-due-row">

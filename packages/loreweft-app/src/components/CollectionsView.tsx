@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { AtlasSelect } from "@atlas/theme/AtlasSelect";
 import {
   ArrowRight,
   ArrowUpDown,
@@ -327,23 +328,17 @@ export function CollectionsView() {
               </div>
             );
           })}
-          <select
+          <AtlasSelect<NoteStatus | "all">
+            ariaLabel="Filter notes by status"
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as NoteStatus | "all")}
-            style={{
-              height: 28,
-              borderRadius: 8,
-              border: "1px solid var(--border-subtle)",
-              background: "var(--bg-surface)",
-              fontSize: "var(--text-meta)",
-              padding: "0 8px",
-            }}
-          >
-            <option value="all">Status: All</option>
-            <option value="backlog">Backlog</option>
-            <option value="in-progress">In Progress</option>
-            <option value="done">Done</option>
-          </select>
+            onChange={setStatusFilter}
+            options={[
+              { value: "all", label: "Status: All" },
+              { value: "backlog", label: "Backlog" },
+              { value: "in-progress", label: "In Progress" },
+              { value: "done", label: "Done" },
+            ]}
+          />
           <button
             className="icon-btn bordered"
             onClick={saveCurrentFilterAsCollection}

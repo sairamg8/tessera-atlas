@@ -53,27 +53,32 @@
   line-height: 1.25;
 }
 
-/* 48dp Touch Ergonomics: Native <select> and primary actions >= 48px, compact pills expand hit area */
+/* Balanced Android Touch Ergonomics: Sleek 34-38px visual controls with >=46px invisible ::after touch hit area */
 .app-root.is-android-ui button:not(.river-heatmap-cell),
 .app-root.is-android-ui select,
-.app-root.is-android-ui input:not([type="checkbox"]):not([type="radio"]),
 .app-root.is-android-ui [role="button"]:not(.river-heatmap-cell) {
-  min-height: 44px;
+  min-height: 34px;
+}
+
+.app-root.is-android-ui input:not([type="checkbox"]):not([type="radio"]),
+.app-root.is-android-ui .primary-btn {
+  min-height: 40px;
 }
 
 .app-root.is-android-ui input:not([type="checkbox"]):not([type="radio"]),
 .app-root.is-android-ui select,
 .app-root.is-android-ui textarea {
-  font-size: var(--text-body);
-  line-height: 1.45;
+  font-size: var(--text-secondary);
+  line-height: 1.4;
 }
 
-.app-root.is-android-ui button:not(.excalidraw button):not(.toast-undo-btn):not(.android-fab):not(.river-heatmap-cell) {
+.app-root.is-android-ui button:not(.excalidraw button):not(.toast-undo-btn):not(.android-fab):not(.river-heatmap-cell):not(.atlas-select-option) {
   position: relative;
 }
 
 .app-root.is-android-ui :where(
   .icon-btn,
+  .pill-btn,
   .cmd-btn,
   .ws-switch-btn,
   .ws-date-clear-btn,
@@ -82,11 +87,13 @@
   .android-focus-mini-btn,
   .android-board-col-pill,
   .mobile-complete-btn,
+  .table-filter-toggle-btn,
+  .atlas-select-trigger,
   .tab-del-x
 ):not(.excalidraw *)::after {
   content: "";
   position: absolute;
-  inset: -6px;
+  inset: -6px -4px;
 }
 
 /* Universal sleek rounded pill corners */
@@ -166,24 +173,25 @@
 .app-root.is-android-ui .cmd-btn {
   flex: 1;
   min-width: 0;
-  min-height: 40px;
+  height: 36px;
+  min-height: 36px;
   justify-content: flex-start;
   border-radius: 999px;
-  background: var(--surface-2);
-  border-color: transparent;
-  padding: 6px 13px;
+  background: var(--surface-card);
+  border-color: var(--border-subtle);
+  padding: 0 13px;
   font-size: var(--text-meta);
 }
 
 .app-root.is-android-ui .icon-btn {
-  width: 40px;
-  min-width: 40px;
-  height: 40px;
-  min-height: 40px;
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
+  min-height: 34px;
   padding: 0;
   border-radius: 999px;
-  background: var(--surface-2);
-  border-color: transparent;
+  background: var(--surface-card);
+  border-color: var(--border-subtle);
 }
 
 .app-root.is-android-ui .workspace-tabs-row {
@@ -220,14 +228,15 @@
 .app-root.is-android-ui .ws-switch-btn,
 .app-root.is-android-ui .ws-date-clear-btn,
 .app-root.is-android-ui .wip-indicator-btn {
-  min-height: 36px;
-  padding: 4px 8px;
-  gap: 4px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0 10px;
+  gap: 5px;
   font-size: var(--text-meta);
   white-space: nowrap;
   border-radius: 999px;
-  background: var(--surface-2);
-  border: 1px solid transparent;
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
   box-shadow: none;
 }
 
@@ -297,7 +306,8 @@
 }
 
 .app-root.is-android-ui .view-toolbar .pill-btn {
-  min-height: 38px;
+  height: 32px;
+  min-height: 32px;
   padding: 0 10px;
   font-size: var(--text-meta);
   white-space: nowrap;
@@ -404,12 +414,13 @@
 
 .app-root.is-android-ui .table-filter-toggle-btn {
   display: inline-flex;
-  min-height: 36px;
-  padding: 4px 10px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0 10px;
   gap: 5px;
   font-size: var(--text-meta);
-  background: var(--surface-2);
-  border-color: transparent;
+  background: var(--surface-card);
+  border-color: var(--border-subtle);
 }
 
 .app-root.is-android-ui .table-filter-toggle-btn.active {
@@ -421,17 +432,28 @@
   display: none;
 }
 
-.app-root.is-android-ui .table-toolbar-right select {
+.app-root.is-android-ui .table-group-label {
+  flex: 0 0 auto;
+  width: fit-content;
+}
+
+.app-root.is-android-ui .table-toolbar-right select,
+.app-root.is-android-ui .table-toolbar-right .table-group-select {
   appearance: none;
   -webkit-appearance: none;
-  height: 36px;
-  min-height: 36px;
-  padding: 0 26px 0 11px;
-  line-height: 34px;
+  width: fit-content;
+  max-width: 152px;
+  height: 32px;
+  min-height: 32px;
   font-size: var(--text-meta);
   border-radius: 999px;
-  background-color: var(--surface-2);
-  border-color: transparent;
+  background-color: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+}
+
+.app-root.is-android-ui .table-toolbar-right select {
+  padding: 0 26px 0 11px;
+  line-height: 30px;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 9px center;
@@ -574,14 +596,18 @@
 
 .app-root.is-android-ui .status-select,
 .app-root.is-android-ui .select-pill {
+  height: 34px;
+  min-height: 34px;
+  border-radius: 999px;
+  font-size: var(--text-meta);
+}
+
+.app-root.is-android-ui select.status-select,
+.app-root.is-android-ui select.select-pill {
   appearance: none;
   -webkit-appearance: none;
-  height: 38px;
-  min-height: 38px;
   padding: 0 28px 0 12px;
-  line-height: 36px;
-  font-size: var(--text-meta);
-  border-radius: 999px;
+  line-height: 32px;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 10px center;
@@ -590,8 +616,9 @@
 .app-root.is-android-ui .mobile-complete-btn,
 .app-root.is-android-ui .mobile-complete-state {
   flex: 0 0 auto;
-  min-height: 38px;
-  padding: 0 14px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 13px;
   font-size: var(--text-meta);
   font-weight: 650;
   border-radius: 999px;
@@ -600,7 +627,7 @@
 .app-root.is-android-ui .mobile-quick-add {
   border-radius: 14px;
   padding: 4px 10px;
-  min-height: 44px;
+  min-height: 40px;
   gap: 8px;
   background: var(--surface-solid);
   border: 1px solid var(--border-subtle);

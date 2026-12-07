@@ -300,3 +300,67 @@ test("@atlas/shared bus offline state and Atlas Drive folder isolation helpers",
     /Drive folder lookup failed \(401\)/
   );
 });
+
+test("@atlas/shared bus manages autoSyncEnabled, sync logs, and per-source live progress", () => {
+  const bus = createAtlasBus();
+  assert.equal(bus.isAutoSyncEnabled(), false);
+
+  const autoEvents: boolean[] = [];
+  const offAuto = bus.on("auto-sync-changed", (p) => autoEvents.push(p.enabled));
+  bus.setAutoSyncEnabled(true);
+  bus.setAutoSyncEnabled(true); // no-op when unchanged
+  bus.setAutoSyncEnabled(false);
+  offAuto();
+  assert.deepEqual(autoEvents, [true, false]);
+
+  let logUpdateCount = 0;
+  const offLog = bus.on("sync-log-updated", () => {
+    logUpdateCount++;
+  });
+
+  bus.setSyncProgress("action", {
+    phase: "Uploading Action snapshot",
+    currentItem: "4 tasks",
+    processed: 1,
+    total: 2
+  });
+  bus.setSyncProgress("knowledge", {
+    phase: "Downloading attachments",
+    currentItem: "diagram.png",
+    processed: 1,
+    total: 3
+  });
+  assert.equal(bus.getSyncProgress().length, 2);
+
+  bus.setSyncProgress("knowledge", null);
+  assert.equal(bus.getSyncProgress().length, 1);
+  assert.equal(bus.getSyncProgress()[0].source, "action");
+
+  for (let i = 0; i < 260; i++) {
+    bus.appendSyncLog({
+      source: i % 2 === 0 ? "action" : "knowledge",
+      level: i === 259 ? "error" : "item",
+      message: `Log line ${i}`,
+      ...(i === 259 ? { detail: "HTTP 503" } : {})
+    });
+  }
+  const logs = bus.getSyncLogs();
+  assert.equal(logs.length, 250);
+  assert.equal(logs[0].message, "Log line 10");
+  assert.equal(logs[logs.length - 1].level, "error");
+  assert.equal(logs[logs.length - 1].detail, "HTTP 503");
+  assert.ok(logUpdateCount > 0);
+
+  bus.clearSyncLogs();
+  assert.equal(bus.getSyncLogs().length, 0);
+
+  offLog();
+  bus.setAutoSyncEnabled(true);
+  bus.setSyncProgress("action", { phase: "Testing" });
+  bus.appendSyncLog({ source: "atlas", level: "info", message: "before reset" });
+  bus.reset();
+
+  assert.equal(bus.isAutoSyncEnabled(), false);
+  assert.equal(bus.getSyncLogs().length, 0);
+  assert.equal(bus.getSyncProgress().length, 0);
+});

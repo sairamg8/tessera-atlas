@@ -352,6 +352,7 @@ mod tests {
         let tokens_path = atlas_tokens_path().expect("atlas tokens path");
         assert!(oauth_path.ends_with(Path::new("tessera-atlas").join("google_oauth.json")));
         assert!(tokens_path.ends_with(Path::new("tessera-atlas").join("google_tokens.json")));
+        assert_eq!(loreweft_config_dir().unwrap(), atlas_config_dir().unwrap());
         assert_eq!(loreweft_oauth_path().unwrap(), oauth_path);
         assert_eq!(loreweft_tokens_path().unwrap(), tokens_path);
         assert_eq!(tessera_tokens_path(), tokens_path);

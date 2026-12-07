@@ -107,13 +107,16 @@ export function isTerminalOAuthRefreshError(message: string): boolean {
 
 let inFlightRefresh: Promise<OAuthRefreshOutcome> | null = null;
 
-export function refreshLocalOAuthTokenWithStatus(): Promise<OAuthRefreshOutcome> {
-  if (inFlightRefresh) return inFlightRefresh;
-  inFlightRefresh = (async (): Promise<OAuthRefreshOutcome> => {
+export function refreshLocalOAuthTokenWithStatus(forceRefresh = false): Promise<OAuthRefreshOutcome> {
+  if (!forceRefresh && inFlightRefresh) return inFlightRefresh;
+  const runRefresh = (async (): Promise<OAuthRefreshOutcome> => {
     const invoke = getTauriInvoke();
     if (invoke) {
       try {
-        return { token: await invoke<OAuthTokenResult>("tessera_oauth_google_token"), revoked: false };
+        return {
+          token: await invoke<OAuthTokenResult>("tessera_oauth_google_token", { forceRefresh }),
+          revoked: false
+        };
       } catch (err) {
         return { token: null, revoked: isTerminalOAuthRefreshError(String(err)) };
       }
@@ -142,7 +145,10 @@ export function refreshLocalOAuthTokenWithStatus(): Promise<OAuthRefreshOutcome>
     } catch {
       return { token: null, revoked: false };
     }
-  })().finally(() => {
+  })();
+
+  if (forceRefresh) return runRefresh;
+  inFlightRefresh = runRefresh.finally(() => {
     inFlightRefresh = null;
   });
   return inFlightRefresh;

@@ -1,9 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BookOpen, Cloud, CloudOff, RefreshCw, Settings, Zap } from "lucide-react";
-import { atlasBus, type TesseraSyncStatus } from "@atlas/shared";
+import {
+  atlasBus,
+  type SyncLogEntry,
+  type SyncSourceProgress,
+  type TesseraSyncStatus
+} from "@atlas/shared";
 import { applyAtlasTheme } from "@atlas/theme";
 import { App as TesseraApp } from "@tessera/module/App";
 import { App as LoreweftApp } from "@loreweft/module/App";
+import { selectLiveNotes } from "@loreweft/module/store/useVaultStore";
 import { GlobalSettingsModal } from "@loreweft/module/components/GlobalSettingsModal";
 import { SyncModal } from "@loreweft/module/components/SyncModal";
 import { useVaultStore } from "@loreweft/module/store/useVaultStore";
@@ -15,6 +21,7 @@ import {
 } from "./bridge/atlasBridge";
 import { AtlasCommandPalette } from "./bridge/AtlasCommandPalette";
 import { AtlasLogo } from "./components/AtlasLogo";
+import { SyncCliModal } from "./components/SyncCliModal";
 import {
   ATLAS_MODE_STORAGE_KEY,
   dispatchAtlasBack,
@@ -30,7 +37,10 @@ export function AtlasShell() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [globalSettingsOpen, setGlobalSettingsOpen] = useState(false);
   const [syncModalOpen, setSyncModalOpen] = useState(false);
+  const [syncCliOpen, setSyncCliOpen] = useState(false);
   const [manualSyncing, setManualSyncing] = useState(false);
+  const [syncLogs, setSyncLogs] = useState<SyncLogEntry[]>(() => atlasBus.getSyncLogs());
+  const [syncProgress, setSyncProgress] = useState<SyncSourceProgress[]>(() => atlasBus.getSyncProgress());
   const [isDark, setIsDark] = useState<boolean>(() => loadInitialIsDark());
   const [toast, setToast] = useState<string | null>(null);
   const [activeSplitPane, setActiveSplitPane] = useState<AtlasPaneId>("action");
@@ -39,6 +49,8 @@ export function AtlasShell() {
   const knowledgeModalHostRef = useRef<HTMLDivElement | null>(null);
 
   const loreSync = useVaultStore((s) => s.sync);
+  const loreNotes = useVaultStore((s) => s.notes);
+  const loreAutoSyncEnabled = useVaultStore((s) => s.autoSyncEnabled);
   const loreToken = useVaultStore((s) => s.gdriveAccessToken);
   const syncWithGoogleDrive = useVaultStore((s) => s.syncWithGoogleDrive);
   const atlasTheme = isDark ? "obsidian" : "light";
@@ -81,11 +93,15 @@ export function AtlasShell() {
       // Ignore storage write errors
     }
     window.setTimeout(() => window.dispatchEvent(new Event("resize")), 40);
-    if (!loreSync.offline && (loreSync.googleConnected || loreToken.trim().length > 10 || tesseraSyncStatus?.connected)) {
+    if (
+      atlasBus.isAutoSyncEnabled() &&
+      !loreSync.offline &&
+      (loreSync.googleConnected || loreToken.trim().length > 10 || tesseraSyncStatus?.connected)
+    ) {
       if (safeNext === "knowledge") {
         void syncWithGoogleDrive("resume");
       } else {
-        void atlasBus.syncTessera();
+        void atlasBus.syncTessera({ silent: true });
       }
     }
   }, [loreSync.offline, loreSync.googleConnected, loreToken, tesseraSyncStatus?.connected, syncWithGoogleDrive]);
@@ -123,14 +139,21 @@ export function AtlasShell() {
     });
     const offOpenSettings = atlasBus.on("open-global-settings", () => setGlobalSettingsOpen(true));
     const offOpenSync = atlasBus.on("open-sync", () => setSyncModalOpen(true));
+    const offOpenSyncCli = atlasBus.on("open-sync-cli", () => setSyncCliOpen(true));
     const offSyncChange = atlasBus.on("sync-status-changed", () => {
       setTesseraSyncStatus(atlasBus.getTesseraSyncStatus());
+    });
+    const offSyncLogs = atlasBus.on("sync-log-updated", () => {
+      setSyncLogs(atlasBus.getSyncLogs());
+      setSyncProgress(atlasBus.getSyncProgress());
     });
     return () => {
       offSwitch();
       offOpenSettings();
       offOpenSync();
+      offOpenSyncCli();
       offSyncChange();
+      offSyncLogs();
     };
   }, [switchMode]);
 
@@ -189,6 +212,7 @@ export function AtlasShell() {
     window.__atlasHandleBack = () =>
       dispatchAtlasBack(
         {
+          syncCliOpen,
           syncModalOpen,
           globalSettingsOpen,
           paletteOpen,
@@ -196,6 +220,7 @@ export function AtlasShell() {
           activeSplitPane
         },
         {
+          closeSyncCli: () => setSyncCliOpen(false),
           closeSyncModal: () => setSyncModalOpen(false),
           closeGlobalSettings: () => setGlobalSettingsOpen(false),
           closePalette: () => setPaletteOpen(false),
@@ -206,7 +231,7 @@ export function AtlasShell() {
     return () => {
       delete window.__atlasHandleBack;
     };
-  }, [mode, activeSplitPane, paletteOpen, globalSettingsOpen, syncModalOpen]);
+  }, [mode, activeSplitPane, paletteOpen, globalSettingsOpen, syncModalOpen, syncCliOpen]);
 
   const isConnected = Boolean(
     loreSync.googleConnected || loreToken.trim().length > 10 || tesseraSyncStatus?.connected
@@ -229,34 +254,89 @@ export function AtlasShell() {
     ? "is-connected"
     : "is-disconnected";
 
-  const handleTopBarSyncClick = async () => {
+  const runUnifiedSync = useCallback(async () => {
     if (isOffline) {
-      setSyncModalOpen(true);
-      notify("Offline mode is enabled");
+      atlasBus.appendSyncLog({
+        source: "atlas",
+        level: "warn",
+        message: "Offline mode is enabled — disable Offline mode in Sync Options to sync."
+      });
       return;
     }
     if (!isConnected) {
-      setSyncModalOpen(true);
+      atlasBus.appendSyncLog({
+        source: "atlas",
+        level: "warn",
+        message: "Google Drive is not connected — sign in via Sync Options."
+      });
       return;
     }
     if (isSyncing) return;
+
     setManualSyncing(true);
+    atlasBus.appendSyncLog({
+      source: "atlas",
+      level: "info",
+      message: "Starting manual Google Drive sync (Action + Knowledge)…"
+    });
     try {
       const [lRes, tRes] = await Promise.all([
         syncWithGoogleDrive("manual"),
         atlasBus.syncTessera().then((r) => r ?? { ok: true, message: "Synced" })
       ]);
       if (lRes.ok && tRes.ok) {
-        notify("Synced with Google Drive");
+        atlasBus.appendSyncLog({
+          source: "atlas",
+          level: "success",
+          message: "All sync jobs completed successfully.",
+          detail: `Knowledge: ${lRes.message} · Action: ${tRes.message}`
+        });
+      } else if (!lRes.ok && !tRes.ok) {
+        atlasBus.appendSyncLog({
+          source: "atlas",
+          level: "error",
+          message: "Sync completed with errors in Action and Knowledge.",
+          detail: `Knowledge: ${lRes.message} · Action: ${tRes.message}`
+        });
       } else {
-        notify(`Sync warning: ${!lRes.ok ? lRes.message : tRes.message}`);
+        atlasBus.appendSyncLog({
+          source: "atlas",
+          level: "warn",
+          message: !lRes.ok ? `Knowledge error: ${lRes.message}` : `Action issue: ${tRes.message}`,
+          detail: `Knowledge: ${lRes.message} · Action: ${tRes.message}`
+        });
       }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      atlasBus.appendSyncLog({
+        source: "atlas",
+        level: "error",
+        message: "Unexpected sync failure",
+        detail: msg
+      });
     } finally {
       setManualSyncing(false);
     }
+  }, [isOffline, isConnected, isSyncing, syncWithGoogleDrive]);
+
+  const handleTopBarSyncClick = () => {
+    if (!isConnected) {
+      setSyncModalOpen(true);
+      return;
+    }
+    setSyncCliOpen(true);
+    if (!isOffline && !isSyncing) {
+      void runUnifiedSync();
+    } else if (isOffline) {
+      atlasBus.appendSyncLog({
+        source: "atlas",
+        level: "warn",
+        message: "Offline mode is enabled — disable Offline mode in Sync Options to sync."
+      });
+    }
   };
 
-  const hasAtlasOverlay = paletteOpen || globalSettingsOpen || syncModalOpen;
+  const hasAtlasOverlay = paletteOpen || globalSettingsOpen || syncModalOpen || syncCliOpen;
   const { isActionActive, isKnowledgeActive } = resolveAtlasPaneActivity(
     mode,
     activeSplitPane,
@@ -298,15 +378,14 @@ export function AtlasShell() {
           <button
             type="button"
             className="atlas-action-btn atlas-sync-btn"
-            onClick={() => void handleTopBarSyncClick()}
-            disabled={isSyncing}
+            onClick={handleTopBarSyncClick}
             title={
               isOffline
-                ? "Offline — click to open Sync Options"
+                ? "Offline — click to open Sync Console"
                 : isSyncing
-                ? "Syncing with Google Drive…"
+                ? "Syncing with Google Drive — click to view live log"
                 : isConnected
-                ? "Google Drive Connected — Click to Sync Now"
+                ? "Google Drive Connected — Click to Sync & View Log"
                 : "Sign in with Google to enable sync"
             }
           >
@@ -391,6 +470,27 @@ export function AtlasShell() {
           }}
         />
         <SyncModal open={syncModalOpen} onClose={() => setSyncModalOpen(false)} />
+        <SyncCliModal
+          open={syncCliOpen}
+          isSyncing={isSyncing}
+          isConnected={isConnected}
+          isOffline={isOffline}
+          hasError={hasError}
+          autoSyncEnabled={loreAutoSyncEnabled}
+          logs={syncLogs}
+          progress={syncProgress}
+          actionItemCount={tesseraSyncStatus?.itemCount ?? 0}
+          knowledgeNoteCount={selectLiveNotes(loreNotes).length}
+          knowledgePendingDeltas={loreSync.pendingDeltas}
+          lastSyncedAt={Math.max(loreSync.lastSyncedAt ?? 0, tesseraSyncStatus?.lastSyncedAt ?? 0) || null}
+          onRunSync={() => void runUnifiedSync()}
+          onClearLogs={() => atlasBus.clearSyncLogs()}
+          onOpenSyncOptions={() => {
+            setSyncCliOpen(false);
+            setSyncModalOpen(true);
+          }}
+          onClose={() => setSyncCliOpen(false)}
+        />
       </div>
 
       <AtlasCommandPalette

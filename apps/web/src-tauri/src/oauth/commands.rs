@@ -153,9 +153,9 @@ pub fn tessera_oauth_google_status() -> LocalOAuthStatus {
 
 #[tauri::command]
 pub fn tessera_oauth_save_config(json_text: String) -> Result<LocalOAuthStatus, String> {
-    if parse_oauth_creds_json(&json_text, "custom", true).is_none() {
+    if parse_oauth_creds_json(&json_text, "custom", false).is_none() {
         return Err(
-            "Invalid Google OAuth JSON (expected installed/web credentials with client_id and client_secret)"
+            "Invalid Google OAuth JSON (expected installed/web credentials with a valid client_id)"
                 .to_string(),
         );
     }
@@ -216,9 +216,14 @@ pub async fn tessera_oauth_google_device_poll(
 }
 
 #[tauri::command]
-pub async fn tessera_oauth_google_token() -> Result<OAuthTokenResult, String> {
+pub async fn tessera_oauth_google_token(
+    force_refresh: Option<bool>,
+) -> Result<OAuthTokenResult, String> {
     let saved = load_tokens().ok_or_else(|| "Not signed in to Google Drive".to_string())?;
-    if !saved.access_token.is_empty() && saved.expires_at_ms > unix_now_ms() + 60_000 {
+    if !force_refresh.unwrap_or(false)
+        && !saved.access_token.is_empty()
+        && saved.expires_at_ms > unix_now_ms() + 60_000
+    {
         return Ok(OAuthTokenResult {
             access_token: saved.access_token,
             expires_at: saved.expires_at_ms,

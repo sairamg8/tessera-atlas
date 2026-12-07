@@ -8,7 +8,11 @@
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
-    "./tokens.css": "./src/tokens.css"
+    "./tokens.css": "./src/tokens.css",
+    "./AtlasSelect": {
+      "types": "./src/AtlasSelect.tsx",
+      "default": "./src/AtlasSelect.tsx"
+    }
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit",

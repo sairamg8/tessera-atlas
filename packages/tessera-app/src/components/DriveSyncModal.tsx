@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { AtlasSelect } from "@atlas/theme/AtlasSelect";
 import type {
   Attachment,
   ConflictPolicy,
@@ -195,20 +196,22 @@ export function DriveSyncModal({
           </div>
         )}
 
-        <label style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, fontSize: "var(--text-meta)" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, fontSize: "var(--text-meta)" }}>
           <span style={{ color: "var(--text-secondary)" }}>Conflict Policy:</span>
-          <select
+          <AtlasSelect<ConflictPolicy>
+            ariaLabel="Conflict Policy"
+            align="right"
             className="select-pill"
-            style={{ maxWidth: "100%", minWidth: 0, flex: "1 1 200px" }}
             value={conflictPolicy}
-            onChange={(e) => onChangePolicy(e.target.value as ConflictPolicy)}
-          >
-            <option value="auto">Auto-Sync Both Ways (Smart Merge + LWW)</option>
-            <option value="prompt">Ask Before Overwriting on Collision</option>
-            <option value="copy">Auto-Create Conflict Copy</option>
-            <option value="lww">Last-Write-Wins (Silent)</option>
-          </select>
-        </label>
+            onChange={onChangePolicy}
+            options={[
+              { value: "auto", label: "Auto-Sync Both Ways (Smart Merge + LWW)" },
+              { value: "prompt", label: "Ask Before Overwriting on Collision" },
+              { value: "copy", label: "Auto-Create Conflict Copy" },
+              { value: "lww", label: "Last-Write-Wins (Silent)" },
+            ]}
+          />
+        </div>
 
         <div style={{ display: "flex", gap: 8, justifyContent: "space-between", flexWrap: "wrap", marginTop: 4 }}>
           <div style={{ display: "flex", gap: 6 }}>

@@ -1,3 +1,4 @@
+import { atlasBus } from "@atlas/shared";
 import {
   computeNoteContentDigest,
   mergeNotesSafely,
@@ -78,6 +79,16 @@ export async function executePushToGoogleDrive(
 
   try {
     const activeWs = workspaces.find((w) => w.id === expectedWsId);
+    const wsName = activeWs?.name ?? expectedWsId;
+    atlasBus.setSyncProgress("knowledge", {
+      phase: "Pulling remote snapshot",
+      currentItem: wsName,
+    });
+    atlasBus.appendSyncLog({
+      source: "knowledge",
+      level: "info",
+      message: `Pulling remote snapshot before push for "${wsName}"`,
+    });
     let remote = await runDriveOpWithRefresh(set, get, (tk) =>
       pullVaultFromDrive<SyncPayload>(tk, cleanPass, expectedWsId)
     );
@@ -232,8 +243,16 @@ export async function executePushToGoogleDrive(
     );
     if (staleAfterPrune) return staleAfterPrune;
 
-    for (const att of keptPushAttachments) {
+    for (let i = 0; i < keptPushAttachments.length; i++) {
+      const att = keptPushAttachments[i];
       if (isStaleSyncContext(get, expectedWsId, startGen, startResetAt)) break;
+      const attLabel = att.fileName || att.relPath;
+      atlasBus.setSyncProgress("knowledge", {
+        phase: "Uploading attachments",
+        currentItem: attLabel,
+        processed: i + 1,
+        total: keptPushAttachments.length,
+      });
       try {
         let bytes: Uint8Array | null = null;
         if (isDesktopRuntime() && diskPath && activeWs?.storageKind === "local-folder") {
@@ -250,10 +269,23 @@ export async function executePushToGoogleDrive(
             })
           );
           if (isStaleSyncContext(get, expectedWsId, startGen, startResetAt)) break;
-          if (!res.skipped) uploadedBlobs++;
+          if (!res.skipped) {
+            uploadedBlobs++;
+            atlasBus.appendSyncLog({
+              source: "knowledge",
+              level: "item",
+              message: `↑ Uploaded attachment "${attLabel}"`,
+            });
+          }
         }
-      } catch {
+      } catch (attErr) {
         failedBlobs++;
+        atlasBus.appendSyncLog({
+          source: "knowledge",
+          level: "error",
+          message: `Attachment upload failed: "${attLabel}"`,
+          detail: attErr instanceof Error ? attErr.message : String(attErr),
+        });
       }
     }
 
@@ -341,9 +373,19 @@ export async function executePushToGoogleDrive(
       );
       if (staleBeforeUpload) return staleBeforeUpload;
 
+      atlasBus.setSyncProgress("knowledge", {
+        phase: "Uploading vault snapshot",
+        currentItem: `${pushNotes.length} notes · ${pushBoards.length} boards`,
+      });
+      atlasBus.appendSyncLog({
+        source: "knowledge",
+        level: "item",
+        message: `↑ Uploading vault snapshot (${pushNotes.length} notes, ${pushBoards.length} canvas boards)`,
+      });
       pushed = await runDriveOpWithRefresh(set, get, (tk) =>
         pushVaultSnapshotToDrive(tk, envelope, expectedWsId, {
           expectedEtag: remote?.etag ?? null,
+          expectedRevId: remote?.revId ?? remote?.modifiedTime ?? null,
         })
       );
       const staleAfterUpload = abortIfStale(
@@ -573,11 +615,17 @@ export async function executePushToGoogleDrive(
       .filter(Boolean)
       .join(", ");
     const modeLabel = hasPass ? "Encrypted workspace" : "Workspace";
+    const summaryMsg = `${modeLabel} "${activeWs?.name ?? expectedWsId}" synced to Drive${
+      extras ? ` (${extras})` : ""
+    }.`;
+    atlasBus.appendSyncLog({
+      source: "knowledge",
+      level: failedBlobs > 0 ? "warn" : "success",
+      message: summaryMsg,
+    });
     return {
       ok: true,
-      message: `${modeLabel} "${activeWs?.name ?? expectedWsId}" synced to Drive${
-        extras ? ` (${extras})` : ""
-      }.`,
+      message: summaryMsg,
     };
   } catch (err) {
     const staleOnErr = abortIfStale(
@@ -590,6 +638,12 @@ export async function executePushToGoogleDrive(
     );
     if (staleOnErr) return staleOnErr;
     const msg = err instanceof Error ? err.message : "Google Drive push failed";
+    atlasBus.appendSyncLog({
+      source: "knowledge",
+      level: "error",
+      message: "Knowledge push failed",
+      detail: msg,
+    });
     const isPassErr =
       err instanceof PassphraseRequiredError || err instanceof WrongPassphraseError;
     set((s) => ({
@@ -602,5 +656,7 @@ export async function executePushToGoogleDrive(
       },
     }));
     return { ok: false, message: msg };
+  } finally {
+    atlasBus.setSyncProgress("knowledge", null);
   }
 }

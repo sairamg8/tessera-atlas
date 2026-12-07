@@ -70,13 +70,46 @@ export interface AtlasSyncResult {
   status?: "synced" | "conflicts" | "retry_conflict" | "local_preview" | "error";
 }
 
+export type SyncLogSource = "atlas" | "action" | "knowledge";
+
+export type SyncLogLevel = "info" | "item" | "success" | "warn" | "error";
+
+export interface SyncLogEntry {
+  id: string;
+  timestamp: number;
+  source: SyncLogSource;
+  level: SyncLogLevel;
+  message: string;
+  detail?: string;
+}
+
+export interface SyncLogInput {
+  source: SyncLogSource;
+  level: SyncLogLevel;
+  message: string;
+  detail?: string;
+  timestamp?: number;
+}
+
+export interface SyncSourceProgress {
+  source: SyncLogSource;
+  phase: string;
+  currentItem?: string | null;
+  processed?: number;
+  total?: number;
+  updatedAt: number;
+}
+
 export interface AtlasEventMap {
   "switch-mode": { mode: AtlasMode };
   "open-global-settings": void;
   "open-sync": void;
+  "open-sync-cli": void;
   "sync-status-changed": void;
+  "sync-log-updated": void;
   "tessera-state-updated": void;
   "offline-changed": { offline: boolean };
+  "auto-sync-changed": { enabled: boolean };
   "theme-sync": { source: "tessera" | "loreweft" | "shell"; dark: boolean; theme: string };
   "oauth-changed": {
     source: "tessera" | "loreweft";
@@ -98,7 +131,7 @@ export interface AtlasEventMap {
 }
 
 export interface TesseraActions {
-  sync?: () => Promise<AtlasSyncResult>;
+  sync?: (opts?: { silent?: boolean }) => Promise<AtlasSyncResult>;
   reset?: () => void;
   previewAttachment?: (att: AtlasAttachmentLike) => void;
   handleBack?: () => boolean;

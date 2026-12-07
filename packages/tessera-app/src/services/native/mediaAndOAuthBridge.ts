@@ -1,6 +1,10 @@
 import type { MediaSettings } from "@tessera/core";
 import { normalizeMediaSettings } from "@tessera/core";
-import { getCapacitorNativePlugin, getTauriInvoke } from "./tauriAndroidAdapter.ts";
+import {
+  getCapacitorNativePlugin,
+  getLoreweftAndroidCompat,
+  getTauriInvoke,
+} from "./tauriAndroidAdapter.ts";
 import type { LocalOAuthStatus, MediaStorageInfo, NativeCapturedMediaResult } from "./types.ts";
 
 export async function saveLocalOAuthConfig(jsonText: string): Promise<LocalOAuthStatus> {
@@ -28,10 +32,17 @@ export async function clearLocalOAuthConfig(): Promise<LocalOAuthStatus> {
 }
 
 export async function exportBackupFile(filename: string, content: string): Promise<string | null> {
+  const androidCompat = getLoreweftAndroidCompat();
   const invoke = getTauriInvoke();
   if (invoke) {
     const res = await invoke<{ ok: boolean; location: string }>("save_backup_file", { filename, content });
+    if (androidCompat?.exportTextFile) {
+      androidCompat.exportTextFile(filename, content);
+    }
     return res?.location ?? filename;
+  }
+  if (androidCompat?.exportTextFile?.(filename, content)) {
+    return filename;
   }
   const plugin = getCapacitorNativePlugin();
   if (plugin?.saveBackupFile) {
@@ -65,6 +76,15 @@ export async function copyTextToClipboard(text: string): Promise<void> {
   }
 }
 
+function buildTesseraMediaProtocolUrl(localPath: string): string {
+  const isHttpHost =
+    typeof navigator !== "undefined" && /windows|android/i.test(navigator.userAgent);
+  const encoded = encodeURIComponent(localPath);
+  return isHttpHost
+    ? `http://tessera-media.localhost/media?path=${encoded}`
+    : `tessera-media://localhost/media?path=${encoded}`;
+}
+
 export function resolveNativeMediaSrc(localPath?: string | null): string | null {
   if (!localPath || typeof localPath !== "string") return null;
   const trimmed = localPath.trim();
@@ -83,8 +103,15 @@ export function resolveNativeMediaSrc(localPath?: string | null): string | null 
       const normalized = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
       return `https://localhost/_capacitor_file_${encodeURI(normalized)}`;
     }
+    if (getTauriInvoke()) {
+      return buildTesseraMediaProtocolUrl(trimmed);
+    }
   }
   return null;
+}
+
+export function canCaptureNativeMedia(): boolean {
+  return Boolean(getCapacitorNativePlugin()?.captureMedia);
 }
 
 export async function captureNativeMedia(

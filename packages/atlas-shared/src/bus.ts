@@ -6,11 +6,17 @@ import type {
   AtlasTesseraState,
   LoreweftActions,
   LoreweftSyncStatus,
+  SyncLogEntry,
+  SyncLogInput,
+  SyncLogSource,
+  SyncSourceProgress,
   TesseraActions,
   TesseraSyncStatus
 } from "./types.ts";
 
 type AnyListener = (payload: unknown) => void;
+
+const MAX_SYNC_LOG_ENTRIES = 250;
 
 export interface AtlasShellBus {
   on<K extends keyof AtlasEventMap>(event: K, listener: (payload: AtlasEventMap[K]) => void): () => void;
@@ -26,9 +32,16 @@ export interface AtlasShellBus {
   setLoreweftSyncStatus(status: LoreweftSyncStatus | null): void;
   isOffline(): boolean;
   setOffline(offline: boolean): void;
+  isAutoSyncEnabled(): boolean;
+  setAutoSyncEnabled(enabled: boolean): void;
+  getSyncLogs(): SyncLogEntry[];
+  appendSyncLog(entry: SyncLogInput): SyncLogEntry;
+  clearSyncLogs(): void;
+  getSyncProgress(): SyncSourceProgress[];
+  setSyncProgress(source: SyncLogSource, progress: Omit<SyncSourceProgress, "source" | "updatedAt"> | null): void;
   registerTesseraActions(actions: TesseraActions): () => void;
   registerLoreweftActions(actions: LoreweftActions): () => void;
-  syncTessera(): Promise<AtlasSyncResult | null>;
+  syncTessera(opts?: { silent?: boolean }): Promise<AtlasSyncResult | null>;
   syncLoreweft(): Promise<AtlasSyncResult | null>;
   resetTessera(): void;
   previewTesseraAttachment(att: AtlasAttachmentLike): void;
@@ -43,6 +56,10 @@ export function createAtlasBus(): AtlasShellBus {
   let tesseraSyncStatus: TesseraSyncStatus | null = null;
   let loreweftSyncStatus: LoreweftSyncStatus | null = null;
   let offlineMode = false;
+  let autoSyncEnabled = false;
+  let syncLogSeq = 0;
+  let syncLogs: SyncLogEntry[] = [];
+  const syncProgressBySource = new Map<SyncLogSource, SyncSourceProgress>();
   const tesseraActions: TesseraActions = {};
   const loreweftActions: LoreweftActions = {};
 
@@ -115,6 +132,65 @@ export function createAtlasBus(): AtlasShellBus {
       emit("offline-changed", { offline: next });
     },
 
+    isAutoSyncEnabled() {
+      return autoSyncEnabled;
+    },
+
+    setAutoSyncEnabled(enabled) {
+      const next = Boolean(enabled);
+      if (autoSyncEnabled === next) return;
+      autoSyncEnabled = next;
+      emit("auto-sync-changed", { enabled: next });
+    },
+
+    getSyncLogs() {
+      return syncLogs;
+    },
+
+    appendSyncLog(input) {
+      const entry: SyncLogEntry = {
+        id: `synclog-${++syncLogSeq}`,
+        timestamp: input.timestamp ?? Date.now(),
+        source: input.source,
+        level: input.level,
+        message: input.message,
+        ...(input.detail ? { detail: input.detail } : {})
+      };
+      syncLogs =
+        syncLogs.length >= MAX_SYNC_LOG_ENTRIES
+          ? [...syncLogs.slice(-(MAX_SYNC_LOG_ENTRIES - 1)), entry]
+          : [...syncLogs, entry];
+      emit("sync-log-updated");
+      return entry;
+    },
+
+    clearSyncLogs() {
+      if (syncLogs.length === 0) return;
+      syncLogs = [];
+      emit("sync-log-updated");
+    },
+
+    getSyncProgress() {
+      return Array.from(syncProgressBySource.values());
+    },
+
+    setSyncProgress(source, progress) {
+      if (progress === null) {
+        if (!syncProgressBySource.has(source)) return;
+        syncProgressBySource.delete(source);
+      } else {
+        syncProgressBySource.set(source, {
+          source,
+          phase: progress.phase,
+          currentItem: progress.currentItem ?? null,
+          processed: progress.processed,
+          total: progress.total,
+          updatedAt: Date.now()
+        });
+      }
+      emit("sync-log-updated");
+    },
+
     registerTesseraActions(actions) {
       if (actions.sync !== undefined) tesseraActions.sync = actions.sync;
       if (actions.reset !== undefined) tesseraActions.reset = actions.reset;
@@ -152,9 +228,9 @@ export function createAtlasBus(): AtlasShellBus {
       };
     },
 
-    async syncTessera() {
+    async syncTessera(opts?: { silent?: boolean }) {
       if (!tesseraActions.sync) return null;
-      return await tesseraActions.sync();
+      return await tesseraActions.sync(opts);
     },
 
     async syncLoreweft() {
@@ -184,6 +260,10 @@ export function createAtlasBus(): AtlasShellBus {
       tesseraSyncStatus = null;
       loreweftSyncStatus = null;
       offlineMode = false;
+      autoSyncEnabled = false;
+      syncLogSeq = 0;
+      syncLogs = [];
+      syncProgressBySource.clear();
       delete tesseraActions.sync;
       delete tesseraActions.reset;
       delete tesseraActions.previewAttachment;

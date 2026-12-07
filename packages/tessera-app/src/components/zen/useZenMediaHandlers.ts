@@ -3,11 +3,13 @@ import type { Attachment, MediaSettings, TesseraItem } from "@tessera/core";
 import { createLocalId } from "../../services/createLocalId";
 import { idbSaveBlob } from "../../services/idbStore";
 import {
+  canCaptureNativeMedia,
   captureNativeMedia,
   deleteAndroidMediaFile,
   isAndroidNative,
   normalizeMediaSettings,
   pickNativeFiles,
+  saveNativeMediaFile,
 } from "../../services/storage";
 
 async function hashDataUrlSha256(dataUrl: string): Promise<string | null> {
@@ -120,9 +122,25 @@ export function useZenMediaHandlers({
           if (blobHash) {
             await idbSaveBlob(blobHash, dataUrl);
           }
+          let localPath: string | null = null;
+          if (isAndroidNative() && activeMediaSettings.useDedicatedStorage) {
+            const fallbackName =
+              file.name ||
+              `${source}_${Date.now()}.${file.type.startsWith("video/") ? "mp4" : "jpg"}`;
+            localPath = await saveNativeMediaFile(
+              activeMediaSettings.storageFolderName,
+              fallbackName,
+              dataUrl,
+              activeMediaSettings.hideFromGallery
+            );
+            if (localPath) {
+              sessionCapturedPathsRef.current.add(localPath);
+            }
+          }
           resolve({
             ...metadata,
             dataUrl: file.size <= MAX_PREVIEW_BYTES ? dataUrl : null,
+            ...(localPath ? { localPath } : {}),
             ...(blobHash ? { blobHash } : {})
           });
         };
@@ -165,7 +183,7 @@ export function useZenMediaHandlers({
   ) => {
     const activeDraft = draftRef.current;
     if (!activeDraft) return;
-    if (!isAndroidNative() || !activeMediaSettings.useDedicatedStorage) {
+    if (!isAndroidNative() || !activeMediaSettings.useDedicatedStorage || !canCaptureNativeMedia()) {
       webFallbackInput?.click();
       return;
     }

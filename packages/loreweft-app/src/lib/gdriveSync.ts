@@ -243,6 +243,7 @@ async function findDriveFileLocation(
   useAppData: boolean;
   parentFolderId: string | null;
   modifiedTime: string | null;
+  revId: string | null;
 }> {
   let folderId: string | null = null;
   let forceAppData = false;
@@ -261,12 +262,12 @@ async function findDriveFileLocation(
   if (!forceAppData && folderId) {
     const qDrive = encodeURIComponent(buildParentedDriveNameQuery(filename, folderId));
     const driveRes = await authedFetch(
-      `${DRIVE_FILES_API}?spaces=drive&q=${qDrive}&orderBy=modifiedTime desc&fields=files(id,modifiedTime)`
+      `${DRIVE_FILES_API}?spaces=drive&q=${qDrive}&orderBy=modifiedTime desc&fields=files(id,headRevisionId,modifiedTime)`
     );
 
     if (driveRes.ok) {
       const data = (await driveRes.json()) as {
-        files?: Array<{ id: string; modifiedTime?: string }>;
+        files?: Array<{ id: string; headRevisionId?: string; modifiedTime?: string }>;
       };
       if (data.files?.[0]?.id) {
         return {
@@ -274,16 +275,17 @@ async function findDriveFileLocation(
           useAppData: false,
           parentFolderId: folderId,
           modifiedTime: data.files[0].modifiedTime ?? null,
+          revId: data.files[0].headRevisionId ?? data.files[0].modifiedTime ?? null,
         };
       }
       // Check appDataFolder in case token previously wrote there
       const qApp = encodeURIComponent(buildAppDataDriveNameQuery(filename));
       const appRes = await authedFetch(
-        `${DRIVE_FILES_API}?spaces=appDataFolder&q=${qApp}&fields=files(id,modifiedTime)`
+        `${DRIVE_FILES_API}?spaces=appDataFolder&q=${qApp}&fields=files(id,headRevisionId,modifiedTime)`
       );
       if (appRes.ok) {
         const appData = (await appRes.json()) as {
-          files?: Array<{ id: string; modifiedTime?: string }>;
+          files?: Array<{ id: string; headRevisionId?: string; modifiedTime?: string }>;
         };
         if (appData.files?.[0]?.id) {
           return {
@@ -291,6 +293,7 @@ async function findDriveFileLocation(
             useAppData: true,
             parentFolderId: "appDataFolder",
             modifiedTime: appData.files[0].modifiedTime ?? null,
+            revId: appData.files[0].headRevisionId ?? appData.files[0].modifiedTime ?? null,
           };
         }
       }
@@ -299,6 +302,7 @@ async function findDriveFileLocation(
         useAppData: false,
         parentFolderId: folderId,
         modifiedTime: null,
+        revId: null,
       };
     }
 
@@ -310,17 +314,18 @@ async function findDriveFileLocation(
   // Fallback to appDataFolder only on 403 scope restriction
   const qApp = encodeURIComponent(buildAppDataDriveNameQuery(filename));
   const appRes = await authedFetch(
-    `${DRIVE_FILES_API}?spaces=appDataFolder&q=${qApp}&fields=files(id,modifiedTime)`
+    `${DRIVE_FILES_API}?spaces=appDataFolder&q=${qApp}&fields=files(id,headRevisionId,modifiedTime)`
   );
   if (!appRes.ok) throw new Error(`Drive lookup failed (${appRes.status})`);
   const appData = (await appRes.json()) as {
-    files?: Array<{ id: string; modifiedTime?: string }>;
+    files?: Array<{ id: string; headRevisionId?: string; modifiedTime?: string }>;
   };
   return {
     fileId: appData.files?.[0]?.id ?? null,
     useAppData: true,
     parentFolderId: "appDataFolder",
     modifiedTime: appData.files?.[0]?.modifiedTime ?? null,
+    revId: appData.files?.[0]?.headRevisionId ?? appData.files?.[0]?.modifiedTime ?? null,
   };
 }
 
@@ -328,7 +333,8 @@ async function upsertDriveJsonFile(
   authedFetch: DriveFetch,
   filename: string,
   jsonBody: string,
-  expectedEtag?: string | null
+  expectedEtag?: string | null,
+  expectedRevId?: string | null
 ): Promise<{ fileId: string; modifiedTime: string | null; conflict?: boolean }> {
   let loc = await findDriveFileLocation(authedFetch, filename);
 
@@ -338,7 +344,13 @@ async function upsertDriveJsonFile(
     try {
       const syncFolderId = await ensureAtlasDriveFolderId(authedFetch);
       if (syncFolderId) {
-        loc = { fileId: null, useAppData: false, parentFolderId: syncFolderId, modifiedTime: null };
+        loc = {
+          fileId: null,
+          useAppData: false,
+          parentFolderId: syncFolderId,
+          modifiedTime: null,
+          revId: null,
+        };
       }
     } catch {
       // Keep appDataFolder if drive.file folder creation is forbidden
@@ -346,6 +358,14 @@ async function upsertDriveJsonFile(
   }
 
   if (loc.fileId) {
+    // Compare live revision from findDriveFileLocation when WebView CORS withholds ETag headers
+    if (!expectedEtag && expectedRevId && loc.revId && loc.revId !== expectedRevId) {
+      return {
+        fileId: loc.fileId,
+        modifiedTime: loc.modifiedTime,
+        conflict: true,
+      };
+    }
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
     };
@@ -422,11 +442,21 @@ export async function pushEncryptedVaultToDrive<T = unknown>(
   accessToken: string,
   envelope: VaultSyncEnvelope<T>,
   workspaceId = "default",
-  opts?: { expectedEtag?: string | null; refreshToken?: () => Promise<string | null> }
+  opts?: {
+    expectedEtag?: string | null;
+    expectedRevId?: string | null;
+    refreshToken?: () => Promise<string | null>;
+  }
 ): Promise<{ fileId: string; modifiedTime: string | null; conflict?: boolean }> {
   const authedFetch = createDriveAuthedFetch(accessToken, opts?.refreshToken);
   const filename = getWorkspaceSnapshotFilename(workspaceId);
-  return upsertDriveJsonFile(authedFetch, filename, JSON.stringify(envelope), opts?.expectedEtag);
+  return upsertDriveJsonFile(
+    authedFetch,
+    filename,
+    JSON.stringify(envelope),
+    opts?.expectedEtag,
+    opts?.expectedRevId
+  );
 }
 
 export const pushVaultSnapshotToDrive = pushEncryptedVaultToDrive;
@@ -444,6 +474,7 @@ export async function pullVaultFromDrive<T>(
   payload: T;
   encrypted: boolean;
   modifiedTime: string | null;
+  revId: string | null;
   etag: string | null;
   fileId: string;
 } | null> {
@@ -462,6 +493,7 @@ export async function pullVaultFromDrive<T>(
     payload: unpacked.payload,
     encrypted: unpacked.encrypted,
     modifiedTime: loc.modifiedTime,
+    revId: loc.revId,
     etag,
     fileId: loc.fileId,
   };

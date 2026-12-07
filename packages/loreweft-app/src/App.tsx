@@ -124,9 +124,20 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
   const gdriveAccessToken = useVaultStore((s) => s.gdriveAccessToken);
 
   useEffect(() => {
-    return atlasBus.registerLoreweftActions({
+    atlasBus.setAutoSyncEnabled(Boolean(useVaultStore.getState().autoSyncEnabled));
+    const offAutoSync = atlasBus.on("auto-sync-changed", ({ enabled }) => {
+      const store = useVaultStore.getState();
+      if (store.autoSyncEnabled !== enabled) {
+        store.setAutoSyncEnabled(enabled);
+      }
+    });
+    const offActions = atlasBus.registerLoreweftActions({
       sync: () => useVaultStore.getState().syncWithGoogleDrive("manual")
     });
+    return () => {
+      offAutoSync();
+      offActions();
+    };
   }, []);
 
   useEffect(() => {
@@ -149,6 +160,10 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
       }
       if (detail.accessToken) {
         store.configureSyncCredentials(detail.accessToken, store.vaultPassphrase);
+        const updated = useVaultStore.getState();
+        if (updated.autoSyncEnabled && !updated.sync.offline && !updated.sync.passphraseRequired) {
+          void updated.syncWithGoogleDrive("connect");
+        }
         return;
       }
       if (isDesktopRuntime()) {
@@ -156,7 +171,11 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
           .then(async (st) => {
             if (st.connected) {
               const tok = await getDesktopGoogleAccessToken();
-              useVaultStore.getState().configureSyncCredentials(tok, useVaultStore.getState().vaultPassphrase);
+              const latest = useVaultStore.getState();
+              latest.configureSyncCredentials(tok, latest.vaultPassphrase);
+              if (latest.autoSyncEnabled && !latest.sync.offline && !latest.sync.passphraseRequired) {
+                void useVaultStore.getState().syncWithGoogleDrive("connect");
+              }
             }
           })
           .catch(() => {});

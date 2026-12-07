@@ -1,3 +1,4 @@
+import { AtlasSelect } from "@atlas/theme/AtlasSelect";
 import type { TonePreset, ToneSettings } from "@tessera/core";
 import { Bell, Square, Trash2, Volume2, VolumeX } from "lucide-react";
 import { clampAlarmVolume, useAlarmPreview } from "../hooks/useAlarmPreview";
@@ -109,13 +110,14 @@ export function FocusToneSettings({
           </p>
         </div>
 
-        <label style={rowStyle}>
+        <div style={rowStyle}>
           <span>Completion Tone Preset</span>
-          <select
+          <AtlasSelect<TonePreset>
+            ariaLabel="Completion Tone Preset"
+            align="right"
             className="select-pill"
             value={toneSettings.preset}
-            onChange={(e) => {
-              const nextPreset = e.target.value as TonePreset;
+            onChange={(nextPreset) => {
               if (nextPreset === "custom" && !toneSettings.customDataUrl) {
                 onShowToast?.("Upload an MP3/WAV/OGG file first to use Custom Audio.");
               }
@@ -123,15 +125,16 @@ export function FocusToneSettings({
               onUpdateTones(next);
               void previewToneChange(next);
             }}
-          >
-            <option value="chime">Warm Chime (Default)</option>
-            <option value="bell">Crystal Bell</option>
-            <option value="sine">528 Hz Pure Sine</option>
-            <option value="gong">Zen Gong</option>
-            {android && <option value="system">Device Default Alarm</option>}
-            <option value="custom">Custom Audio File</option>
-          </select>
-        </label>
+            options={[
+              { value: "chime", label: "Warm Chime (Default)" },
+              { value: "bell", label: "Crystal Bell" },
+              { value: "sine", label: "528 Hz Pure Sine" },
+              { value: "gong", label: "Zen Gong" },
+              ...(android ? [{ value: "system" as TonePreset, label: "Device Default Alarm" }] : []),
+              { value: "custom", label: "Custom Audio File" },
+            ]}
+          />
+        </div>
 
         <div style={rowStyle}>
           <span style={{ color: "var(--text-secondary)" }}>
@@ -165,18 +168,21 @@ export function FocusToneSettings({
           </div>
         </div>
 
-        <label style={rowStyle}>
+        <div style={rowStyle}>
           <span>Completion Alarm Duration (Android)</span>
-          <select
+          <AtlasSelect
+            ariaLabel="Completion Alarm Duration"
+            align="right"
             className="select-pill"
-            value={toneSettings.alarmDurationSec ?? 30}
-            onChange={(e) => onUpdateTones({ ...toneSettings, alarmDurationSec: Number(e.target.value) })}
-          >
-            <option value={30}>30 seconds</option>
-            <option value={45}>45 seconds</option>
-            <option value={60}>60 seconds (1 min)</option>
-          </select>
-        </label>
+            value={String(toneSettings.alarmDurationSec ?? 30)}
+            onChange={(val) => onUpdateTones({ ...toneSettings, alarmDurationSec: Number(val) })}
+            options={[
+              { value: "30", label: "30 seconds" },
+              { value: "45", label: "45 seconds" },
+              { value: "60", label: "60 seconds (1 min)" },
+            ]}
+          />
+        </div>
 
         <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--text-secondary)", cursor: "pointer" }}>
           <input

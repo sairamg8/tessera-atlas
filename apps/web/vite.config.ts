@@ -58,6 +58,7 @@ export default defineConfig({
     alias: {
       "@atlas/shared": path.resolve(import.meta.dirname, "../../packages/atlas-shared/src/index.ts"),
       "@atlas/theme/tokens.css": path.resolve(import.meta.dirname, "../../packages/atlas-theme/src/tokens.css"),
+      "@atlas/theme/AtlasSelect": path.resolve(import.meta.dirname, "../../packages/atlas-theme/src/AtlasSelect.tsx"),
       "@atlas/theme": path.resolve(import.meta.dirname, "../../packages/atlas-theme/src/index.ts"),
       "@tessera/core": path.resolve(import.meta.dirname, "../../packages/tessera-core/src/index.ts"),
       "@tessera/module": path.resolve(import.meta.dirname, "../../packages/tessera-app/src"),

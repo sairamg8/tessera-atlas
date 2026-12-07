@@ -1506,40 +1506,46 @@ li[data-type="taskItem"][data-checked="true"] .lw-sched-pill {
     border-bottom: 1px solid var(--border-subtle);
   }
   .lw-modal-header .icon-btn {
-    width: var(--touch-target);
-    height: var(--touch-target);
-    min-width: var(--touch-target);
-    min-height: var(--touch-target);
-    border-radius: var(--radius-md);
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
+    border-radius: 9px;
   }
   .lw-primary-btn {
-    min-height: var(--touch-target);
-    border-radius: var(--radius-md);
+    min-height: 38px;
+    border-radius: 10px;
   }
   .lw-btn-grid-2 .icon-btn,
   .lw-modal-card .lw-sync-card button {
-    min-height: var(--btn-md-h);
-    border-radius: var(--radius-md);
+    min-height: 36px;
+    border-radius: 9px;
   }
   .lw-btn-grid-2 .icon-btn {
-    height: var(--btn-md-h) !important;
+    height: 36px !important;
   }
 }
 
 @media (pointer: coarse) {
   .icon-btn {
-    min-width: 48px;
-    min-height: 48px;
+    position: relative;
+    min-width: 34px;
+    min-height: 34px;
+  }
+  .icon-btn::after {
+    content: "";
+    position: absolute;
+    inset: -6px;
   }
   .affine-bubble-btn {
-    min-width: 48px;
-    min-height: 48px;
+    min-width: 38px;
+    min-height: 38px;
   }
   .lw-primary-btn {
-    min-height: 48px;
+    min-height: 38px;
   }
   .lw-input {
-    min-height: 44px;
+    min-height: 38px;
   }
   .affine-prosemirror ul[data-type="taskList"] li > label {
     min-width: 48px;

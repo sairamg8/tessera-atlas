@@ -66,6 +66,7 @@ export function createSyncSlice(
     },
 
     setAutoSyncEnabled: (enabled) => {
+      atlasBus.setAutoSyncEnabled(enabled);
       if (!enabled) {
         cancelAutoPushTimer();
         clearAutoPushQueued();
@@ -182,21 +183,47 @@ export function createSyncSlice(
           return { ok: false, message: "Offline mode is enabled.", skipped: true };
         }
         const wsId = cur.activeWorkspaceId;
+        const wsName = cur.workspaces.find((w) => w.id === wsId)?.name ?? wsId;
         const startGen = getWorkspaceGen();
         const startResetAt = cur.resetAt ?? 0;
         if (cur.sync.pendingDeltas > 0) {
+          atlasBus.appendSyncLog({
+            source: "knowledge",
+            level: "info",
+            message: `Pushing ${cur.sync.pendingDeltas} pending local change(s) in "${wsName}"`,
+          });
           return executePushToGoogleDrive(set, get);
         }
 
         lastSyncCheckByWs.set(wsId, Date.now());
+        atlasBus.setSyncProgress("knowledge", {
+          phase: "Checking remote vault",
+          currentItem: wsName,
+        });
+        atlasBus.appendSyncLog({
+          source: "knowledge",
+          level: "info",
+          message: `Checking Drive metadata for workspace "${wsName}"`,
+        });
         try {
           const meta = await runDriveOpWithRefresh(set, get, (tk) =>
             getRemoteWorkspaceSyncMeta(tk, wsId)
           );
           if (isStaleSyncContext(get, wsId, startGen, startResetAt)) {
+            atlasBus.setSyncProgress("knowledge", null);
+            atlasBus.appendSyncLog({
+              source: "knowledge",
+              level: "warn",
+              message: "Workspace changed or reset during sync; aborted.",
+            });
             return { ok: false, message: "Workspace changed or reset during sync.", skipped: true };
           }
           if (!meta.fileId) {
+            atlasBus.appendSyncLog({
+              source: "knowledge",
+              level: "info",
+              message: `No remote snapshot yet for "${wsName}" — initializing upload`,
+            });
             return executePushToGoogleDrive(set, get);
           }
           if (
@@ -204,6 +231,7 @@ export function createSyncSlice(
             meta.modifiedTime &&
             meta.modifiedTime === lastRemoteModifiedByWs.get(wsId)
           ) {
+            atlasBus.setSyncProgress("knowledge", null);
             set((s) => ({
               sync: {
                 ...s.sync,
@@ -216,10 +244,17 @@ export function createSyncSlice(
           }
           return executePullFromGoogleDrive(set, get);
         } catch (err) {
+          atlasBus.setSyncProgress("knowledge", null);
           if (isStaleSyncContext(get, wsId, startGen, startResetAt)) {
             return { ok: false, message: "Workspace changed or reset during sync.", skipped: true };
           }
           const msg = err instanceof Error ? err.message : "Google Drive sync check failed";
+          atlasBus.appendSyncLog({
+            source: "knowledge",
+            level: "error",
+            message: `Drive sync check failed for "${wsName}"`,
+            detail: msg,
+          });
           set((s) => ({ sync: { ...s.sync, status: "error", lastError: msg } }));
           return { ok: false, message: msg };
         }
@@ -242,15 +277,20 @@ export function createSyncSlice(
     markDirty: () => {
       set((s) => {
         const nextDeltas = s.sync.pendingDeltas + 1;
-        const nextWorkspaces = s.workspaces.map((w) =>
-          w.id === s.activeWorkspaceId ? { ...w, pendingDeltas: nextDeltas } : w
-        );
-        const updatedWs = nextWorkspaces.find((w) => w.id === s.activeWorkspaceId);
-        if (updatedWs) {
-          scheduleWorkspaceMetaSave(updatedWs, s.diskVaultPath);
+        const shouldPersistWs = s.sync.pendingDeltas === 0 || nextDeltas % 10 === 0;
+        const nextWorkspaces = shouldPersistWs
+          ? s.workspaces.map((w) =>
+              w.id === s.activeWorkspaceId ? { ...w, pendingDeltas: nextDeltas } : w
+            )
+          : s.workspaces;
+        if (shouldPersistWs) {
+          const updatedWs = nextWorkspaces.find((w) => w.id === s.activeWorkspaceId);
+          if (updatedWs) {
+            scheduleWorkspaceMetaSave(updatedWs, s.diskVaultPath);
+          }
         }
         return {
-          workspaces: nextWorkspaces,
+          ...(shouldPersistWs ? { workspaces: nextWorkspaces } : {}),
           sync: {
             ...s.sync,
             pendingDeltas: nextDeltas,

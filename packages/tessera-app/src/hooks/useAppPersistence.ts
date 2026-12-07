@@ -125,20 +125,31 @@ export function useAppPersistence(deps: AppPersistenceDependencies) {
 
   useEffect(() => {
     let active = true;
+    const applyScale = (scale: number) => {
+      if (!active || !Number.isFinite(scale) || scale <= 0) return;
+      const scopeTarget = (document.querySelector(".atlas-scope-tessera") as HTMLElement | null) ?? document.documentElement;
+      scopeTarget.style.setProperty("--os-font-scale", scale.toFixed(3));
+    };
     const syncOsScale = async () => {
       const scale = await getAndroidOsFontScale();
-      if (active) {
-        const scopeTarget = (document.querySelector(".atlas-scope-tessera") as HTMLElement | null) ?? document.documentElement;
-        scopeTarget.style.setProperty("--os-font-scale", scale.toFixed(3));
-      }
+      applyScale(scale);
     };
     void syncOsScale();
+    const w = window as unknown as { __tesseraOnOsFontScale?: (scale: number) => void };
+    const prevHandler = w.__tesseraOnOsFontScale;
+    w.__tesseraOnOsFontScale = (scale: number) => {
+      prevHandler?.(scale);
+      applyScale(scale);
+    };
     const onVisible = () => {
       if (document.visibilityState === "visible") void syncOsScale();
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       active = false;
+      if (w.__tesseraOnOsFontScale) {
+        w.__tesseraOnOsFontScale = prevHandler;
+      }
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, []);

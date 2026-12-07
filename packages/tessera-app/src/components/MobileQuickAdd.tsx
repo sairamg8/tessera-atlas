@@ -1,3 +1,4 @@
+import { AtlasSelect } from "@atlas/theme/AtlasSelect";
 import type { Workspace } from "@tessera/core";
 import { Plus } from "lucide-react";
 import { AutoStartTogglePill } from "./AutoStartTogglePill";
@@ -45,16 +46,15 @@ export function MobileQuickAdd({
       {hasDraft && (
         <div className="mobile-quick-add-actions">
           {isAllWs && (
-            <select
+            <AtlasSelect
+              ariaLabel="Quick-add Workspace"
               className="select-pill mobile-quick-add-ws"
-              aria-label="Quick-add Workspace"
               value={newWsId}
-              onChange={(e) => setNewWsId(e.target.value)}
-            >
-              {workspaces.filter((w) => !w.deletedAt).map((w) => (
-                <option key={w.id} value={w.id}>{w.icon} {w.name}</option>
-              ))}
-            </select>
+              onChange={setNewWsId}
+              options={workspaces
+                .filter((w) => !w.deletedAt)
+                .map((w) => ({ value: w.id, label: `${w.icon} ${w.name}` }))}
+            />
           )}
           <AutoStartTogglePill
             checked={autoStart}

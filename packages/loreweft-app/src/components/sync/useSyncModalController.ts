@@ -118,18 +118,61 @@ export function useSyncModalController(open: boolean, onClose: () => void) {
       .catch(() => {});
   }, [open, nativeRuntime]);
 
-  // Automatic polling for Google Device Flow (Android)
+  const formatCombinedSyncFeedback = (
+    kRes: { ok: boolean; message: string; skipped?: boolean },
+    tRes: { ok: boolean; message: string } | null
+  ): { ok: boolean; text: string } | null => {
+    const actionFailed = Boolean(tRes && !tRes.ok);
+    const actionSucceeded = Boolean(tRes && tRes.ok);
+    if (kRes.skipped && !actionFailed) {
+      if (actionSucceeded) return { ok: true, text: `Action: ${tRes!.message}` };
+      return null;
+    }
+    if (actionFailed && !kRes.ok) {
+      return { ok: false, text: `Knowledge: ${kRes.message} · Action: ${tRes!.message}` };
+    }
+    if (actionFailed) {
+      return {
+        ok: false,
+        text: kRes.skipped ? `Action: ${tRes!.message}` : `Knowledge: ${kRes.message} · Action: ${tRes!.message}`,
+      };
+    }
+    if (!kRes.ok) {
+      return { ok: false, text: tRes ? `Knowledge: ${kRes.message} · Action: ${tRes.message}` : kRes.message };
+    }
+    return {
+      ok: true,
+      text: tRes ? `Knowledge: ${kRes.message} · Action: ${tRes.message}` : kRes.message,
+    };
+  };
+
+  // Automatic polling for Google Device Flow (Android), persisting even across modal dismiss or foreground return
   useEffect(() => {
-    if (!open || !deviceFlow) return;
+    if (!deviceFlow) return;
     let cancelled = false;
     let intervalMs = Math.max(3000, deviceFlow.interval * 1000);
     let timerId: ReturnType<typeof setTimeout> | null = null;
+    let inFlight = false;
+    let transientErrors = 0;
+
+    const scheduleNext = () => {
+      if (cancelled) return;
+      if (timerId !== null) clearTimeout(timerId);
+      timerId = setTimeout(() => void tick(), intervalMs);
+    };
 
     const tick = async () => {
-      if (cancelled) return;
+      if (cancelled || inFlight) return;
+      if (deviceFlow.deadlineMs && Date.now() >= deviceFlow.deadlineMs) {
+        persistDeviceFlow(null);
+        setFeedback({ ok: false, text: "Google sign-in code expired — please sign in again." });
+        return;
+      }
+      inFlight = true;
       try {
         const res = await pollDeviceGoogleSignIn(deviceFlow.deviceCode);
         if (cancelled) return;
+        transientErrors = 0;
         if (res.status === "authorized" && res.accessToken) {
           setToken(res.accessToken);
           configureSyncCredentials(res.accessToken, passphraseRef.current);
@@ -142,17 +185,17 @@ export function useSyncModalController(open: boolean, onClose: () => void) {
             accessToken: res.accessToken,
             email: status.email ?? undefined,
           });
-          setFeedback({ ok: true, text: "Google Drive connected! Automatic sync started." });
-          void Promise.all([syncWithGoogleDrive("connect"), atlasBus.syncTessera()]).then(
-            ([syncRes, tRes]) => {
-              if (syncRes && !syncRes.skipped) {
-                setFeedback({
-                  ok: syncRes.ok && (!tRes || tRes.ok),
-                  text: tRes && !tRes.ok ? `Knowledge: ${syncRes.message} · Action: ${tRes.message}` : syncRes.message,
-                });
+          if (useVaultStore.getState().autoSyncEnabled) {
+            setFeedback({ ok: true, text: "Google Drive connected! Automatic sync started." });
+            void Promise.all([syncWithGoogleDrive("connect"), atlasBus.syncTessera()]).then(
+              ([syncRes, tRes]) => {
+                const combined = formatCombinedSyncFeedback(syncRes, tRes);
+                if (combined) setFeedback(combined);
               }
-            }
-          );
+            );
+          } else {
+            setFeedback({ ok: true, text: "Google Drive connected! Click Sync Now when ready to sync." });
+          }
           return;
         }
         if (res.status === "error") {
@@ -163,20 +206,38 @@ export function useSyncModalController(open: boolean, onClose: () => void) {
         if (res.status === "slow_down") {
           intervalMs += 3000;
         }
-      } catch {
-        // Retry silently on transient poll error
+      } catch (err) {
+        transientErrors += 1;
+        if (transientErrors >= 4) {
+          persistDeviceFlow(null);
+          setFeedback({
+            ok: false,
+            text: err instanceof Error ? err.message : "Google sign-in polling failed.",
+          });
+          return;
+        }
+      } finally {
+        inFlight = false;
       }
-      if (!cancelled) {
-        timerId = setTimeout(() => void tick(), intervalMs);
+      scheduleNext();
+    };
+
+    const onForeground = () => {
+      if (document.visibilityState === "visible") {
+        void tick();
       }
     };
 
-    timerId = setTimeout(() => void tick(), intervalMs);
+    scheduleNext();
+    document.addEventListener("visibilitychange", onForeground);
+    window.addEventListener("focus", onForeground);
     return () => {
       cancelled = true;
       if (timerId !== null) clearTimeout(timerId);
+      document.removeEventListener("visibilitychange", onForeground);
+      window.removeEventListener("focus", onForeground);
     };
-  }, [open, deviceFlow, configureSyncCredentials, syncWithGoogleDrive]);
+  }, [deviceFlow, configureSyncCredentials, syncWithGoogleDrive]);
 
   const refreshOAuthStatus = async () => {
     if (!nativeRuntime) return;
@@ -210,17 +271,17 @@ export function useSyncModalController(open: boolean, onClose: () => void) {
           accessToken,
           email: status.email ?? undefined,
         });
-        setFeedback({ ok: true, text: "Signed in to Google Drive! Automatic sync started." });
-        void Promise.all([syncWithGoogleDrive("connect"), atlasBus.syncTessera()]).then(
-          ([syncRes, tRes]) => {
-            if (syncRes && !syncRes.skipped) {
-              setFeedback({
-                ok: syncRes.ok && (!tRes || tRes.ok),
-                text: tRes && !tRes.ok ? `Knowledge: ${syncRes.message} · Action: ${tRes.message}` : syncRes.message,
-              });
+        if (useVaultStore.getState().autoSyncEnabled) {
+          setFeedback({ ok: true, text: "Signed in to Google Drive! Automatic sync started." });
+          void Promise.all([syncWithGoogleDrive("connect"), atlasBus.syncTessera()]).then(
+            ([syncRes, tRes]) => {
+              const combined = formatCombinedSyncFeedback(syncRes, tRes);
+              if (combined) setFeedback(combined);
             }
-          }
-        );
+          );
+        } else {
+          setFeedback({ ok: true, text: "Signed in to Google Drive! Click Sync Now when ready to sync." });
+        }
       }
     } catch (err) {
       setFeedback({ ok: false, text: err instanceof Error ? err.message : "Google Sign-In failed" });
@@ -295,10 +356,7 @@ export function useSyncModalController(open: boolean, onClose: () => void) {
         atlasBus.syncTessera(),
       ]);
       setBusy(false);
-      setFeedback({
-        ok: res.ok && (tRes ? tRes.ok : true),
-        text: res.ok && (!tRes || tRes.ok) ? "Synced with Google Drive." : res.message,
-      });
+      setFeedback(formatCombinedSyncFeedback(res, tRes) ?? { ok: true, text: "Synced with Google Drive." });
       if (nativeRuntime) void refreshOAuthStatus();
       return;
     }
@@ -372,11 +430,23 @@ export function useSyncModalController(open: boolean, onClose: () => void) {
     setBusy(true);
     try {
       const envelope = await exportEncryptedBackup(passphrase.trim());
-      const blob = new Blob([JSON.stringify(envelope, null, 2)], { type: "application/json" });
+      const jsonText = JSON.stringify(envelope, null, 2);
+      const fileName = `loreweft-backup-${new Date().toISOString().slice(0, 10)}.loreweft.enc`;
+      const androidBridge =
+        typeof window !== "undefined"
+          ? (window as unknown as {
+              LoreweftAndroid?: { exportTextFile?: (name: string, body: string) => boolean };
+            }).LoreweftAndroid
+          : undefined;
+      if (isAndroidTauriRuntime() && androidBridge?.exportTextFile?.(fileName, jsonText)) {
+        setFeedback({ ok: true, text: "AES-256-GCM encrypted backup opened in Android share sheet." });
+        return;
+      }
+      const blob = new Blob([jsonText], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `loreweft-backup-${new Date().toISOString().slice(0, 10)}.loreweft.enc`;
+      a.download = fileName;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
       setFeedback({ ok: true, text: "AES-256-GCM encrypted backup downloaded." });

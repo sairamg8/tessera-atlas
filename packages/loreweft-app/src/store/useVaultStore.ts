@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { atlasBus } from "@atlas/shared";
 import { createAttachmentsSlice } from "./slices/attachmentsSlice";
 import { createCanvasSlice } from "./slices/canvasSlice";
 import { createCollectionsSlice } from "./slices/collectionsSlice";
@@ -69,13 +70,13 @@ export const useVaultStore = create<VaultStore>()(
       canvasHistoryPast: [],
       canvasHistoryFuture: [],
       savedCollections: makeDefaultCollections(),
-      autoSyncEnabled: true,
+      autoSyncEnabled: false,
       diskVaultPath: null,
       gdriveAccessToken: "",
       vaultPassphrase: "",
       sync: {
         offline: false,
-        autoSyncEnabled: true,
+        autoSyncEnabled: false,
         status: "local",
         pendingDeltas: 0,
         lastSyncedAt: null,
@@ -113,6 +114,21 @@ export const useVaultStore = create<VaultStore>()(
     }),
     {
       name: "loreweft-prefs-v2",
+      version: 1,
+      migrate: (persistedState, version) => {
+        if (persistedState && typeof persistedState === "object" && version < 1) {
+          return {
+            ...(persistedState as Record<string, unknown>),
+            autoSyncEnabled: false,
+          };
+        }
+        return persistedState as VaultStore;
+      },
+      onRehydrateStorage: () => (state) => {
+        if (state) {
+          atlasBus.setAutoSyncEnabled(Boolean(state.autoSyncEnabled));
+        }
+      },
       partialize: (s) => ({
         // Keep ONLY tiny global preferences in localStorage (all workspace data lives on disk or IndexedDB)
         activeWorkspaceId: s.activeWorkspaceId,

@@ -1,3 +1,4 @@
+import { AtlasSelect } from "@atlas/theme/AtlasSelect";
 import { Maximize2, Play } from "lucide-react";
 import type { CanvasBoard } from "../../types/vault";
 
@@ -28,25 +29,12 @@ export function MobileCanvasHeader({
     <div className="canvas-top-wrap">
       <div className="canvas-toolbar canvas-top-pill">
         {boards.length > 1 ? (
-          <select
+          <AtlasSelect
+            ariaLabel="Switch Canvas Board"
             value={activeBoardId}
-            aria-label="Switch Canvas Board"
-            onChange={(e) => onSwitchBoard(e.target.value)}
-            style={{
-              background: "transparent",
-              border: "none",
-              fontWeight: 600,
-              fontSize: "var(--text-secondary)",
-              outline: "none",
-              maxWidth: 150,
-            }}
-          >
-            {boards.map((b) => (
-              <option key={b.id} value={b.id}>
-                {b.name}
-              </option>
-            ))}
-          </select>
+            onChange={onSwitchBoard}
+            options={boards.map((b) => ({ value: b.id, label: b.name }))}
+          />
         ) : (
           <span
             style={{

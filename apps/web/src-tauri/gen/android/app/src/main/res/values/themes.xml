@@ -1,6 +1,7 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Base application theme. -->
     <style name="Theme.tessera_atlas" parent="Theme.Material3.DayNight.NoActionBar">
-        <!-- Customize your theme here. -->
+        <!-- Match cold-start boot splash background to eliminate white/black flash. -->
+        <item name="android:windowBackground">#F6F8FC</item>
     </style>
 </resources>

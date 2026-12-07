@@ -39,12 +39,23 @@ export function resolveActionMediaSrc(localPath?: string | null): string | null 
           isNativePlatform?: () => boolean;
           convertFileSrc?: (path: string) => string;
         };
+        __TAURI_INTERNALS__?: { invoke?: unknown };
       }
-    ).Capacitor;
-    if (cap?.isNativePlatform?.()) {
-      if (typeof cap.convertFileSrc === "function") return cap.convertFileSrc(trimmed);
+    );
+    if (cap.Capacitor?.isNativePlatform?.()) {
+      if (typeof cap.Capacitor.convertFileSrc === "function") {
+        return cap.Capacitor.convertFileSrc(trimmed);
+      }
       const normalized = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
       return `https://localhost/_capacitor_file_${encodeURI(normalized)}`;
+    }
+    if (typeof cap.__TAURI_INTERNALS__?.invoke === "function") {
+      const isHttpHost =
+        typeof navigator !== "undefined" && /windows|android/i.test(navigator.userAgent);
+      const encoded = encodeURIComponent(trimmed);
+      return isHttpHost
+        ? `http://tessera-media.localhost/media?path=${encoded}`
+        : `tessera-media://localhost/media?path=${encoded}`;
     }
   }
   return null;

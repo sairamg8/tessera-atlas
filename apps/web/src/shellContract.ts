@@ -31,6 +31,13 @@ export function loadInitialIsDark(storage?: Pick<Storage, "getItem"> | null): bo
   } catch {
     // Ignore storage read errors
   }
+  if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+    try {
+      return window.matchMedia("(prefers-color-scheme: dark)").matches;
+    } catch {
+      // Ignore matchMedia errors
+    }
+  }
   return false;
 }
 
@@ -42,6 +49,7 @@ export function parseThemeSyncDetail(detail: unknown): boolean | null {
 
 export function dispatchAtlasBack(
   state: {
+    syncCliOpen?: boolean;
     syncModalOpen: boolean;
     globalSettingsOpen: boolean;
     paletteOpen: boolean;
@@ -49,6 +57,7 @@ export function dispatchAtlasBack(
     activeSplitPane: AtlasPaneId;
   },
   handlers: {
+    closeSyncCli?: () => void;
     closeSyncModal: () => void;
     closeGlobalSettings: () => void;
     closePalette: () => void;
@@ -56,6 +65,10 @@ export function dispatchAtlasBack(
     handleLoreweftBack?: () => boolean;
   }
 ): boolean {
+  if (state.syncCliOpen) {
+    handlers.closeSyncCli?.();
+    return true;
+  }
   if (state.syncModalOpen) {
     handlers.closeSyncModal();
     return true;

@@ -259,7 +259,7 @@ pub(crate) async fn tessera_save_media_file(
     .map_err(|e| e.to_string())?
 }
 
-fn resolve_scoped_media_path(path_str: &str) -> Result<PathBuf, String> {
+pub(crate) fn resolve_scoped_media_path(path_str: &str) -> Result<PathBuf, String> {
     let root = media_root_dir();
     if !root.exists() {
         fs::create_dir_all(&root).map_err(|e| e.to_string())?;
@@ -278,6 +278,66 @@ fn resolve_scoped_media_path(path_str: &str) -> Result<PathBuf, String> {
         return Err("Refusing access outside Tessera media root".to_string());
     }
     Ok(canon_target)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MediaStorageInfoDto {
+    pub path: String,
+    pub display_path: String,
+    pub folder_name: String,
+    pub hide_from_gallery: bool,
+    pub no_media_present: bool,
+    pub file_count: usize,
+    pub total_bytes: u64,
+}
+
+#[tauri::command]
+pub(crate) async fn tessera_media_storage_info(
+    folder_name: String,
+    hide_from_gallery: bool,
+) -> Result<MediaStorageInfoDto, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let safe_folder = sanitize_segment(&folder_name, "TesseraMedia");
+        let dir = media_root_dir().join(&safe_folder);
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let nomedia = dir.join(".nomedia");
+        if hide_from_gallery {
+            if !nomedia.exists() {
+                let _ = fs::write(&nomedia, b"");
+            }
+        } else if nomedia.exists() {
+            let _ = fs::remove_file(&nomedia);
+        }
+
+        let mut file_count = 0usize;
+        let mut total_bytes = 0u64;
+        if let Ok(entries) = fs::read_dir(&dir) {
+            for entry in entries.flatten() {
+                if entry.file_name() == ".nomedia" {
+                    continue;
+                }
+                if let Ok(meta) = entry.metadata() {
+                    if meta.is_file() {
+                        file_count += 1;
+                        total_bytes += meta.len();
+                    }
+                }
+            }
+        }
+
+        Ok(MediaStorageInfoDto {
+            path: dir.to_string_lossy().to_string(),
+            display_path: format!("tessera-atlas/media/{}", safe_folder),
+            folder_name: safe_folder,
+            hide_from_gallery,
+            no_media_present: nomedia.exists(),
+            file_count,
+            total_bytes,
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

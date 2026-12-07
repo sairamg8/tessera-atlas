@@ -71,8 +71,12 @@ export function useDeviceCodePolling({
             accessToken: pollRes.accessToken,
             email: pollRes.email ?? null
           });
-          showToastRef.current(`Connected as ${pollRes.email ?? "Google User"}!`);
-          void runDriveSyncRef.current({ silent: true, uploadIfClean: true });
+          if (atlasBus.isAutoSyncEnabled()) {
+            showToastRef.current(`Connected as ${pollRes.email ?? "Google User"}!`);
+            void runDriveSyncRef.current({ silent: true, uploadIfClean: true });
+          } else {
+            showToastRef.current(`Connected as ${pollRes.email ?? "Google User"}! Click Sync Now to sync.`);
+          }
           return;
         }
         setPendingDeviceAuth(null);

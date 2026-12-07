@@ -48,6 +48,7 @@ class MainActivity : TauriActivity() {
 
   private var attachedWebView: WebView? = null
   private var lastClampedFontScale: Float = 1.0f
+  private var currentBgColor: Int = Color.parseColor("#0A0D14")
   private var suppressVolumeKeyUpUntilMs: Long = 0L
   private var focusEventReceiver: BroadcastReceiver? = null
 
@@ -85,8 +86,12 @@ class MainActivity : TauriActivity() {
     }
 
     val prefs = getSharedPreferences(prefsName, Context.MODE_PRIVATE)
-    val savedLight = prefs.getBoolean(keyIsLight, false)
-    val savedBg = prefs.getString(keyBgHex, "#1B1816") ?: "#1B1816"
+    val systemDark =
+      (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+    val savedLight =
+      if (prefs.contains(keyIsLight)) prefs.getBoolean(keyIsLight, !systemDark) else !systemDark
+    val defaultBg = if (savedLight) "#F6F8FC" else "#0A0D14"
+    val savedBg = prefs.getString(keyBgHex, defaultBg) ?: defaultBg
     applySystemBarTheme(savedLight, savedBg)
 
     val content = findViewById<View>(android.R.id.content)
@@ -174,7 +179,7 @@ class MainActivity : TauriActivity() {
       lastClampedFontScale = nextScale
       attachedWebView?.post {
         attachedWebView?.evaluateJavascript(
-          "window.__loreweftOnOsFontScale && window.__loreweftOnOsFontScale($nextScale)",
+          "window.__loreweftOnOsFontScale && window.__loreweftOnOsFontScale($nextScale); window.__tesseraOnOsFontScale && window.__tesseraOnOsFontScale($nextScale);",
           null
         )
       }
@@ -360,6 +365,7 @@ class MainActivity : TauriActivity() {
   private fun configureWebView(webView: WebView) {
     if (attachedWebView === webView) return
     attachedWebView = webView
+    webView.setBackgroundColor(currentBgColor)
     // Lock WebView textZoom to 100 so Android 14+ non-linear sp scaling never double-multiplies CSS sizes.
     webView.settings.textZoom = 100
     webView.addJavascriptInterface(AndroidBridge(), "LoreweftAndroid")
@@ -394,12 +400,14 @@ class MainActivity : TauriActivity() {
     val parsedColor = try {
       Color.parseColor(bgHex)
     } catch (_: Exception) {
-      if (isLight) Color.parseColor("#FAF9F7") else Color.parseColor("#1B1816")
+      if (isLight) Color.parseColor("#F6F8FC") else Color.parseColor("#0A0D14")
     }
+    currentBgColor = parsedColor
 
     val decor = window.decorView
     decor.setBackgroundColor(parsedColor)
     findViewById<View>(android.R.id.content)?.setBackgroundColor(parsedColor)
+    attachedWebView?.setBackgroundColor(parsedColor)
 
     val controller = WindowCompat.getInsetsController(window, decor)
     controller.isAppearanceLightStatusBars = isLight
@@ -441,23 +449,30 @@ class MainActivity : TauriActivity() {
             addCategory(Intent.CATEGORY_BROWSABLE)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
           }
+          suppressNextBubble()
           startActivity(intent)
         } catch (err: Exception) {
+          suppressNextBubbleOnStop = false
           android.util.Log.e("LoreweftAndroid", "Failed to open external URL: $url", err)
           try {
             val uri = Uri.parse(url)
             if (uri.scheme?.lowercase() in setOf("https", "http", "mailto")) {
+              suppressNextBubble()
               startActivity(Intent.createChooser(Intent(Intent.ACTION_VIEW, uri), "Open in browser"))
             }
           } catch (fallbackErr: Exception) {
+            suppressNextBubbleOnStop = false
             android.util.Log.e("LoreweftAndroid", "Chooser fallback failed for URL: $url", fallbackErr)
           }
         }
       }
     }
 
-    @JavascriptInterface
-    fun openLocalFile(absPath: String): Boolean {
+    private fun isInsideCanonicalRoot(targetCanon: String, rootCanon: String): Boolean {
+      return targetCanon == rootCanon || targetCanon.startsWith(rootCanon + File.separator)
+    }
+
+    private fun openLocalFileInternal(absPath: String, explicitMime: String): Boolean {
       return try {
         val file = File(absPath)
         if (!file.exists()) return false
@@ -465,7 +480,7 @@ class MainActivity : TauriActivity() {
           val filesCanon = filesDir.canonicalPath
           val cacheCanon = cacheDir.canonicalPath
           val targetCanon = file.canonicalPath
-          if (targetCanon.startsWith(filesCanon) || targetCanon.startsWith(cacheCanon)) {
+          if (isInsideCanonicalRoot(targetCanon, filesCanon) || isInsideCanonicalRoot(targetCanon, cacheCanon)) {
             file
           } else {
             val copy = File(cacheDir, file.name)
@@ -479,13 +494,15 @@ class MainActivity : TauriActivity() {
         }
         val uri = FileProvider.getUriForFile(this@MainActivity, "${packageName}.fileprovider", shareableFile)
         val ext = shareableFile.extension.lowercase()
-        val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*"
+        val inferred = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*"
+        val mime = explicitMime.trim().takeIf { it.isNotEmpty() && it != "*/*" } ?: inferred
         val intent = Intent(Intent.ACTION_VIEW).apply {
           setDataAndType(uri, mime)
           addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         runOnUiThread {
           try {
+            suppressNextBubble()
             startActivity(Intent.createChooser(intent, shareableFile.name))
           } catch (err: Exception) {
             android.util.Log.e("LoreweftAndroid", "Failed to open local file: $absPath", err)
@@ -494,6 +511,50 @@ class MainActivity : TauriActivity() {
         true
       } catch (err: Exception) {
         android.util.Log.e("LoreweftAndroid", "openLocalFile error: $absPath", err)
+        false
+      }
+    }
+
+    @JavascriptInterface
+    fun openLocalFile(absPath: String): Boolean {
+      return openLocalFileInternal(absPath, "")
+    }
+
+    @JavascriptInterface
+    fun openLocalFileWithMime(absPath: String, mimeType: String): Boolean {
+      return openLocalFileInternal(absPath, mimeType)
+    }
+
+    @JavascriptInterface
+    fun exportTextFile(fileName: String, content: String): Boolean {
+      return try {
+        val cleaned = fileName.trim().ifEmpty { "tessera-atlas-export.json" }
+          .replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        val safeName = if (cleaned.startsWith(".")) "export_$cleaned" else cleaned
+        val exportDir = File(cacheDir, "exports").apply { mkdirs() }
+        val outFile = File(exportDir, safeName)
+        outFile.writeText(content, Charsets.UTF_8)
+        val uri = FileProvider.getUriForFile(this@MainActivity, "${packageName}.fileprovider", outFile)
+        val mime = if (safeName.endsWith(".json", ignoreCase = true)) "application/json" else "application/octet-stream"
+        runOnUiThread {
+          try {
+            suppressNextBubble()
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+              type = mime
+              putExtra(Intent.EXTRA_STREAM, uri)
+              putExtra(Intent.EXTRA_SUBJECT, safeName)
+              addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(sendIntent, "Export $safeName").apply {
+              addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            })
+          } catch (err: Exception) {
+            android.util.Log.e("LoreweftAndroid", "exportTextFile chooser error: $safeName", err)
+          }
+        }
+        true
+      } catch (err: Exception) {
+        android.util.Log.e("LoreweftAndroid", "exportTextFile error: $fileName", err)
         false
       }
     }

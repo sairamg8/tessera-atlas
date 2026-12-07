@@ -224,3 +224,73 @@ test("Action sync uses isolated Tessera Atlas Sync folder and atlas_action_v1.js
     restore();
   }
 });
+
+test("Action sync ignores 403 on legacy appDataFolder probe when Android Device Flow only grants drive.file", async () => {
+  const { local, syncState } = fixtures();
+  let uploadedToFolder = false;
+
+  const restore = withFetch((url, init) => {
+    const method = (init?.method ?? "GET").toUpperCase();
+    if (url.includes("/upload/drive/v3/files") && method === "POST") {
+      uploadedToFolder = String(init?.body ?? "").includes('"parents":["atlas-folder-android"]');
+      return okJson({ id: "action-file-android", headRevisionId: "rev-android-1" });
+    }
+    if (url.includes("spaces=appDataFolder")) {
+      return new Response(JSON.stringify({ error: { code: 403, message: "Insufficient Permission" } }), { status: 403 });
+    }
+    if (url.includes("application%2Fvnd.google-apps.folder")) {
+      return okJson({ files: [{ id: "atlas-folder-android" }] });
+    }
+    if (url.includes("/drive/v3/files?")) {
+      return okJson({ files: [] });
+    }
+    return new Response("unexpected", { status: 500 });
+  });
+
+  try {
+    const res = await syncWithGoogleDrive({
+      local,
+      syncState: { ...syncState, lastSyncedFileId: null, lastSyncedRevId: null, baseSnapshot: null },
+      accessToken: "device-flow-token"
+    });
+    assert.equal(res.status, "synced");
+    assert.equal(res.uploaded, true);
+    assert.equal(uploadedToFolder, true);
+    assert.equal(res.remoteFileId, "action-file-android");
+  } finally {
+    restore();
+  }
+});
+
+test("Action sync emits onProgress events for folder check and snapshot upload", async () => {
+  const { local, syncState } = fixtures();
+  const events: Array<{ phase: string; message?: string }> = [];
+
+  const restore = withFetch((url, init) => {
+    const method = (init?.method ?? "GET").toUpperCase();
+    if (url.includes("/upload/drive/v3/files") && method === "POST") {
+      return okJson({ id: "action-file-progress", headRevisionId: "rev-progress-1" });
+    }
+    if (url.includes("application%2Fvnd.google-apps.folder")) {
+      return okJson({ files: [{ id: "atlas-folder-progress" }] });
+    }
+    if (url.includes("/drive/v3/files?")) {
+      return okJson({ files: [] });
+    }
+    return new Response("unexpected", { status: 500 });
+  });
+
+  try {
+    const res = await syncWithGoogleDrive({
+      local,
+      syncState: { ...syncState, lastSyncedFileId: null, lastSyncedRevId: null, baseSnapshot: null },
+      accessToken: "progress-token",
+      onProgress: (ev) => events.push({ phase: ev.phase, message: ev.message })
+    });
+    assert.equal(res.status, "synced");
+    assert.ok(events.some((e) => e.phase === "Locating Drive folder"));
+    assert.ok(events.some((e) => e.phase === "Uploading Action snapshot"));
+  } finally {
+    restore();
+  }
+});

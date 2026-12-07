@@ -154,6 +154,66 @@ pub fn run() {
             }
             resp.body(bytes).unwrap()
         })
+        .register_uri_scheme_protocol("tessera-media", |_ctx, request| {
+            let build_error = |status: u16, msg: &str| {
+                tauri::http::Response::builder()
+                    .status(status)
+                    .header("Content-Type", "text/plain; charset=utf-8")
+                    .header("X-Content-Type-Options", "nosniff")
+                    .body(msg.as_bytes().to_vec())
+                    .unwrap()
+            };
+
+            let uri = request.uri();
+            let raw_target = uri
+                .query()
+                .and_then(|q| {
+                    q.split('&').find_map(|pair| {
+                        let (k, v) = pair.split_once('=')?;
+                        if k == "path" {
+                            Some(percent_decode(v))
+                        } else {
+                            None
+                        }
+                    })
+                })
+                .unwrap_or_else(|| {
+                    let p = uri.path().trim_start_matches('/');
+                    percent_decode(p)
+                });
+
+            if raw_target.is_empty() {
+                return build_error(400, "Empty media path");
+            }
+
+            let Ok(safe_path) = tessera::platform_commands::resolve_scoped_media_path(&raw_target)
+            else {
+                return build_error(403, "Forbidden media path");
+            };
+
+            if safe_path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with('.'))
+            {
+                return build_error(403, "Forbidden hidden file");
+            }
+
+            let Ok(bytes) = fs::read(&safe_path) else {
+                return build_error(404, "Media file not found");
+            };
+
+            let mime = mime_from_path(&safe_path);
+            let mut resp = tauri::http::Response::builder()
+                .status(200)
+                .header("Content-Type", mime)
+                .header("X-Content-Type-Options", "nosniff")
+                .header("Cache-Control", "no-cache");
+            if mime == "image/svg+xml" {
+                resp = resp.header("Content-Security-Policy", "sandbox");
+            }
+            resp.body(bytes).unwrap()
+        })
         .setup(move |app| {
             if let Ok(data_dir) = app.path().app_data_dir() {
                 let _ = fs::create_dir_all(&data_dir);
@@ -302,6 +362,7 @@ pub fn run() {
             tessera::platform_commands::tessera_save_media_file,
             tessera::platform_commands::tessera_read_media_file_b64,
             tessera::platform_commands::tessera_delete_media_file,
+            tessera::platform_commands::tessera_media_storage_info,
             tessera::desktop_alarms::send_desktop_notification,
             tessera::desktop_alarms::sync_desktop_focus_alarm,
             tessera::desktop_alarms::dismiss_desktop_focus_alarm,

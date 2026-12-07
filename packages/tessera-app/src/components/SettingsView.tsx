@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { AtlasSelect } from "@atlas/theme/AtlasSelect";
 import type { AppPreferences, ToneSettings, UiDensityMode } from "@tessera/core";
 import { Database, Layers } from "lucide-react";
 import {
@@ -188,19 +189,22 @@ export function SettingsView({
           <span>Hide Top Controls (shortcut: H)</span>
         </label>
 
-        <label style={rowStyle}>
+        <div style={rowStyle}>
           <span>Table Rows Per Page</span>
-          <select
+          <AtlasSelect
+            ariaLabel="Table Rows Per Page"
+            align="right"
             className="select-pill"
-            value={prefs.tablePageSize}
-            onChange={(e) => onUpdatePrefs((p) => ({ ...p, tablePageSize: Number(e.target.value) || 25 }))}
-          >
-            <option value={15}>15 rows</option>
-            <option value={25}>25 rows</option>
-            <option value={50}>50 rows</option>
-            <option value={100}>100 rows</option>
-          </select>
-        </label>
+            value={String(prefs.tablePageSize)}
+            onChange={(val) => onUpdatePrefs((p) => ({ ...p, tablePageSize: Number(val) || 25 }))}
+            options={[
+              { value: "15", label: "15 rows" },
+              { value: "25", label: "25 rows" },
+              { value: "50", label: "50 rows" },
+              { value: "100", label: "100 rows" },
+            ]}
+          />
+        </div>
       </div>
 
       {/* Action Local JSON Backup */}

@@ -24,6 +24,7 @@ interface DriveSyncDependencies {
   lastPullAtRef: MutableRefObject<number>;
   setSyncing: Dispatch<SetStateAction<boolean>>;
   setSyncError: Dispatch<SetStateAction<boolean>>;
+  setLastSyncError?: Dispatch<SetStateAction<string | null>>;
   setSyncState: Dispatch<SetStateAction<PersistedSyncState>>;
   setPrefs: Dispatch<SetStateAction<AppPreferences>>;
   setRawSnapshot: Dispatch<SetStateAction<TesseraSnapshot>>;
@@ -55,6 +56,7 @@ export function useDriveSync({
   lastPullAtRef,
   setSyncing,
   setSyncError,
+  setLastSyncError,
   setSyncState,
   setPrefs,
   setRawSnapshot,
@@ -87,11 +89,21 @@ export function useDriveSync({
 
       syncInFlightRef.current = true;
       setSyncing(true);
+      atlasBus.setSyncProgress("action", {
+        phase: "Preparing Action sync",
+        currentItem: `${snapshotRef.current.items.filter((i) => !i.deletedAt).length} tasks`
+      });
+      atlasBus.appendSyncLog({
+        source: "action",
+        level: "info",
+        message: `Starting Action sync (${snapshotRef.current.items.filter((i) => !i.deletedAt).length} local tasks, ${snapshotRef.current.sessions.length} focus sessions)`
+      });
 
       const markAuthRevoked = () => {
         oauthTokenRef.current = null;
         driveConnectedRef.current = false;
         setSyncError(true);
+        setLastSyncError?.("Google Drive session was revoked or expired");
         setDriveMeta((m) => (m.connected ? { ...m, connected: false, accountEmail: null } : m));
         atlasBus.emit("oauth-changed", { source: "tessera", connected: false });
       };
@@ -155,7 +167,7 @@ export function useDriveSync({
               syncState: capturedSyncState,
               accessToken: token,
               refreshToken: async () => {
-                const { token: refreshed, revoked } = await refreshLocalOAuthTokenWithStatus();
+                const { token: refreshed, revoked } = await refreshLocalOAuthTokenWithStatus(true);
                 if (revoked) {
                   markAuthRevoked();
                   return null;
@@ -165,7 +177,23 @@ export function useDriveSync({
                 return refreshed.accessToken;
               },
               policy,
-              uploadIfClean: uploadIfClean || syncStateRef.current.localSeq > syncStateRef.current.lastSyncedSeq
+              uploadIfClean: uploadIfClean || syncStateRef.current.localSeq > syncStateRef.current.lastSyncedSeq,
+              onProgress: (ev) => {
+                atlasBus.setSyncProgress("action", {
+                  phase: ev.phase,
+                  currentItem: ev.currentItem ?? null,
+                  processed: ev.processed,
+                  total: ev.total
+                });
+                if (ev.message) {
+                  atlasBus.appendSyncLog({
+                    source: "action",
+                    level: ev.level ?? "info",
+                    message: ev.message,
+                    detail: ev.detail
+                  });
+                }
+              }
             });
 
             lastPullAtRef.current = Date.now();
@@ -314,6 +342,11 @@ export function useDriveSync({
                 status: "conflicts",
                 message: `${conflictsToPrompt.length} Action conflict${conflictsToPrompt.length === 1 ? "" : "s"} require resolution`
               };
+              atlasBus.appendSyncLog({
+                source: "action",
+                level: "warn",
+                message: finalResult.message
+              });
               resolved = true;
               break;
             }
@@ -321,6 +354,7 @@ export function useDriveSync({
             // status === "synced"
             backoffAttemptRef.current = 0;
             setSyncError(false);
+            setLastSyncError?.(null);
 
             // Check if user edited locally while fetch was in flight
             if (syncStateRef.current.localSeq !== capturedSeq) {
@@ -352,6 +386,11 @@ export function useDriveSync({
                   status: "conflicts",
                   message: `${reMerged.conflicts.length} Action conflict${reMerged.conflicts.length === 1 ? "" : "s"} require resolution`
                 };
+                atlasBus.appendSyncLog({
+                  source: "action",
+                  level: "warn",
+                  message: finalResult.message
+                });
               } else {
                 const nextSyncState: PersistedSyncState = {
                   ...syncStateRef.current,
@@ -401,6 +440,11 @@ export function useDriveSync({
               showToast(`Synced from Cloud (${summaryText})`);
             }
             finalResult = { ok: true, status: "synced", message: summaryText };
+            atlasBus.appendSyncLog({
+              source: "action",
+              level: "success",
+              message: `Action synced (${summaryText})`
+            });
             resolved = true;
             break;
           }
@@ -411,11 +455,18 @@ export function useDriveSync({
               status: "retry_conflict",
               message: "Drive changed concurrently — retrying sync"
             };
-            if (driveConnectedRef.current && isOnlineRef.current && !atlasBus.isOffline()) {
+            atlasBus.appendSyncLog({
+              source: "action",
+              level: "warn",
+              message: finalResult.message
+            });
+            if (atlasBus.isAutoSyncEnabled() && driveConnectedRef.current && isOnlineRef.current && !atlasBus.isOffline()) {
               const delayMs = Math.min(120_000, 5000 * Math.pow(3, backoffAttemptRef.current));
               backoffAttemptRef.current = Math.min(4, backoffAttemptRef.current + 1);
               retryTimerRef.current = window.setTimeout(() => {
-                void runDriveSyncRef.current({ silent: true, uploadIfClean: true });
+                if (atlasBus.isAutoSyncEnabled()) {
+                  void runDriveSyncRef.current({ silent: true, uploadIfClean: true });
+                }
               }, delayMs);
             }
             if (!silent) {
@@ -428,17 +479,27 @@ export function useDriveSync({
         return finalResult;
       } catch (err) {
         const errMessage = err instanceof Error ? err.message : "Sync failed";
+        atlasBus.appendSyncLog({
+          source: "action",
+          level: "error",
+          message: "Action sync failed",
+          detail: errMessage
+        });
         setSyncError(true);
-        if (driveConnectedRef.current && isOnlineRef.current && !atlasBus.isOffline()) {
+        setLastSyncError?.(errMessage);
+        if (atlasBus.isAutoSyncEnabled() && driveConnectedRef.current && isOnlineRef.current && !atlasBus.isOffline()) {
           const delayMs = Math.min(120_000, 5000 * Math.pow(3, backoffAttemptRef.current));
           backoffAttemptRef.current = Math.min(4, backoffAttemptRef.current + 1);
           retryTimerRef.current = window.setTimeout(() => {
-            void runDriveSyncRef.current({ silent: true, uploadIfClean: true });
+            if (atlasBus.isAutoSyncEnabled()) {
+              void runDriveSyncRef.current({ silent: true, uploadIfClean: true });
+            }
           }, delayMs);
         }
         if (!silent) showToast(errMessage);
         return { ok: false, status: "error", message: errMessage };
       } finally {
+        atlasBus.setSyncProgress("action", null);
         syncInFlightRef.current = false;
         setSyncing(false);
       }

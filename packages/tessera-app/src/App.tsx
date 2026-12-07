@@ -174,6 +174,7 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
   const isOnlineRef = useRef(isOnline);
   isOnlineRef.current = isOnline;
 
+  const [lastSyncError, setLastSyncError] = useState<string | null>(null);
   const initialCloudPullStartedRef = useRef(false);
   const { runDriveSync, handleSyncNow } = useDriveSync({
     localOAuthConfiguredRef,
@@ -193,6 +194,7 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
     lastPullAtRef,
     setSyncing,
     setSyncError,
+    setLastSyncError,
     setSyncState,
     setPrefs,
     setRawSnapshot,
@@ -209,7 +211,9 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
   useEffect(() => {
     if (initialCloudPullStartedRef.current || !storageHydrated || !oauthStatusReady || !driveMeta.connected || !isOnline) return;
     initialCloudPullStartedRef.current = true;
-    void runDriveSync({ silent: true, uploadIfClean: syncStateRef.current.localSeq > syncStateRef.current.lastSyncedSeq });
+    if (atlasBus.isAutoSyncEnabled()) {
+      void runDriveSync({ silent: true, uploadIfClean: syncStateRef.current.localSeq > syncStateRef.current.lastSyncedSeq });
+    }
   }, [driveMeta.connected, isOnline, oauthStatusReady, runDriveSync, storageHydrated]);
 
   useDriveSyncEffects({
@@ -292,14 +296,16 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
     driveMeta,
     syncing,
     syncError,
+    lastSyncError,
     conflictCount: pendingConflicts.length,
+    driveConnectedRef,
     oauthTokenRef,
     setDriveMeta,
     setLocalOAuthConfigured,
     setPreviewAttachment,
     setPrefs,
     resetTesseraBlank,
-    handleSyncNow,
+    runDriveSync,
     commitNewItem,
     openItemInZen,
     showToast

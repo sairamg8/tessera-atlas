@@ -8,6 +8,7 @@ import {
 } from "@tessera/core";
 import {
   captureNativeMedia,
+  openAndroidLocalMedia,
   resolveNativeMediaSrc,
   syncAndroidMediaStorage
 } from "../src/services/nativeBridge.ts";
@@ -222,4 +223,59 @@ test("sanitizeSnapshot preserves localPath, source, and thumbnailDataUrl on atta
   assert.equal(sanitized.items[0]?.attachments?.[0]?.localPath, "/sdcard/Android/data/com.tessera.flow/files/TesseraMedia/VID_20261204.mp4");
   assert.equal(sanitized.items[0]?.attachments?.[0]?.source, "video");
   assert.equal(sanitized.items[0]?.attachments?.[0]?.thumbnailDataUrl, "data:image/jpeg;base64,thumb");
+});
+
+test("Tauri Android bridge resolves tessera-media URI, syncs media storage info, and opens local files with mime", async () => {
+  const invokes: Array<{ cmd: string; args?: Record<string, unknown> }> = [];
+  const opened: Array<{ path: string; mime: string }> = [];
+  const samplePath = "/data/user/0/com.tessera.atlas/files/tessera-atlas/media/TesseraMedia/photo_1.jpg";
+
+  await withMockWindow(
+    {
+      __TAURI_INTERNALS__: {
+        invoke: async (cmd: string, args?: Record<string, unknown>) => {
+          invokes.push({ cmd, args });
+          if (cmd === "tessera_media_storage_info") {
+            return {
+              path: "/data/user/0/com.tessera.atlas/files/tessera-atlas/media/TesseraMedia",
+              displayPath: "tessera-atlas/media/TesseraMedia",
+              folderName: "TesseraMedia",
+              hideFromGallery: true,
+              noMediaPresent: true,
+              fileCount: 2,
+              totalBytes: 4096
+            };
+          }
+          return null;
+        }
+      },
+      TesseraAndroid: {},
+      LoreweftAndroid: {
+        openLocalFileWithMime: (absPath: string, mimeType: string) => {
+          opened.push({ path: absPath, mime: mimeType });
+          return true;
+        }
+      }
+    },
+    async () => {
+      const resolved = resolveNativeMediaSrc(samplePath);
+      assert.ok(resolved);
+      assert.ok(
+        resolved.startsWith("http://tessera-media.localhost/media?path=") ||
+          resolved.startsWith("tessera-media://localhost/media?path=")
+      );
+      assert.ok(resolved.includes(encodeURIComponent(samplePath)));
+
+      const info = await syncAndroidMediaStorage({
+        storageFolderName: "TesseraMedia",
+        hideFromGallery: true
+      });
+      assert.equal(info?.displayPath, "tessera-atlas/media/TesseraMedia");
+      assert.equal(info?.fileCount, 2);
+      assert.equal(invokes[0]?.cmd, "tessera_media_storage_info");
+
+      await openAndroidLocalMedia(samplePath, "image/jpeg");
+      assert.deepEqual(opened, [{ path: samplePath, mime: "image/jpeg" }]);
+    }
+  );
 });

@@ -98,6 +98,19 @@ test("Phase 0/1: unified theme sync polarity and cross-module loop guards", () =
     false
   );
 
+  // OS dark-mode fallback when storage key is unset
+  const prevWin = (globalThis as { window?: unknown }).window;
+  try {
+    (globalThis as { window?: unknown }).window = {
+      matchMedia: (query: string) => ({ matches: query === "(prefers-color-scheme: dark)" }),
+    };
+    assert.equal(loadInitialIsDark(makeMemoryStorage()), true);
+    assert.equal(loadInitialIsDark(makeMemoryStorage({ [ATLAS_THEME_STORAGE_KEY]: "warm" })), false);
+  } finally {
+    if (prevWin === undefined) delete (globalThis as { window?: unknown }).window;
+    else (globalThis as { window?: unknown }).window = prevWin;
+  }
+
   assert.equal(parseThemeSyncDetail({ source: "tessera", dark: true }), true);
   assert.equal(parseThemeSyncDetail({ source: "loreweft", dark: false }), false);
   assert.equal(parseThemeSyncDetail({ source: "tessera", dark: "true" }), null);
@@ -392,4 +405,44 @@ test("Phase 1 regression guard: zero legacy __atlas globals or CustomEvent('atla
       }
     }
   }
+});
+
+test("Sync CLI modal, manual-only default auto-sync, and back priority contracts", () => {
+  const calls: string[] = [];
+  const handled = dispatchAtlasBack(
+    {
+      syncCliOpen: true,
+      syncModalOpen: true,
+      globalSettingsOpen: false,
+      paletteOpen: false,
+      mode: "action",
+      activeSplitPane: "action"
+    },
+    {
+      closeSyncCli: () => calls.push("syncCli"),
+      closeSyncModal: () => calls.push("syncModal"),
+      closeGlobalSettings: () => calls.push("settings"),
+      closePalette: () => calls.push("palette")
+    }
+  );
+  assert.equal(handled, true);
+  assert.deepEqual(calls, ["syncCli"]);
+
+  const atlasShellSrc = fs.readFileSync(path.join(REPO_ROOT, "apps/web/src/AtlasShell.tsx"), "utf8");
+  assert.ok(atlasShellSrc.includes("<SyncCliModal"));
+  assert.ok(atlasShellSrc.includes("setSyncCliOpen(true)"));
+  assert.ok(atlasShellSrc.includes("atlasBus.isAutoSyncEnabled()"));
+
+  const vaultStoreSrc = fs.readFileSync(
+    path.join(REPO_ROOT, "packages/loreweft-app/src/store/useVaultStore.ts"),
+    "utf8"
+  );
+  assert.ok(vaultStoreSrc.includes("autoSyncEnabled: false"));
+  assert.ok(vaultStoreSrc.includes("version: 1"));
+
+  const tesseraEffectsSrc = fs.readFileSync(
+    path.join(REPO_ROOT, "packages/tessera-app/src/hooks/useDriveSyncEffects.ts"),
+    "utf8"
+  );
+  assert.ok(tesseraEffectsSrc.includes("atlasBus.isAutoSyncEnabled()"));
 });

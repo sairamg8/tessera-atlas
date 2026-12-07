@@ -1,3 +1,4 @@
+import { AtlasSelect } from "@atlas/theme/AtlasSelect";
 import type { TesseraItem, Workspace } from "@tessera/core";
 import { Copy, Pin, Save, Trash2, X } from "lucide-react";
 import { AutoStartTogglePill } from "./AutoStartTogglePill";
@@ -54,18 +55,20 @@ export function ZenSheetHeader({
             ) : dirty ? (
               <span className="vitality-pill active">Unsaved edits</span>
             ) : null}
-            <select
+            <AtlasSelect
+              ariaLabel="Workspace"
               className="select-pill"
-              style={{ maxWidth: 155 }}
               disabled={workspaces.filter((w) => !w.deletedAt).length === 0}
               value={draft.workspaceId}
-              onChange={(e) => patchDraft({ workspaceId: e.target.value, clusterId: null })}
-            >
-              {workspaces.filter((w) => !w.deletedAt).length === 0 && <option value="">No workspace</option>}
-              {workspaces.filter((w) => !w.deletedAt).map((w) => (
-                <option key={w.id} value={w.id}>{w.icon} {w.name}</option>
-              ))}
-            </select>
+              onChange={(val) => patchDraft({ workspaceId: val, clusterId: null })}
+              options={
+                workspaces.filter((w) => !w.deletedAt).length === 0
+                  ? [{ value: "", label: "No workspace" }]
+                  : workspaces
+                      .filter((w) => !w.deletedAt)
+                      .map((w) => ({ value: w.id, label: `${w.icon} ${w.name}` }))
+              }
+            />
           </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: 5 }}>

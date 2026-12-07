@@ -63,7 +63,7 @@ export function SyncEncryptionAndBackupSection({
               Automatic Sync &amp; Push
             </span>
             <span style={{ fontSize: "var(--text-micro)", color: "var(--text-muted)" }}>
-              Automatically syncs on startup, resume &amp; pushes edits after 3s
+              Syncs Action &amp; Knowledge automatically on startup, resume &amp; 3s after edits (off = manual sync only)
             </span>
           </div>
           <input

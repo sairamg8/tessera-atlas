@@ -1,5 +1,6 @@
 import type {
   LoreweftAndroidCompat,
+  MediaStorageInfo,
   TauriAndroidJavascriptBridge,
   TauriInvokeFn,
   TesseraNativeCapacitorPlugin,
@@ -179,6 +180,39 @@ function getTauriAndroidPlugin(): TesseraNativeCapacitorPlugin | null {
     },
     copyToClipboard: async (opts) => {
       compat?.copyText?.(opts.text);
+    },
+    syncMediaStorageSettings: async (opts) => {
+      const invoke = getTauriInvoke();
+      if (!invoke) {
+        throw new Error("Tauri media storage command unavailable");
+      }
+      return invoke<MediaStorageInfo>("tessera_media_storage_info", {
+        folderName: opts.folderName,
+        hideFromGallery: opts.hideFromGallery,
+      });
+    },
+    getMediaStorageInfo: async (opts) => {
+      const invoke = getTauriInvoke();
+      if (!invoke) {
+        throw new Error("Tauri media storage command unavailable");
+      }
+      return invoke<MediaStorageInfo>("tessera_media_storage_info", {
+        folderName: opts.folderName,
+        hideFromGallery: opts.hideFromGallery,
+      });
+    },
+    deleteManagedMediaFile: async (opts) => {
+      const invoke = getTauriInvoke();
+      if (!invoke) return { ok: false };
+      await invoke("tessera_delete_media_file", { path: opts.localPath });
+      return { ok: true };
+    },
+    openLocalMediaFile: async (opts) => {
+      if (compat?.openLocalFileWithMime) {
+        compat.openLocalFileWithMime(opts.localPath, opts.mimeType || "application/octet-stream");
+      } else {
+        compat?.openLocalFile?.(opts.localPath);
+      }
     },
     addListener: (eventName, listenerFunc) => {
       tauriAndroidListeners[eventName].add(listenerFunc);

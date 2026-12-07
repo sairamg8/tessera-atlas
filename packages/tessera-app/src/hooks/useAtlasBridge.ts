@@ -21,14 +21,16 @@ interface AtlasBridgeDependencies {
   driveMeta: DriveSyncMeta;
   syncing: boolean;
   syncError: boolean;
+  lastSyncError?: string | null;
   conflictCount: number;
+  driveConnectedRef: MutableRefObject<boolean>;
   oauthTokenRef: MutableRefObject<{ accessToken: string; expiresAt: number } | null>;
   setDriveMeta: Dispatch<SetStateAction<DriveSyncMeta>>;
   setLocalOAuthConfigured: Dispatch<SetStateAction<boolean>>;
   setPreviewAttachment: Dispatch<SetStateAction<Attachment | null>>;
   setPrefs: Dispatch<SetStateAction<AppPreferences>>;
   resetTesseraBlank: () => void;
-  handleSyncNow: () => Promise<AtlasSyncResult>;
+  runDriveSync: (opts?: { silent?: boolean; uploadIfClean?: boolean }) => Promise<AtlasSyncResult>;
   commitNewItem: (partial: ItemDraftInput, opts?: CommitNewItemOptions) => TesseraItem;
   openItemInZen: (id: string) => void | Promise<void>;
   showToast: (msg: string, opts?: ShowToastOptions) => void;
@@ -42,14 +44,16 @@ export function useAtlasBridge({
   driveMeta,
   syncing,
   syncError,
+  lastSyncError = null,
   conflictCount,
+  driveConnectedRef,
   oauthTokenRef,
   setDriveMeta,
   setLocalOAuthConfigured,
   setPreviewAttachment,
   setPrefs,
   resetTesseraBlank,
-  handleSyncNow,
+  runDriveSync,
   commitNewItem,
   openItemInZen,
   showToast,
@@ -57,8 +61,8 @@ export function useAtlasBridge({
   const resetTesseraBlankRef = useRef(resetTesseraBlank);
   resetTesseraBlankRef.current = resetTesseraBlank;
 
-  const handleSyncNowRef = useRef(handleSyncNow);
-  handleSyncNowRef.current = handleSyncNow;
+  const runDriveSyncRef = useRef(runDriveSync);
+  runDriveSyncRef.current = runDriveSync;
 
   useEffect(() => {
     return atlasBus.registerTesseraActions({
@@ -81,19 +85,23 @@ export function useAtlasBridge({
       connected: driveMeta.connected,
       syncing,
       error: syncError,
+      lastError: syncError ? lastSyncError ?? "Action sync failed" : null,
       conflictCount,
       email: driveMeta.accountEmail ?? null,
       lastSyncedAt: driveMeta.lastSyncedAt ?? null,
       lastSummary: driveMeta.lastSummary ?? null,
       itemCount: snapshot.items.filter((i) => !i.deletedAt).length,
     });
-  }, [snapshot, activeFocus?.itemId, zenTarget?.item.id, driveMeta, syncing, syncError, conflictCount]);
+  }, [snapshot, activeFocus?.itemId, zenTarget?.item.id, driveMeta, syncing, syncError, lastSyncError, conflictCount]);
 
   useEffect(() => {
     return atlasBus.registerTesseraActions({
-      sync: async () => {
+      sync: async (opts) => {
         try {
-          return await handleSyncNowRef.current();
+          return await runDriveSyncRef.current({
+            silent: Boolean(opts?.silent),
+            uploadIfClean: true,
+          });
         } catch (err) {
           return {
             ok: false,
@@ -109,27 +117,37 @@ export function useAtlasBridge({
     return atlasBus.on("oauth-changed", (detail) => {
       if (!detail || detail.source === "tessera") return;
       if (detail.connected === false) {
+        driveConnectedRef.current = false;
         oauthTokenRef.current = null;
         setDriveMeta((m) => ({ ...m, connected: false, accountEmail: null }));
         return;
+      }
+      if (detail.accessToken) {
+        driveConnectedRef.current = true;
+        oauthTokenRef.current = {
+          accessToken: detail.accessToken,
+          expiresAt: Date.now() + 3500_000,
+        };
+        setDriveMeta((m) => ({
+          ...m,
+          connected: true,
+          accountEmail: detail.email ?? m.accountEmail ?? "Google User",
+        }));
+      } else if (detail.connected) {
+        driveConnectedRef.current = true;
       }
       void (async () => {
         try {
           const st = await fetchLocalOAuthStatus();
           setLocalOAuthConfigured(st.configured);
           if (detail.accessToken) {
-            oauthTokenRef.current = {
-              accessToken: detail.accessToken,
-              expiresAt: Date.now() + 3500_000,
-            };
-            setDriveMeta((m) => ({
-              ...m,
-              connected: true,
-              accountEmail: detail.email ?? st.email ?? m.accountEmail ?? "Google User",
-            }));
+            if (st.email) {
+              setDriveMeta((m) => ({ ...m, accountEmail: detail.email ?? st.email ?? m.accountEmail }));
+            }
           } else if (st.hasRefreshToken) {
             const { token } = await refreshLocalOAuthTokenWithStatus();
             if (token) {
+              driveConnectedRef.current = true;
               oauthTokenRef.current = {
                 accessToken: token.accessToken,
                 expiresAt: token.expiresAt,
@@ -146,7 +164,7 @@ export function useAtlasBridge({
         }
       })();
     });
-  }, [oauthTokenRef, setDriveMeta, setLocalOAuthConfigured]);
+  }, [driveConnectedRef, oauthTokenRef, setDriveMeta, setLocalOAuthConfigured]);
 
   useEffect(() => {
     const offCreate = atlasBus.on("create-tessera-task", (detail) => {

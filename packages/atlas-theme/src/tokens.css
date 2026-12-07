@@ -4,9 +4,9 @@
    ============================================================================ */
 
 :root {
-  --font-sans: "Nunito Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-display: "Nunito Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-humanist: "Inter", "SF Pro Text", "Segoe UI Variable Text", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: "Inter Variable", "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Inter Variable", "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-humanist: "Inter Variable", "Inter", "SF Pro Text", "Segoe UI Variable Text", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-editorial: "Newsreader", "Charter", "Iowan Old Style", Georgia, serif;
   --font-geometric: "Plus Jakarta Sans", "SF Pro Display", "Ubuntu", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", "SF Mono", "Fira Code", ui-monospace, SFMono-Regular, monospace;
@@ -104,30 +104,30 @@
   --atlas-palette-fg: #0f172a;
   --atlas-palette-border: rgba(15, 23, 42, 0.12);
 
-  /* Shared & Action Tokens */
-  --bg-canvas: #f6f8fc;
-  --bg-grid: rgba(79, 70, 229, 0.06);
-  --surface-1: rgba(255, 255, 255, 0.92);
-  --surface-2: #edf1f9;
+  /* Shared & Action Tokens — Inter Neutral Slate Studio */
+  --bg-canvas: #f8fafc;
+  --bg-grid: rgba(79, 70, 229, 0.055);
+  --surface-1: rgba(255, 255, 255, 0.94);
+  --surface-2: #f1f5f9;
   --surface-solid: #ffffff;
   --surface-card: #ffffff;
-  --surface-hover: #f1f4fb;
-  --border-subtle: rgba(15, 23, 42, 0.09);
-  --border-strong: rgba(15, 23, 42, 0.18);
+  --surface-hover: #f1f5f9;
+  --border-subtle: rgba(15, 23, 42, 0.085);
+  --border-strong: rgba(15, 23, 42, 0.16);
   --text-primary: #0f172a;
   --text-secondary: #334155;
   --text-muted: #64748b;
   --accent-primary: #4f46e5;
   --on-accent: #ffffff;
-  --accent-glow: rgba(79, 70, 229, 0.14);
-  --shadow-card: 0 6px 20px -10px rgba(15, 23, 42, 0.14), 0 0 0 1px rgba(15, 23, 42, 0.05);
-  --shadow-float: 0 16px 36px -12px rgba(15, 23, 42, 0.18);
+  --accent-glow: rgba(79, 70, 229, 0.12);
+  --shadow-card: 0 4px 16px -8px rgba(15, 23, 42, 0.12), 0 0 0 1px rgba(15, 23, 42, 0.05);
+  --shadow-float: 0 14px 34px -10px rgba(15, 23, 42, 0.16);
   --code-bg: #eef2ff;
   --code-text: #312e81;
 
   /* Knowledge Tokens */
-  --bg-app: #f6f8fc;
-  --bg-sidebar: #edf1f9;
+  --bg-app: #f8fafc;
+  --bg-sidebar: #f1f5f9;
   --bg-surface: #ffffff;
   --bg-surface-hover: #f1f4fb;
   --bg-elevated: #ffffff;
@@ -229,4 +229,160 @@
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.32);
   --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.46);
   --shadow-lg: 0 24px 56px rgba(0, 0, 0, 0.65);
+}
+
+/* ============================================================================
+   Shared Inter <AtlasSelect> Dropdown & Sleek Control Styles
+   ============================================================================ */
+.atlas-select-trigger {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: fit-content;
+  max-width: 100%;
+  min-width: 0;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-card, var(--bg-surface));
+  color: var(--text-primary);
+  border-radius: 9px;
+  font-family: var(--font-sans);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  font-weight: 550;
+  letter-spacing: -0.008em;
+  line-height: 1.2;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: var(--shadow-sm, none);
+  transition: border-color 140ms var(--motion-fast-effects),
+    background-color 140ms var(--motion-fast-effects),
+    box-shadow 140ms var(--motion-fast-effects),
+    transform 120ms var(--motion-fast-effects);
+}
+.atlas-select-trigger.is-sm {
+  height: 32px;
+  min-height: 32px;
+  padding: 0 10px 0 11px;
+  font-size: var(--text-meta);
+}
+.atlas-select-trigger.is-md {
+  height: 36px;
+  min-height: 36px;
+  padding: 0 11px 0 12px;
+  font-size: var(--text-secondary);
+}
+.atlas-select-trigger.is-full {
+  width: 100%;
+}
+.atlas-select-trigger:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--surface-hover, var(--bg-surface-hover));
+}
+.atlas-select-trigger.is-open {
+  border-color: var(--accent-primary, var(--accent));
+  box-shadow: 0 0 0 2px var(--accent-glow, var(--accent-soft));
+}
+.atlas-select-trigger:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+.atlas-select-trigger::after {
+  content: "";
+  position: absolute;
+  inset: -6px -4px;
+}
+.atlas-select-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.atlas-select-chevron {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  transition: transform 160ms var(--motion-fast-effects);
+}
+.atlas-select-trigger.is-open .atlas-select-chevron {
+  transform: rotate(180deg);
+  color: var(--accent-primary, var(--accent));
+}
+
+.atlas-select-menu {
+  z-index: 12000;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 12px;
+  background: var(--surface-solid, var(--bg-elevated));
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-float, var(--shadow-lg));
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  animation: atlas-select-pop 140ms var(--motion-fast-effects);
+}
+@keyframes atlas-select-pop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.atlas-select-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: var(--text-secondary);
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 110ms var(--motion-fast-effects), color 110ms var(--motion-fast-effects);
+}
+.atlas-select-option:hover:not(:disabled),
+.atlas-select-option.is-highlighted:not(:disabled) {
+  background: var(--surface-hover, var(--bg-surface-hover));
+}
+.atlas-select-option.is-selected {
+  background: var(--accent-glow, var(--accent-soft));
+  color: var(--accent-primary, var(--accent));
+  font-weight: 600;
+}
+.atlas-select-option:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+.atlas-select-option-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.atlas-select-option-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.atlas-select-option-desc {
+  font-size: var(--text-micro);
+  color: var(--text-muted);
+  white-space: normal;
+}
+.atlas-select-check {
+  flex-shrink: 0;
+  color: var(--accent-primary, var(--accent));
 }

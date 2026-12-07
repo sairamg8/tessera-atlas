@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { AtlasSelect } from "@atlas/theme/AtlasSelect";
 import { Plus, Search, X } from "lucide-react";
 
 type GroupMode = "none" | "workspace" | "time" | "status" | "vitality";
@@ -72,24 +73,26 @@ export function TableToolbar({ search, setSearch, setPage, groupBy, setGroupBy, 
           <span>{showSearchBox ? "Close" : "Filter"}</span>
         </button>
 
-        <label className="table-group-label">
+        <div className="table-group-label">
           <span className="table-group-prefix">Group:</span>
-          <select
+          <AtlasSelect<GroupMode>
+            ariaLabel="Group tasks by"
+            align="right"
             className="select-pill table-group-select"
-            aria-label="Group tasks by"
             value={groupBy}
-            onChange={(e) => {
-              setGroupBy(e.target.value as GroupMode);
+            onChange={(next) => {
+              setGroupBy(next);
               setPage(1);
             }}
-          >
-            <option value="none">Flat Table</option>
-            <option value="workspace">Workspace</option>
-            <option value="time">Time Period</option>
-            <option value="status">Workflow Status</option>
-            <option value="vitality">Knowledge Vitality</option>
-          </select>
-        </label>
+            options={[
+              { value: "none", label: "Flat Table" },
+              { value: "workspace", label: "Workspace" },
+              { value: "time", label: "Time Period" },
+              { value: "status", label: "Workflow Status" },
+              { value: "vitality", label: "Knowledge Vitality" },
+            ]}
+          />
+        </div>
 
         <button type="button" className="primary-btn table-create-btn" onClick={onOpenModalCreate}>
           <Plus size={14} />

@@ -10,6 +10,11 @@ export type {
   LoreweftActions,
   LoreweftSyncStatus,
   ParsedAtlasUri,
+  SyncLogEntry,
+  SyncLogInput,
+  SyncLogLevel,
+  SyncLogSource,
+  SyncSourceProgress,
   TesseraActions,
   TesseraSyncStatus
 } from "./types.ts";

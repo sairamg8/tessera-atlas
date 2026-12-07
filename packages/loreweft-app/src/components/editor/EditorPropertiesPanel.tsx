@@ -1,3 +1,4 @@
+import { AtlasSelect } from "@atlas/theme/AtlasSelect";
 import { ChevronDown, ChevronRight, Paperclip, Search, Trash2, X } from "lucide-react";
 import type { NoteStatus, VaultNote } from "../../types/vault";
 
@@ -115,15 +116,17 @@ export function EditorPropertiesPanel({
           <div className="prop-grid">
             <div className="prop-cell">
               <span style={{ color: "var(--text-secondary)" }}>status</span>
-              <select
+              <AtlasSelect<NoteStatus>
+                ariaLabel="Note status"
+                size="sm"
                 value={note.status}
-                onChange={(e) => onUpdateNote(note.id, { status: e.target.value as NoteStatus })}
-                style={{ background: "transparent", border: "none", fontWeight: 600, cursor: "pointer", outline: "none" }}
-              >
-                <option value="backlog">backlog</option>
-                <option value="in-progress">in-progress</option>
-                <option value="done">done</option>
-              </select>
+                onChange={(val) => onUpdateNote(note.id, { status: val })}
+                options={[
+                  { value: "backlog", label: "backlog" },
+                  { value: "in-progress", label: "in-progress" },
+                  { value: "done", label: "done" },
+                ]}
+              />
             </div>
             <div className="prop-cell">
               <span style={{ color: "var(--text-secondary)" }}>folder</span>

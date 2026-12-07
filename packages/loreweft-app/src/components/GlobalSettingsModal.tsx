@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { atlasBus, type TesseraSyncStatus } from "@atlas/shared";
-import { Cloud, CloudOff, FolderOpen, LogIn, Palette, RefreshCw, Settings, X } from "lucide-react";
+import { Cloud, CloudOff, FolderOpen, LogIn, Palette, RefreshCw, Settings, Terminal, X } from "lucide-react";
 import { isAndroidTauriRuntime, isDesktopRuntime } from "../lib/nativeVault";
 import { selectLiveNotes, THEME_OPTIONS, useVaultStore } from "../store/useVaultStore";
 import {
@@ -351,6 +351,17 @@ export function GlobalSettingsModal({
               style={{ height: 34, width: "100%", fontSize: "var(--text-meta)" }}
               onClick={() => {
                 onClose();
+                atlasBus.emit("open-sync-cli");
+              }}
+            >
+              <Terminal size={14} /> View Sync Console
+            </button>
+            <button
+              type="button"
+              className="icon-btn bordered"
+              style={{ height: 34, width: "100%", fontSize: "var(--text-meta)" }}
+              onClick={() => {
+                onClose();
                 onOpenSync();
               }}
             >
@@ -360,27 +371,12 @@ export function GlobalSettingsModal({
               <button
                 type="button"
                 className="icon-btn bordered"
-                style={{ height: 34, width: "100%", fontSize: "var(--text-meta)" }}
+                style={{ height: 34, width: "100%", fontSize: "var(--text-meta)", gridColumn: "1 / -1" }}
                 onClick={() => void revealActiveWorkspaceInOs()}
               >
-                <FolderOpen size={14} /> Reveal Folder
+                <FolderOpen size={14} /> Reveal Folder ({activeWs?.name ?? "Personal Lore"})
               </button>
-            ) : (
-              <div
-                style={{
-                  height: 34,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  fontSize: "var(--text-meta)",
-                  color: "var(--text-muted)",
-                  borderRadius: 7,
-                  border: "1px solid var(--border-subtle)",
-                }}
-              >
-                {activeWs?.name ?? "Personal Lore"}
-              </div>
-            )}
+            ) : null}
           </div>
         </section>
 

@@ -161,4 +161,7 @@ export interface LoreweftAndroidCompat {
   hapticTick?: (kind: string) => void;
   copyText?: (text: string) => void;
   openExternalUrl?: (url: string) => void;
+  openLocalFile?: (absPath: string) => boolean;
+  openLocalFileWithMime?: (absPath: string, mimeType: string) => boolean;
+  exportTextFile?: (fileName: string, content: string) => boolean;
 }

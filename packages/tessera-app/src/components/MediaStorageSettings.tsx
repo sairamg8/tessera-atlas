@@ -194,7 +194,7 @@ export function MediaStorageSettings({
             </button>
           </div>
           <div style={{ fontSize: "var(--text-meta)", color: "var(--text-secondary)", fontFamily: "var(--font-mono)", wordBreak: "break-all" }}>
-            {vaultInfo?.displayPath ?? `Android/data/com.tessera.flow/files/${media.storageFolderName}`}
+            {vaultInfo?.displayPath ?? `tessera-atlas/media/${media.storageFolderName}`}
           </div>
           {vaultInfo && (
             <div style={{ fontSize: "var(--text-meta)", color: "var(--text-muted)" }}>
