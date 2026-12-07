@@ -3,7 +3,7 @@ import { atlasBus } from "@atlas/shared";
 import { createBlankSnapshot, toLocalIsoDate, type Attachment, type TaskStatus, type TesseraItem, type VitalityState } from "@tessera/core";
 import { AudioEngine } from "./services/audio";
 import { createLocalId } from "./services/createLocalId";
-import { fetchLocalOAuthStatus, refreshLocalOAuthTokenWithStatus } from "./services/storage";
+import { useAtlasBridge } from "./hooks/useAtlasBridge";
 import { useFocusActions } from "./hooks/useFocusActions";
 import { useBreakTimer } from "./hooks/useBreakTimer";
 import { useAppState, DEFAULT_TONES } from "./hooks/useAppState";
@@ -284,130 +284,24 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
     setZenTarget,
     setPrefs
   });
-  const resetTesseraBlankRef = useRef(resetTesseraBlank);
-  resetTesseraBlankRef.current = resetTesseraBlank;
-
-  useEffect(() => {
-    return atlasBus.registerTesseraActions({
-      reset: () => {
-        resetTesseraBlankRef.current();
-      },
-      previewAttachment: (att) => {
-        setPreviewAttachment(att as Attachment);
-      }
-    });
-  }, [setPreviewAttachment]);
-
-  // Expose live snapshot, unified sync, & handle Atlas cross-app microservice commands
-  useEffect(() => {
-    atlasBus.setTesseraState({
-      snapshot,
-      activeFocusItemId: activeFocus?.itemId ?? null,
-      zenItemId: zenTarget?.item.id ?? null
-    });
-    atlasBus.setTesseraSyncStatus({
-      connected: driveMeta.connected,
-      syncing,
-      email: driveMeta.accountEmail ?? null,
-      lastSyncedAt: driveMeta.lastSyncedAt ?? null,
-      lastSummary: driveMeta.lastSummary ?? null,
-      itemCount: snapshot.items.filter((i) => !i.deletedAt).length
-    });
-  }, [snapshot, activeFocus?.itemId, zenTarget?.item.id, driveMeta, syncing]);
-
-  const handleSyncNowRef = useRef(handleSyncNow);
-  handleSyncNowRef.current = handleSyncNow;
-
-  useEffect(() => {
-    return atlasBus.registerTesseraActions({
-      sync: async () => {
-        try {
-          await handleSyncNowRef.current();
-          return {
-            ok: true,
-            message: driveMeta.connected ? "Action synced" : "Action local snapshot checked"
-          };
-        } catch (err) {
-          return {
-            ok: false,
-            message: err instanceof Error ? err.message : "Action sync failed"
-          };
-        }
-      }
-    });
-  }, [driveMeta.connected]);
-
-  useEffect(() => {
-    return atlasBus.on("oauth-changed", (detail) => {
-      if (!detail || detail.source === "tessera") return;
-      if (detail.connected === false) {
-        oauthTokenRef.current = null;
-        setDriveMeta((m) => ({ ...m, connected: false, accountEmail: null }));
-        return;
-      }
-      void (async () => {
-        try {
-          const st = await fetchLocalOAuthStatus();
-          setLocalOAuthConfigured(st.configured);
-          if (detail.accessToken) {
-            oauthTokenRef.current = { accessToken: detail.accessToken, expiresAt: Date.now() + 3500_000 };
-            setDriveMeta((m) => ({
-              ...m,
-              connected: true,
-              accountEmail: detail.email ?? st.email ?? m.accountEmail ?? "Google User"
-            }));
-          } else if (st.hasRefreshToken) {
-            const { token } = await refreshLocalOAuthTokenWithStatus();
-            if (token) {
-              oauthTokenRef.current = { accessToken: token.accessToken, expiresAt: token.expiresAt };
-              setDriveMeta((m) => ({ ...m, connected: true, accountEmail: token.email ?? m.accountEmail }));
-            }
-          }
-        } catch {
-          // Ignore cross-tab OAuth probe errors
-        }
-      })();
-    });
-  }, [oauthTokenRef, setDriveMeta, setLocalOAuthConfigured]);
-
-  useEffect(() => {
-    const offCreate = atlasBus.on("create-tessera-task", (detail) => {
-      const title = detail?.title?.trim();
-      if (!title) return;
-      const created = commitNewItem(
-        {
-          title,
-          body: detail?.body ?? "",
-          tags: detail?.tags ?? [],
-          status: detail?.autoStart ? "inprogress" : "todo",
-          priority: "medium",
-          estimatedMin: detail?.estimatedMin ?? 25
-        },
-        { autoStart: Boolean(detail?.autoStart) }
-      );
-      showToast(detail?.autoStart ? `Created ${created.key} & started Focus` : `Created ${created.key} from Loreweft`);
-    });
-
-    const offFocus = atlasBus.on("focus-tessera-item", (detail) => {
-      if (detail?.whiteboardId) {
-        setPrefs((p) => ({ ...p, activeWhiteboardId: detail.whiteboardId, view: "whiteboard" }));
-        return;
-      }
-      const targetKey = detail?.itemIdOrKey?.trim();
-      if (!targetKey) return;
-      const found = snapshotRef.current.items.find(
-        (it) => !it.deletedAt && (it.id === targetKey || it.key.toLowerCase() === targetKey.toLowerCase())
-      );
-      if (found) {
-        void openItemInZen(found.id);
-      }
-    });
-
-    return () => {
-      offCreate();
-      offFocus();
-    };
-  }, [commitNewItem, openItemInZen, setPrefs, showToast, snapshotRef]);
+  useAtlasBridge({
+    snapshot,
+    snapshotRef,
+    activeFocus,
+    zenTarget,
+    driveMeta,
+    syncing,
+    oauthTokenRef,
+    setDriveMeta,
+    setLocalOAuthConfigured,
+    setPreviewAttachment,
+    setPrefs,
+    resetTesseraBlank,
+    handleSyncNow,
+    commitNewItem,
+    openItemInZen,
+    showToast
+  });
 
   return (
     <div ref={appRootRef} className={`app-root ${androidUi ? "is-android-ui" : ""} ${prefs.controlsHidden ? "has-hidden-controls" : ""} ${hasFloatingFocusBar ? "has-active-focus" : ""} ${zenTarget ? "has-zen-editor" : ""}`}>

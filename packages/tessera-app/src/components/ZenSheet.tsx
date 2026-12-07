@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { createLocalId } from "../services/createLocalId";
 import type { Attachment, BoardTab, ClusterZone, MediaSettings, TesseraItem, Tether, WhiteboardDoc, Workspace } from "@tessera/core";
 import { formatTimeAgo } from "@tessera/core";
-import { captureNativeMedia, deleteAndroidMediaFile, isAndroidNative, normalizeMediaSettings, pickNativeFiles } from "../services/storage";
 import { DURATION_OPTIONS, ZenSheetFields } from "./ZenSheetFields";
 import { ZenSheetHeader } from "./ZenSheetHeader";
 import { ZenSheetDetails } from "./ZenSheetDetails";
 import { runDraftRecovery } from "./runDraftRecovery";
+import { useZenMediaHandlers } from "./zen/useZenMediaHandlers";
 import { canStatusAutoStart, getDefaultAutoStartOnCreate } from "../hooks/itemCreationPolicy";
 
 const parseTagTokens = (raw: string): string[] =>
@@ -97,46 +96,27 @@ export function ZenSheet({
   const dirtyRef = useRef(effectiveDirty);
   dirtyRef.current = effectiveDirty;
   const savingCloseRef = useRef(false);
-  const sessionCapturedPathsRef = useRef<Set<string>>(new Set());
-  const allItemsRef = useRef(allItems);
-  allItemsRef.current = allItems;
-  const [attachmentError, setAttachmentError] = useState<string | null>(null);
-  const [mediaBusy, setMediaBusy] = useState(false);
-  const activeMediaSettings = normalizeMediaSettings(mediaSettings);
-
-  const cleanupUnreferencedLocalPaths = (paths: Iterable<string>, options?: { excludeItemId?: string; keepPaths?: Set<string> }) => {
-    if (!isAndroidNative()) return;
-    const seen = new Set<string>();
-    const excludeId = options?.excludeItemId;
-    const keepPaths = options?.keepPaths;
-    for (const localPath of paths) {
-      if (!localPath || seen.has(localPath) || keepPaths?.has(localPath)) continue;
-      seen.add(localPath);
-      const stillReferenced = allItemsRef.current.some(
-        (other) =>
-          other.id !== excludeId &&
-          !other.deletedAt &&
-          Boolean(other.attachments?.some((att) => att.localPath === localPath))
-      );
-      if (!stillReferenced) {
-        void deleteAndroidMediaFile(localPath);
-      }
-    }
-  };
-
-  const cleanupAbortedSessionMedia = () => {
-    if (sessionCapturedPathsRef.current.size === 0) return;
-    const basePaths = new Set(
-      (baseItemRef.current?.attachments ?? [])
-        .map((att) => att.localPath)
-        .filter((p): p is string => Boolean(p))
-    );
-    const stale = Array.from(sessionCapturedPathsRef.current).filter((p) => !basePaths.has(p));
-    sessionCapturedPathsRef.current.clear();
-    if (stale.length > 0) {
-      cleanupUnreferencedLocalPaths(stale, { keepPaths: basePaths });
-    }
-  };
+  const {
+    activeMediaSettings,
+    attachmentError,
+    setAttachmentError,
+    mediaBusy,
+    sessionCapturedPathsRef,
+    cleanupUnreferencedLocalPaths,
+    cleanupAbortedSessionMedia,
+    handleFilesSelected,
+    handleCaptureMedia,
+    handlePickFiles,
+    handleRemoveAttachment
+  } = useZenMediaHandlers({
+    allItems,
+    mediaSettings,
+    draftRef,
+    isOpenRef,
+    baseItemRef,
+    setDraft,
+    setDirty
+  });
 
   useEffect(() => {
     if (!isOpen) {
@@ -329,125 +309,6 @@ export function ZenSheet({
     setTagInput("");
   };
 
-  const handleFilesSelected = (files: FileList | null, source: "file" | "photo" | "video" = "file") => {
-    if (!files || !files.length) return;
-    const MAX_PREVIEW_BYTES = 1_500_000;
-    const targetDraftId = draft.id;
-    const fileArr = Array.from(files);
-    const readOne = (file: File) => new Promise<Attachment | null>((resolve) => {
-      const metadata = { id: createLocalId("att"), name: file.name, size: file.size, type: file.type, source };
-      if (file.size > MAX_PREVIEW_BYTES) {
-        resolve({ ...metadata, dataUrl: null });
-        return;
-      }
-      const reader = new FileReader();
-      reader.onload = () => resolve({ ...metadata, dataUrl: String(reader.result || "") || null });
-      reader.onerror = () => resolve(null); reader.onabort = () => resolve(null);
-      try { reader.readAsDataURL(file); } catch { resolve(null); }
-    });
-    void Promise.all(fileArr.map(readOne)).then((results) => {
-      if (!isOpenRef.current || draftRef.current?.id !== targetDraftId) return;
-      const added = results.filter((att): att is Attachment => att !== null);
-      const stubCount = added.filter((att) => !att.dataUrl && !att.localPath).length;
-      const failedCount = fileArr.length - added.length;
-      if (added.length) {
-        setDraft((current) =>
-          current && current.id === targetDraftId
-            ? { ...current, attachments: [...(current.attachments ?? []), ...added] }
-            : current
-        );
-        setDirty(true);
-      }
-      if (failedCount > 0) {
-        setAttachmentError(`${failedCount} attachment${failedCount === 1 ? "" : "s"} could not be read.`);
-      } else if (stubCount > 0) {
-        setAttachmentError(
-          `${stubCount} file${stubCount === 1 ? "" : "s"} exceeded the 1.5 MB browser preview limit and ${stubCount === 1 ? "was" : "were"} added as metadata-only reference (file bytes not stored).`
-        );
-      } else {
-        setAttachmentError(null);
-      }
-    });
-  };
-
-  const handleCaptureMedia = async (mode: "photo" | "video", webFallbackInput: HTMLInputElement | null) => {
-    if (!isAndroidNative() || !activeMediaSettings.useDedicatedStorage) {
-      webFallbackInput?.click();
-      return;
-    }
-    const targetDraftId = draft.id;
-    setAttachmentError(null);
-    setMediaBusy(true);
-    try {
-      const result = await captureNativeMedia(mode, activeMediaSettings);
-      if (result.cancelled || !result.localPath) return;
-      if (!isOpenRef.current || draftRef.current?.id !== targetDraftId) {
-        cleanupUnreferencedLocalPaths([result.localPath]);
-        return;
-      }
-      sessionCapturedPathsRef.current.add(result.localPath);
-      const att: Attachment = {
-        id: createLocalId("att"),
-        name: result.name || (mode === "video" ? "video.mp4" : "photo.jpg"),
-        size: typeof result.size === "number" ? result.size : 0,
-        type: result.type || (mode === "video" ? "video/mp4" : "image/jpeg"),
-        dataUrl: null,
-        localPath: result.localPath,
-        thumbnailDataUrl: result.thumbnailDataUrl ?? null,
-        source: mode
-      };
-      setDraft((current) => (current && current.id === targetDraftId ? { ...current, attachments: [...(current.attachments ?? []), att] } : current));
-      setDirty(true);
-    } catch (err) {
-      setAttachmentError(err instanceof Error ? err.message : "Camera capture failed.");
-    } finally {
-      setMediaBusy(false);
-    }
-  };
-
-  const handlePickFiles = async (webFallbackInput: HTMLInputElement | null) => {
-    if (!isAndroidNative() || !activeMediaSettings.useDedicatedStorage) {
-      webFallbackInput?.click();
-      return;
-    }
-    const targetDraftId = draft.id;
-    setAttachmentError(null);
-    setMediaBusy(true);
-    try {
-      const res = await pickNativeFiles(activeMediaSettings);
-      if (!res) {
-        webFallbackInput?.click();
-        return;
-      }
-      if (res.cancelled || !res.files?.length) return;
-      if (!isOpenRef.current || draftRef.current?.id !== targetDraftId) {
-        cleanupUnreferencedLocalPaths(res.files.map((f) => f.localPath).filter((p): p is string => Boolean(p)));
-        return;
-      }
-      const added: Attachment[] = res.files.map((f) => {
-        if (f.localPath) sessionCapturedPathsRef.current.add(f.localPath);
-        return {
-          id: createLocalId("att"),
-          name: f.name,
-          size: f.size,
-          type: f.type,
-          dataUrl: null,
-          localPath: f.localPath,
-          thumbnailDataUrl: f.thumbnailDataUrl ?? null,
-          source: f.source ?? "file"
-        };
-      });
-      if (added.length) {
-        setDraft((current) => (current && current.id === targetDraftId ? { ...current, attachments: [...(current.attachments ?? []), ...added] } : current));
-        setDirty(true);
-      }
-    } catch (err) {
-      setAttachmentError(err instanceof Error ? err.message : "Unable to attach files.");
-    } finally {
-      setMediaBusy(false);
-    }
-  };
-
   return (
     <aside className="zen-sheet" aria-label="Zen Editor">
       {itemWasDeleted && <div role="status" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8, padding: "8px 12px", color: "var(--danger)", background: "var(--surface-card)" }}>
@@ -519,17 +380,7 @@ export function ZenSheet({
           attachmentError={attachmentError}
           onToggleDetails={() => setShowDetails((value) => !value)}
           onPreviewAttachment={onPreviewAttachment}
-          onRemoveAttachment={(att) => {
-            patchDraft({ attachments: attachments.filter((a) => a.id !== att.id) });
-            const localPath = att.localPath;
-            if (!localPath || !sessionCapturedPathsRef.current.has(localPath)) return;
-            const inBase = Boolean(baseItemRef.current?.attachments?.some((a) => a.localPath === localPath));
-            const stillInDraft = attachments.some((a) => a.id !== att.id && a.localPath === localPath);
-            if (!inBase && !stillInDraft) {
-              sessionCapturedPathsRef.current.delete(localPath);
-              cleanupUnreferencedLocalPaths([localPath]);
-            }
-          }}
+          onRemoveAttachment={(att) => handleRemoveAttachment(att, attachments, patchDraft)}
           onCreateTether={(fromId, toId) => {
             if (isNewDraft) {
               setPendingTetherIds((prev) => (prev.includes(toId) ? prev : [...prev, toId]));
