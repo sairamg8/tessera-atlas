@@ -1,7 +1,9 @@
 use std::fs;
 #[cfg(all(unix, desktop))]
 use std::io::{Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(all(unix, desktop))]
+use std::path::PathBuf;
 #[cfg(desktop)]
 use std::sync::atomic::{AtomicBool, Ordering};
 
