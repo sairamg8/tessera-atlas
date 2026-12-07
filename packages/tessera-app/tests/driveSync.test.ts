@@ -178,3 +178,49 @@ test("refreshLocalOAuthTokenWithStatus flags invalid_grant and 401 as terminal r
     assert.deepEqual(res, { token: null, revoked: false });
   } finally { restoreTransient(); }
 });
+
+test("Action sync uses isolated Tessera Atlas Sync folder and atlas_action_v1.json filename", async () => {
+  const { local, syncState } = fixtures();
+  const urls: string[] = [];
+  let createdFolderName: string | null = null;
+  let uploadedFileMetaName: string | null = null;
+
+  const restore = withFetch((url, init) => {
+    urls.push(url);
+    const method = (init?.method ?? "GET").toUpperCase();
+    if (url.includes("/upload/drive/v3/files") && method === "POST") {
+      const raw = String(init?.body ?? "");
+      assert.ok(raw.includes('"name":"atlas_action_v1.json"'));
+      assert.ok(raw.includes('"parents":["atlas-folder-1"]'));
+      uploadedFileMetaName = "atlas_action_v1.json";
+      return okJson({ id: "action-file-1", headRevisionId: "rev-new" });
+    }
+    if (url.includes("/drive/v3/files?") && url.includes("application%2Fvnd.google-apps.folder")) {
+      return okJson({ files: [] });
+    }
+    if (url.includes("/drive/v3/files?fields=id") && method === "POST") {
+      createdFolderName = JSON.parse(String(init?.body ?? "{}"))?.name ?? null;
+      return okJson({ id: "atlas-folder-1" });
+    }
+    if (url.includes("/drive/v3/files?")) {
+      return okJson({ files: [] });
+    }
+    return new Response("unexpected", { status: 500 });
+  });
+
+  try {
+    const res = await syncWithGoogleDrive({
+      local,
+      syncState: { ...syncState, lastSyncedFileId: null, lastSyncedRevId: null, baseSnapshot: null },
+      accessToken: "tok"
+    });
+    assert.equal(res.status, "synced");
+    assert.equal(res.uploaded, true);
+    assert.equal(createdFolderName, "Tessera Atlas Sync");
+    assert.equal(uploadedFileMetaName, "atlas_action_v1.json");
+    assert.ok(urls.some((u) => u.includes("atlas-folder-1")));
+    assert.equal(urls.some((u) => u.includes("tessera_sync_v1.json")), false);
+  } finally {
+    restore();
+  }
+});

@@ -163,6 +163,7 @@ export async function saveDiskNote(
       pinned: Boolean(note.pinned),
       icon: note.icon ?? null,
       createdAt: note.createdAt ?? Date.now(),
+      updatedAt: note.updatedAt ?? Date.now(),
       trashedAt: note.trashedAt ?? null,
       properties: note.properties ?? {},
     },
@@ -339,6 +340,7 @@ export interface GoogleOAuthStatusDto {
   configSource: string | null;
   clientIdHint: string | null;
   expiresAtMs: number | null;
+  email?: string | null;
 }
 
 export async function getDesktopGoogleOAuthStatus(): Promise<GoogleOAuthStatusDto> {

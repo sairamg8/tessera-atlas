@@ -2,8 +2,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-const CONFIG_DIR = path.join(os.homedir(), ".config", "tessera-flow");
+const CONFIG_DIR = path.join(os.homedir(), ".config", "tessera-atlas");
 const DEFAULT_CREDS_PATH = path.join(CONFIG_DIR, "google_oauth.json");
+const LEGACY_CREDS_PATHS = [
+  path.join(os.homedir(), ".config", "tessera-flow", "google_oauth.json"),
+  path.join(os.homedir(), ".config", "loreweft", "google_oauth.json")
+];
 const TOKENS_PATH = path.join(CONFIG_DIR, "google_tokens.json");
 const DEVICE_SCOPES = "https://www.googleapis.com/auth/drive.file email profile";
 
@@ -38,11 +42,16 @@ function loadDotEnvVars() {
 }
 
 function loadOAuthCredentials() {
-  const credsPath = process.env.TESSERA_GOOGLE_OAUTH_PATH || DEFAULT_CREDS_PATH;
-  if (fs.existsSync(credsPath)) {
+  const candidates = [
+    process.env.TESSERA_GOOGLE_OAUTH_PATH,
+    DEFAULT_CREDS_PATH,
+    ...LEGACY_CREDS_PATHS
+  ].filter(Boolean);
+  for (const credsPath of candidates) {
+    if (!fs.existsSync(credsPath)) continue;
     try {
       const raw = JSON.parse(fs.readFileSync(credsPath, "utf8"));
-      const cfg = raw.installed ?? raw.web;
+      const cfg = raw.installed ?? raw.web ?? raw;
       if (cfg?.client_id && cfg?.client_secret) {
         return {
           clientId: cfg.client_id,
@@ -51,7 +60,7 @@ function loadOAuthCredentials() {
         };
       }
     } catch {
-      // Fall through to env/.env
+      // Fall through to next candidate or env/.env
     }
   }
   const dotEnv = loadDotEnvVars();

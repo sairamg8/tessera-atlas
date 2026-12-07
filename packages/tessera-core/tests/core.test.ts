@@ -377,3 +377,74 @@ test("isValidIsoDate and normalizeIsoDate reject invalid calendar and future dat
   assert.equal(normalizeIsoDate("2026-12-07", "2026-12-06"), null);
   assert.equal(normalizeIsoDate("2026-02-31", "2026-12-06"), null);
 });
+
+test("mergeSnapshots3Way deduplicates concurrent offline TES-# keys and merges whiteboard elements by ID", () => {
+  const base = createBlankSnapshot(1_000);
+  const templateItem = createInitialSnapshot(1_000).items[0]!;
+  const localItem = {
+    ...templateItem,
+    id: "local-item-1",
+    key: "TES-10",
+    title: "Created on Phone Offline",
+    createdAt: 2_000,
+    updatedAt: 2_000
+  };
+  const remoteItem = {
+    ...templateItem,
+    id: "remote-item-2",
+    key: "TES-10",
+    title: "Created on Desktop Offline",
+    createdAt: 3_000,
+    updatedAt: 3_000
+  };
+
+  const localWb = {
+    id: "wb-1",
+    workspaceId: base.workspaces[0]!.id,
+    taskId: "remote-item-2",
+    taskKey: "TES-10",
+    name: "Architecture",
+    sceneJson: JSON.stringify({
+      elements: [{ id: "el-a", version: 1, updated: 2_000 }],
+      files: { f1: { id: "f1" } }
+    }),
+    updatedAt: 2_000
+  };
+  const remoteWb = {
+    id: "wb-1",
+    workspaceId: base.workspaces[0]!.id,
+    taskId: "remote-item-2",
+    taskKey: "TES-10",
+    name: "Architecture",
+    sceneJson: JSON.stringify({
+      elements: [
+        { id: "el-a", version: 2, updated: 3_000 },
+        { id: "el-b", version: 1, updated: 3_000 }
+      ],
+      files: { f2: { id: "f2" } }
+    }),
+    updatedAt: 2_500
+  };
+
+  const res = mergeSnapshots3Way(
+    base,
+    { ...base, items: [localItem], whiteboards: [localWb] },
+    { ...base, items: [remoteItem], whiteboards: [remoteWb] },
+    "auto"
+  );
+
+  const mergedLocal = res.merged.items.find((i) => i.id === "local-item-1");
+  const mergedRemote = res.merged.items.find((i) => i.id === "remote-item-2");
+  assert.equal(mergedLocal?.key, "TES-10");
+  assert.equal(mergedRemote?.key, "TES-11");
+
+  const mergedWb = res.merged.whiteboards.find((w) => w.id === "wb-1");
+  assert.equal(mergedWb?.taskKey, "TES-11");
+  const parsedScene = JSON.parse(mergedWb?.sceneJson || "{}") as {
+    elements: Array<{ id: string; version: number }>;
+    files: Record<string, unknown>;
+  };
+  assert.equal(parsedScene.elements.length, 2);
+  assert.equal(parsedScene.elements.find((e) => e.id === "el-a")?.version, 2);
+  assert.ok(parsedScene.files.f1 && parsedScene.files.f2);
+});

@@ -179,6 +179,22 @@ export function dedupeCanvasBoards(boards: CanvasBoard[]): CanvasBoard[] {
   });
 }
 
+function mergeBoardElements<T extends { id: string }>(
+  localEls: T[],
+  remoteEls: T[],
+  preferRemoteOnTie: boolean
+): T[] {
+  const byId = new Map<string, T>();
+  for (const el of localEls) byId.set(el.id, el);
+  for (const rEl of remoteEls) {
+    const lEl = byId.get(rEl.id);
+    if (!lEl || preferRemoteOnTie) {
+      byId.set(rEl.id, rEl);
+    }
+  }
+  return Array.from(byId.values());
+}
+
 export function mergeCanvasBoardsSafely(
   localBoards: CanvasBoard[],
   remoteBoards?: CanvasBoard[]
@@ -190,9 +206,24 @@ export function mergeCanvasBoardsSafely(
   }
   for (const rb of remoteBoards) {
     const lb = byId.get(rb.id);
-    if (!lb || (rb.updatedAt ?? 0) >= (lb.updatedAt ?? 0)) {
+    if (!lb) {
       byId.set(rb.id, rb);
+      continue;
     }
+    const preferRemote = (rb.updatedAt ?? 0) >= (lb.updatedAt ?? 0);
+    const sameNodes = JSON.stringify(lb.nodes) === JSON.stringify(rb.nodes);
+    const sameEdges = JSON.stringify(lb.edges) === JSON.stringify(rb.edges);
+    if (sameNodes && sameEdges) {
+      byId.set(rb.id, preferRemote ? rb : lb);
+      continue;
+    }
+    // Preserve distinct nodes/edges added concurrently on separate devices
+    byId.set(rb.id, {
+      ...(preferRemote ? rb : lb),
+      nodes: mergeBoardElements(lb.nodes ?? [], rb.nodes ?? [], preferRemote),
+      edges: mergeBoardElements(lb.edges ?? [], rb.edges ?? [], preferRemote),
+      updatedAt: Math.max(lb.updatedAt ?? 0, rb.updatedAt ?? 0),
+    });
   }
   return dedupeCanvasBoards(Array.from(byId.values()));
 }
@@ -204,7 +235,12 @@ export function mergeCollectionsSafely(
   if (!remoteCols || remoteCols.length === 0) return localCols;
   const byId = new Map<string, SavedCollection>();
   for (const lc of localCols) byId.set(lc.id, lc);
-  for (const rc of remoteCols) byId.set(rc.id, rc);
+  for (const rc of remoteCols) {
+    const lc = byId.get(rc.id);
+    if (!lc || (rc.updatedAt ?? 0) >= (lc.updatedAt ?? 0)) {
+      byId.set(rc.id, rc);
+    }
+  }
   return Array.from(byId.values());
 }
 
@@ -295,13 +331,40 @@ export function mergeWorkspaceManifestRecord(
   try {
     const parsed = JSON.parse(manifestJson) as Partial<WorkspaceRecord>;
     const mergedDeleted = mergeDeletedNotesMaps(target.deletedNotes, parsed.deletedNotes);
+    const mergedDeletedBoards = mergeDeletedNotesMaps(target.deletedBoards, parsed.deletedBoards);
+    const mergedDeletedCollections = mergeDeletedNotesMaps(
+      target.deletedCollections,
+      parsed.deletedCollections
+    );
+    const mergedDeletedFolders = mergeDeletedNotesMaps(target.deletedFolders, parsed.deletedFolders);
+    const mergedDeletedAttachments = mergeDeletedNotesMaps(
+      target.deletedAttachments,
+      parsed.deletedAttachments
+    );
+    const mergedBaseHashes = {
+      ...(target.baseNoteHashes ?? {}),
+      ...(parsed.baseNoteHashes ?? {}),
+    };
     const maxResetAt = Math.max(target.resetAt ?? 0, parsed.resetAt ?? 0);
     const maxSyncedAt = Math.max(target.lastSyncedAt ?? 0, parsed.lastSyncedAt ?? 0);
+    const maxPendingDeltas = Math.max(target.pendingDeltas ?? 0, parsed.pendingDeltas ?? 0);
     return {
       ...target,
       ...(Object.keys(mergedDeleted).length > 0 ? { deletedNotes: mergedDeleted } : {}),
+      ...(Object.keys(mergedDeletedBoards).length > 0 ? { deletedBoards: mergedDeletedBoards } : {}),
+      ...(Object.keys(mergedDeletedCollections).length > 0
+        ? { deletedCollections: mergedDeletedCollections }
+        : {}),
+      ...(Object.keys(mergedDeletedFolders).length > 0
+        ? { deletedFolders: mergedDeletedFolders }
+        : {}),
+      ...(Object.keys(mergedDeletedAttachments).length > 0
+        ? { deletedAttachments: mergedDeletedAttachments }
+        : {}),
+      ...(Object.keys(mergedBaseHashes).length > 0 ? { baseNoteHashes: mergedBaseHashes } : {}),
       ...(maxResetAt > 0 ? { resetAt: maxResetAt } : {}),
       ...(maxSyncedAt > 0 ? { lastSyncedAt: maxSyncedAt } : {}),
+      ...(maxPendingDeltas > 0 ? { pendingDeltas: maxPendingDeltas } : {}),
     };
   } catch {
     return target;
@@ -356,6 +419,7 @@ export function parseCollectionsFromDisk(collectionsJson: string | null): SavedC
 }
 
 export function buildSnapshotFromState(s: VaultStore): WorkspaceSnapshotData {
+  const ws = s.workspaces.find((w) => w.id === s.activeWorkspaceId);
   return {
     workspaceId: s.activeWorkspaceId,
     notes: s.notes,
@@ -367,7 +431,9 @@ export function buildSnapshotFromState(s: VaultStore): WorkspaceSnapshotData {
     savedCollections: s.savedCollections,
     attachments: s.attachments,
     lastSyncedAt: s.sync.lastSyncedAt,
+    pendingDeltas: s.sync.pendingDeltas,
     deletedNotes: s.deletedNotes,
+    ...(ws?.baseNoteHashes ? { baseNoteHashes: ws.baseNoteHashes } : {}),
     resetAt: s.resetAt,
     updatedAt: Date.now(),
   };

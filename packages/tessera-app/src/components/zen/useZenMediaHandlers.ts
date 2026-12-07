@@ -1,6 +1,7 @@
 import { useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import type { Attachment, MediaSettings, TesseraItem } from "@tessera/core";
 import { createLocalId } from "../../services/createLocalId";
+import { idbSaveBlob } from "../../services/idbStore";
 import {
   captureNativeMedia,
   deleteAndroidMediaFile,
@@ -8,6 +9,19 @@ import {
   normalizeMediaSettings,
   pickNativeFiles,
 } from "../../services/storage";
+
+async function hashDataUrlSha256(dataUrl: string): Promise<string | null> {
+  if (typeof crypto === "undefined" || !crypto.subtle) return null;
+  try {
+    const bytes = new TextEncoder().encode(dataUrl);
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    return Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+  } catch {
+    return null;
+  }
+}
 
 interface UseZenMediaHandlersArgs {
   allItems: TesseraItem[];
@@ -79,6 +93,7 @@ export function useZenMediaHandlers({
     const activeDraft = draftRef.current;
     if (!activeDraft || !files || !files.length) return;
     const MAX_PREVIEW_BYTES = 1_500_000;
+    const MAX_IDB_BLOB_BYTES = 25_000_000;
     const targetDraftId = activeDraft.id;
     const fileArr = Array.from(files);
     const readOne = (file: File) =>
@@ -90,12 +105,27 @@ export function useZenMediaHandlers({
           type: file.type,
           source,
         };
-        if (file.size > MAX_PREVIEW_BYTES) {
+        if (file.size > MAX_IDB_BLOB_BYTES) {
           resolve({ ...metadata, dataUrl: null });
           return;
         }
         const reader = new FileReader();
-        reader.onload = () => resolve({ ...metadata, dataUrl: String(reader.result || "") || null });
+        reader.onload = async () => {
+          const dataUrl = String(reader.result || "") || null;
+          if (!dataUrl) {
+            resolve({ ...metadata, dataUrl: null });
+            return;
+          }
+          const blobHash = await hashDataUrlSha256(dataUrl);
+          if (blobHash) {
+            await idbSaveBlob(blobHash, dataUrl);
+          }
+          resolve({
+            ...metadata,
+            dataUrl: file.size <= MAX_PREVIEW_BYTES ? dataUrl : null,
+            ...(blobHash ? { blobHash } : {})
+          });
+        };
         reader.onerror = () => resolve(null);
         reader.onabort = () => resolve(null);
         try {
@@ -107,7 +137,7 @@ export function useZenMediaHandlers({
     void Promise.all(fileArr.map(readOne)).then((results) => {
       if (!isOpenRef.current || draftRef.current?.id !== targetDraftId) return;
       const added = results.filter((att): att is Attachment => att !== null);
-      const stubCount = added.filter((att) => !att.dataUrl && !att.localPath).length;
+      const stubCount = added.filter((att) => !att.dataUrl && !att.localPath && !att.blobHash).length;
       const failedCount = fileArr.length - added.length;
       if (added.length) {
         setDraft((current) =>

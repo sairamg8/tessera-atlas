@@ -1,4 +1,5 @@
 import {
+  computeNoteContentDigest,
   mergeNotesSafely,
   PassphraseRequiredError,
   pullBlobFromDrive,
@@ -254,7 +255,8 @@ export async function executePullFromGoogleDrive(
       remoteNotesForMerge,
       preDiskState.sync.lastSyncedAt,
       mergedDeleted,
-      effectiveResetAt > 0 ? effectiveResetAt : null
+      effectiveResetAt > 0 ? effectiveResetAt : null,
+      activeWs?.baseNoteHashes ?? {}
     );
     const merged = rawMerged.filter((n) => {
       if (remoteOverridesLocalReset && n.updatedAt <= remoteResetAt) {
@@ -352,12 +354,18 @@ export async function executePullFromGoogleDrive(
     }
 
     const syncedAt = Date.now();
+    const syncedBaseHashes: Record<string, string> = {};
+    for (const note of merged) {
+      syncedBaseHashes[note.id] = computeNoteContentDigest(note);
+    }
     const updatedWsList = preDiskState.workspaces.map((w) =>
       w.id === expectedWsId
         ? {
             ...w,
             lastSyncedAt: syncedAt,
+            pendingDeltas: 0,
             deletedNotes: mergedDeleted,
+            baseNoteHashes: syncedBaseHashes,
             resetAt: latestResetAt > 0 ? latestResetAt : null,
           }
         : w
@@ -428,7 +436,8 @@ export async function executePullFromGoogleDrive(
               [remoteNote],
               preDiskState.sync.lastSyncedAt,
               finalDeleted,
-              latestResetAt > 0 ? latestResetAt : null
+              latestResetAt > 0 ? latestResetAt : null,
+              activeWs?.baseNoteHashes ?? {}
             );
             for (const rn of remerged.merged) {
               mergedById.set(rn.id, rn);
@@ -530,7 +539,14 @@ export async function executePullFromGoogleDrive(
         : liveFinal[0]?.id ?? finalNotes[0]?.id ?? "";
 
       const nextWsList = updatedWsList.map((w) =>
-        w.id === expectedWsId ? { ...w, deletedNotes: finalDeleted } : w
+        w.id === expectedWsId
+          ? {
+              ...w,
+              deletedNotes: finalDeleted,
+              pendingDeltas: remainingDeltas,
+              baseNoteHashes: syncedBaseHashes,
+            }
+          : w
       );
 
       return {

@@ -49,7 +49,34 @@ export function useSyncModalController(open: boolean, onClose: () => void) {
   const [showAdvancedOAuth, setShowAdvancedOAuth] = useState(false);
   const [clientIdInput, setClientIdInput] = useState("");
   const [clientSecretInput, setClientSecretInput] = useState("");
-  const [deviceFlow, setDeviceFlow] = useState<DeviceFlowStartDto | null>(null);
+  const PENDING_FLOW_KEY = "atlas_pending_device_oauth_v1";
+  const [deviceFlow, setDeviceFlow] = useState<(DeviceFlowStartDto & { deadlineMs?: number }) | null>(() => {
+    try {
+      const raw = localStorage.getItem(PENDING_FLOW_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as DeviceFlowStartDto & { deadlineMs?: number };
+      if (parsed?.deviceCode && parsed?.userCode && (!parsed.deadlineMs || parsed.deadlineMs > Date.now())) {
+        return parsed;
+      }
+      localStorage.removeItem(PENDING_FLOW_KEY);
+    } catch {
+      // Ignore invalid persisted device flow
+    }
+    return null;
+  });
+  const persistDeviceFlow = (flow: DeviceFlowStartDto | null) => {
+    if (!flow) {
+      setDeviceFlow(null);
+      try { localStorage.removeItem(PENDING_FLOW_KEY); } catch { /* ignore */ }
+      return;
+    }
+    const stamped = {
+      ...flow,
+      deadlineMs: Date.now() + Math.max(60, flow.expiresIn || 600) * 1000,
+    };
+    setDeviceFlow(stamped);
+    try { localStorage.setItem(PENDING_FLOW_KEY, JSON.stringify(stamped)); } catch { /* ignore */ }
+  };
   const fileInputRef = useRef<HTMLInputElement>(null);
   const passphraseRef = useRef(passphrase);
   passphraseRef.current = passphrase;
@@ -106,26 +133,30 @@ export function useSyncModalController(open: boolean, onClose: () => void) {
         if (res.status === "authorized" && res.accessToken) {
           setToken(res.accessToken);
           configureSyncCredentials(res.accessToken, passphraseRef.current);
-          setDeviceFlow(null);
+          persistDeviceFlow(null);
           const status = await getDesktopGoogleOAuthStatus();
           setOauthStatus(status);
           atlasBus.emit("oauth-changed", {
             source: "loreweft",
             connected: true,
             accessToken: res.accessToken,
+            email: status.email ?? undefined,
           });
           setFeedback({ ok: true, text: "Google Drive connected! Automatic sync started." });
           void Promise.all([syncWithGoogleDrive("connect"), atlasBus.syncTessera()]).then(
-            ([syncRes]) => {
+            ([syncRes, tRes]) => {
               if (syncRes && !syncRes.skipped) {
-                setFeedback({ ok: syncRes.ok, text: syncRes.message });
+                setFeedback({
+                  ok: syncRes.ok && (!tRes || tRes.ok),
+                  text: tRes && !tRes.ok ? `Knowledge: ${syncRes.message} · Action: ${tRes.message}` : syncRes.message,
+                });
               }
             }
           );
           return;
         }
         if (res.status === "error") {
-          setDeviceFlow(null);
+          persistDeviceFlow(null);
           setFeedback({ ok: false, text: res.error || "Google authorization failed." });
           return;
         }
@@ -159,7 +190,7 @@ export function useSyncModalController(open: boolean, onClose: () => void) {
     try {
       if (androidNative) {
         const flow = await startDeviceGoogleSignIn();
-        setDeviceFlow(flow);
+        persistDeviceFlow(flow);
         copyTextWithNativeFallback(flow.userCode);
         openAndroidExternalUrl(flow.verificationUrl);
         setFeedback({
@@ -171,17 +202,22 @@ export function useSyncModalController(open: boolean, onClose: () => void) {
         const accessToken = await signInDesktopGoogleDrive();
         setToken(accessToken);
         configureSyncCredentials(accessToken, passphrase);
-        await refreshOAuthStatus();
+        const status = await getDesktopGoogleOAuthStatus();
+        setOauthStatus(status);
         atlasBus.emit("oauth-changed", {
           source: "loreweft",
           connected: true,
           accessToken,
+          email: status.email ?? undefined,
         });
         setFeedback({ ok: true, text: "Signed in to Google Drive! Automatic sync started." });
         void Promise.all([syncWithGoogleDrive("connect"), atlasBus.syncTessera()]).then(
-          ([syncRes]) => {
+          ([syncRes, tRes]) => {
             if (syncRes && !syncRes.skipped) {
-              setFeedback({ ok: syncRes.ok, text: syncRes.message });
+              setFeedback({
+                ok: syncRes.ok && (!tRes || tRes.ok),
+                text: tRes && !tRes.ok ? `Knowledge: ${syncRes.message} · Action: ${tRes.message}` : syncRes.message,
+              });
             }
           }
         );
@@ -198,7 +234,7 @@ export function useSyncModalController(open: boolean, onClose: () => void) {
     try {
       await disconnectDesktopGoogleDrive();
       setToken("");
-      setDeviceFlow(null);
+      persistDeviceFlow(null);
       disconnectGoogleDrive();
       await refreshOAuthStatus();
       atlasBus.emit("oauth-changed", {

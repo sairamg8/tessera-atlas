@@ -1,11 +1,18 @@
 import {
+  ATLAS_ACTION_BLOB_PREFIX,
+  ATLAS_ACTION_SYNC_FILENAME,
   GOOGLE_DRIVE_FILES_API,
   GOOGLE_DRIVE_UPLOAD_API,
+  buildAppDataDriveNameQuery,
   buildDriveMultipartBody,
-  createDriveAuthedFetch
+  buildParentedDriveNameQuery,
+  createDriveAuthedFetch,
+  ensureAtlasDriveFolderId,
+  type DriveFetch
 } from "@atlas/shared";
 import { isSnapshotEquivalent, mergeSnapshots3Way, sanitizeSnapshot } from "@tessera/core";
 import type { ConflictPolicy, PersistedSyncState, SyncConflict, SyncDirectionStats, TesseraSnapshot } from "@tessera/core";
+import { idbGetBlob, idbSaveBlob } from "./idbStore.ts";
 
 export interface DriveSyncResult {
   status: "synced" | "conflicts" | "retry_conflict" | "local_preview";
@@ -18,12 +25,74 @@ export interface DriveSyncResult {
   uploaded: boolean;
 }
 
+async function syncActionBlobs(
+  authedFetch: DriveFetch,
+  snapshot: TesseraSnapshot,
+  useAppData: boolean,
+  folderId: string | null
+): Promise<void> {
+  if (typeof indexedDB === "undefined") return;
+  const blobHashes = new Set<string>();
+  for (const item of snapshot.items) {
+    if (item.deletedAt) continue;
+    for (const att of item.attachments ?? []) {
+      if (att.blobHash && typeof att.blobHash === "string") {
+        blobHashes.add(att.blobHash);
+      }
+    }
+  }
+  if (blobHashes.size === 0) return;
+
+  for (const hash of blobHashes) {
+    const fileName = `${ATLAS_ACTION_BLOB_PREFIX}${hash}.json`;
+    const query = useAppData || !folderId
+      ? buildAppDataDriveNameQuery(fileName)
+      : buildParentedDriveNameQuery(fileName, folderId);
+    const spaces = useAppData ? "appDataFolder" : "drive";
+
+    const listRes = await authedFetch(
+      `${GOOGLE_DRIVE_FILES_API}?spaces=${spaces}&q=${encodeURIComponent(query)}&fields=files(id)`
+    );
+    if (!listRes.ok) continue;
+    const listData = (await listRes.json()) as { files?: Array<{ id: string }> };
+    const existingBlobId = listData.files?.[0]?.id ?? null;
+    const localDataUrl = await idbGetBlob(hash);
+
+    if (localDataUrl && !existingBlobId) {
+      const metadata = useAppData || !folderId
+        ? { name: fileName, parents: ["appDataFolder"] }
+        : { name: fileName, parents: [folderId] };
+      const { contentTypeHeader, body } = buildDriveMultipartBody(
+        metadata,
+        JSON.stringify({ hash, dataUrl: localDataUrl }),
+        { boundaryPrefix: "tessera_blob" }
+      );
+      await authedFetch(
+        `${GOOGLE_DRIVE_UPLOAD_API}?uploadType=multipart&fields=id`,
+        {
+          method: "POST",
+          headers: { "Content-Type": contentTypeHeader },
+          body
+        }
+      );
+    } else if (!localDataUrl && existingBlobId) {
+      const dlRes = await authedFetch(`${GOOGLE_DRIVE_FILES_API}/${existingBlobId}?alt=media`);
+      if (!dlRes.ok) continue;
+      const parsed = (await dlRes.json().catch(() => null)) as { dataUrl?: unknown } | null;
+      if (parsed && typeof parsed.dataUrl === "string" && parsed.dataUrl) {
+        await idbSaveBlob(hash, parsed.dataUrl);
+      }
+    }
+  }
+}
+
 /**
- * Optimistic-concurrency 3-way Drive sync (`drive.file` primary with `appDataFolder` fallback):
+ * Optimistic-concurrency 3-way Drive sync inside `"Tessera Atlas Sync"` (`drive.file` primary with `appDataFolder` fallback):
  * - Checks `headRevisionId` & `ETag` (`If-Match`) to prevent concurrent multi-device overwrites.
  * - Uses `isSnapshotEquivalent` to skip redundant PATCH uploads on clean pulls.
  * - Never pushes conflicted items over remote when `conflicts.length > 0`.
  * - Retries once on 401 when `refreshToken` callback is supplied.
+ * - Syncs large content-addressed Action attachment blobs (`atlas-action-blob-<hash>.json`) into IndexedDB.
  */
 export async function syncWithGoogleDrive(params: {
   local: TesseraSnapshot;
@@ -53,13 +122,43 @@ export async function syncWithGoogleDrive(params: {
   const authedFetch = createDriveAuthedFetch(token, refreshToken);
 
   let useAppData = false;
-  let listRes = await authedFetch(
-    `${GOOGLE_DRIVE_FILES_API}?spaces=drive&q=name%3D'tessera_sync_v1.json'%20and%20trashed%3Dfalse&orderBy=modifiedTime%20desc&fields=files(id,name,headRevisionId,modifiedTime)`
-  );
-  if (listRes.status === 403) {
+  let folderId: string | null = null;
+  let listRes: Response;
+  try {
+    const ensuredId = await ensureAtlasDriveFolderId(authedFetch);
+    if (ensuredId) {
+      folderId = ensuredId;
+      const parentedQuery = buildParentedDriveNameQuery(ATLAS_ACTION_SYNC_FILENAME, ensuredId);
+      listRes = await authedFetch(
+        `${GOOGLE_DRIVE_FILES_API}?spaces=drive&q=${encodeURIComponent(parentedQuery)}&orderBy=modifiedTime%20desc&fields=files(id,name,headRevisionId,modifiedTime)`
+      );
+    } else {
+      useAppData = true;
+      folderId = null;
+      const appDataQuery = buildAppDataDriveNameQuery(ATLAS_ACTION_SYNC_FILENAME);
+      listRes = await authedFetch(
+        `${GOOGLE_DRIVE_FILES_API}?spaces=appDataFolder&q=${encodeURIComponent(appDataQuery)}&fields=files(id,name,headRevisionId,modifiedTime)`
+      );
+    }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (!msg.includes("(403)")) {
+      throw err;
+    }
     useAppData = true;
+    folderId = null;
+    const appDataQuery = buildAppDataDriveNameQuery(ATLAS_ACTION_SYNC_FILENAME);
     listRes = await authedFetch(
-      `${GOOGLE_DRIVE_FILES_API}?spaces=appDataFolder&q=name%3D'tessera_sync_v1.json'&fields=files(id,name,headRevisionId,modifiedTime)`
+      `${GOOGLE_DRIVE_FILES_API}?spaces=appDataFolder&q=${encodeURIComponent(appDataQuery)}&fields=files(id,name,headRevisionId,modifiedTime)`
+    );
+  }
+
+  if (listRes.status === 403 && !useAppData) {
+    useAppData = true;
+    folderId = null;
+    const appDataQuery = buildAppDataDriveNameQuery(ATLAS_ACTION_SYNC_FILENAME);
+    listRes = await authedFetch(
+      `${GOOGLE_DRIVE_FILES_API}?spaces=appDataFolder&q=${encodeURIComponent(appDataQuery)}&fields=files(id,name,headRevisionId,modifiedTime)`
     );
   }
   if (!listRes.ok) throw new Error(`Drive list failed (${listRes.status})`);
@@ -68,12 +167,13 @@ export async function syncWithGoogleDrive(params: {
     files?: Array<{ id: string; headRevisionId?: string; modifiedTime?: string }>;
   };
   if (!useAppData && !listData.files?.length) {
+    const appDataQuery = buildAppDataDriveNameQuery(ATLAS_ACTION_SYNC_FILENAME);
     const appDataRes = await authedFetch(
-      `${GOOGLE_DRIVE_FILES_API}?spaces=appDataFolder&q=name%3D'tessera_sync_v1.json'&fields=files(id,name,headRevisionId,modifiedTime)`
+      `${GOOGLE_DRIVE_FILES_API}?spaces=appDataFolder&q=${encodeURIComponent(appDataQuery)}&fields=files(id,name,headRevisionId,modifiedTime)`
     );
     if (!appDataRes.ok) throw new Error(`Drive appDataFolder list failed (${appDataRes.status})`);
     const appData = (await appDataRes.json()) as typeof listData;
-    if (appData.files?.length) { useAppData = true; listData = appData; }
+    if (appData.files?.length) { useAppData = true; folderId = null; listData = appData; }
   }
 
   const fileMeta = listData.files?.[0];
@@ -173,12 +273,27 @@ export async function syncWithGoogleDrive(params: {
 
   // Skip upload if Drive already holds an equivalent snapshot (clean Cloud -> Local pull or idle check)
   if (existingFileId && remoteSnapshot && isSnapshotEquivalent(remoteSnapshot, merged)) {
+    await syncActionBlobs(authedFetch, merged, useAppData, folderId);
     return {
       status: "synced",
       merged,
       remoteSnapshot,
       remoteFileId: existingFileId,
       remoteRevId,
+      conflicts: [],
+      stats,
+      uploaded: false
+    };
+  }
+
+  // Respect uploadIfClean=false on fresh cloud when local has zero edits relative to synced seq
+  if (!existingFileId && params.uploadIfClean === false && syncState.localSeq === syncState.lastSyncedSeq) {
+    return {
+      status: "synced",
+      merged,
+      remoteSnapshot: null,
+      remoteFileId: null,
+      remoteRevId: null,
       conflicts: [],
       stats,
       uploaded: false
@@ -232,11 +347,13 @@ export async function syncWithGoogleDrive(params: {
     }
   }
 
+  await syncActionBlobs(authedFetch, merged, useAppData, folderId);
+
   const metadata = existingFileId
-    ? { name: "tessera_sync_v1.json" }
-    : useAppData
-    ? { name: "tessera_sync_v1.json", parents: ["appDataFolder"] }
-    : { name: "tessera_sync_v1.json" };
+    ? { name: ATLAS_ACTION_SYNC_FILENAME }
+    : useAppData || !folderId
+    ? { name: ATLAS_ACTION_SYNC_FILENAME, parents: ["appDataFolder"] }
+    : { name: ATLAS_ACTION_SYNC_FILENAME, parents: [folderId] };
   const { contentTypeHeader, body } = buildDriveMultipartBody(metadata, JSON.stringify(merged), {
     boundaryPrefix: "tessera"
   });

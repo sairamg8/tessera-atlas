@@ -25,8 +25,13 @@ pub fn oauth_google_status() -> GoogleOAuthStatusDto {
     let connected = tokens
         .as_ref()
         .map(|t| {
-            !t.access_token.is_empty()
-                && (t.refresh_token.is_some() || t.expires_at_ms > unix_now_ms() + 30_000)
+            let has_refresh = t
+                .refresh_token
+                .as_deref()
+                .map(|rt| !rt.is_empty())
+                .unwrap_or(false);
+            let has_valid_access = !t.access_token.is_empty() && t.expires_at_ms > unix_now_ms() + 30_000;
+            has_refresh || has_valid_access
         })
         .unwrap_or(false);
 
@@ -35,7 +40,8 @@ pub fn oauth_google_status() -> GoogleOAuthStatusDto {
         connected,
         config_source: cfg.as_ref().map(|c| c.source.clone()),
         client_id_hint: cfg.as_ref().map(|c| hint_client_id(&c.client_id)),
-        expires_at_ms: tokens.map(|t| t.expires_at_ms),
+        expires_at_ms: tokens.as_ref().map(|t| t.expires_at_ms),
+        email: tokens.and_then(|t| t.email),
     }
 }
 
@@ -112,7 +118,7 @@ pub async fn oauth_google_device_poll(device_code: String) -> Result<DeviceFlowP
             });
         }
     };
-    let res = poll_device_flow(&cfg, &device_code, false).await?;
+    let res = poll_device_flow(&cfg, &device_code, true).await?;
     Ok(DeviceFlowPollDto {
         status: res.status,
         access_token: res.access_token,
@@ -124,14 +130,23 @@ pub async fn oauth_google_device_poll(device_code: String) -> Result<DeviceFlowP
 pub fn tessera_oauth_google_status() -> LocalOAuthStatus {
     let creds = resolve_oauth_config();
     let saved = load_tokens();
+    let has_valid_session = saved
+        .as_ref()
+        .map(|t| {
+            let has_refresh = t
+                .refresh_token
+                .as_deref()
+                .map(|rt| !rt.is_empty())
+                .unwrap_or(false);
+            let has_valid_access =
+                !t.access_token.is_empty() && t.expires_at_ms > unix_now_ms() + 30_000;
+            has_refresh || has_valid_access
+        })
+        .unwrap_or(false);
     LocalOAuthStatus {
         configured: creds.is_some(),
         client_id: creds.map(|c| c.client_id),
-        has_refresh_token: saved
-            .as_ref()
-            .and_then(|t| t.refresh_token.as_deref())
-            .map(|rt| !rt.is_empty())
-            .unwrap_or(false),
+        has_refresh_token: has_valid_session,
         email: saved.and_then(|t| t.email),
     }
 }
@@ -202,9 +217,16 @@ pub async fn tessera_oauth_google_device_poll(
 
 #[tauri::command]
 pub async fn tessera_oauth_google_token() -> Result<OAuthTokenResult, String> {
+    let saved = load_tokens().ok_or_else(|| "Not signed in to Google Drive".to_string())?;
+    if !saved.access_token.is_empty() && saved.expires_at_ms > unix_now_ms() + 60_000 {
+        return Ok(OAuthTokenResult {
+            access_token: saved.access_token,
+            expires_at: saved.expires_at_ms,
+            email: saved.email,
+        });
+    }
     let cfg = resolve_oauth_config()
         .ok_or_else(|| "Not signed in to Google Drive".to_string())?;
-    let saved = load_tokens().ok_or_else(|| "Not signed in to Google Drive".to_string())?;
     let refresh_token = saved
         .refresh_token
         .filter(|s| !s.is_empty())

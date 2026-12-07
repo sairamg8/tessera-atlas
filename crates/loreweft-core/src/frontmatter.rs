@@ -11,6 +11,7 @@ pub struct NoteFrontmatter {
     pub pinned: bool,
     pub icon: Option<String>,
     pub created_at: Option<u64>,
+    pub updated_at: Option<u64>,
     pub trashed_at: Option<u64>,
     pub extra: BTreeMap<String, String>,
 }
@@ -151,6 +152,7 @@ pub fn parse_note(raw: &str, fallback_id: &str, fallback_title: &str) -> ParsedN
         pinned: false,
         icon: None,
         created_at: None,
+        updated_at: None,
         trashed_at: None,
         extra: BTreeMap::new(),
     };
@@ -234,6 +236,11 @@ pub fn parse_note(raw: &str, fallback_id: &str, fallback_title: &str) -> ParsedN
                                 fm.created_at = Some(ts);
                             }
                         }
+                        "updatedAt" | "updated_at" => {
+                            if let Ok(ts) = unquote_yaml(val).parse::<u64>() {
+                                fm.updated_at = Some(ts);
+                            }
+                        }
                         "trashedAt" | "trashed_at" => {
                             let u = unquote_yaml(val);
                             if u != "null" && !u.is_empty() {
@@ -307,6 +314,9 @@ pub fn serialize_note(note: &ParsedNote) -> String {
     if let Some(created_at) = note.frontmatter.created_at {
         out.push_str(&format!("createdAt: {}\n", created_at));
     }
+    if let Some(updated_at) = note.frontmatter.updated_at {
+        out.push_str(&format!("updatedAt: {}\n", updated_at));
+    }
     if let Some(trashed_at) = note.frontmatter.trashed_at {
         out.push_str(&format!("trashedAt: {}\n", trashed_at));
     }
@@ -315,7 +325,18 @@ pub fn serialize_note(note: &ParsedNote) -> String {
         if clean_k.is_empty()
             || matches!(
                 clean_k.as_str(),
-                "id" | "title" | "status" | "tags" | "favorite" | "pinned" | "icon" | "createdAt" | "trashedAt"
+                "id" | "title"
+                    | "status"
+                    | "tags"
+                    | "favorite"
+                    | "pinned"
+                    | "icon"
+                    | "createdAt"
+                    | "created_at"
+                    | "updatedAt"
+                    | "updated_at"
+                    | "trashedAt"
+                    | "trashed_at"
             )
         {
             continue;
@@ -336,7 +357,7 @@ mod tests {
 
     #[test]
     fn round_trip_frontmatter_with_colons_crlf_and_metadata() {
-        let raw = "---\r\nid: 01JE5X9K2M\r\ntitle: \"Loreweft: Architecture #1\"\r\nstatus: in-progress\r\ntags:\r\n  - architecture\r\n  - \"#local-first\"\r\nfavorite: true\r\npinned: true\r\nicon: \"🧭\"\r\ncreatedAt: 1700000000000\r\npriority: high\r\n---\r\n\r\n## Vision\r\nOffline first.\r\n";
+        let raw = "---\r\nid: 01JE5X9K2M\r\ntitle: \"Loreweft: Architecture #1\"\r\nstatus: in-progress\r\ntags:\r\n  - architecture\r\n  - \"#local-first\"\r\nfavorite: true\r\npinned: true\r\nicon: \"🧭\"\r\ncreatedAt: 1700000000000\r\nupdatedAt: 1700000005555\r\npriority: high\r\n---\r\n\r\n## Vision\r\nOffline first.\r\n";
         let parsed = parse_note(raw, "fallback", "Untitled");
         assert_eq!(parsed.frontmatter.id, "01JE5X9K2M");
         assert_eq!(parsed.frontmatter.title, "Loreweft: Architecture #1");
@@ -349,6 +370,7 @@ mod tests {
         assert!(parsed.frontmatter.pinned);
         assert_eq!(parsed.frontmatter.icon.as_deref(), Some("🧭"));
         assert_eq!(parsed.frontmatter.created_at, Some(1700000000000));
+        assert_eq!(parsed.frontmatter.updated_at, Some(1700000005555));
         assert_eq!(
             parsed.frontmatter.extra.get("priority").map(String::as_str),
             Some("high")
@@ -386,6 +408,7 @@ mod tests {
                 pinned: false,
                 icon: None,
                 created_at: None,
+                updated_at: Some(1700000001234),
                 trashed_at: None,
                 extra,
             },

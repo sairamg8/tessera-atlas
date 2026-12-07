@@ -387,6 +387,7 @@ mod tests {
                 pinned: false,
                 icon: Some("📝".into()),
                 created_at: Some(12345),
+                updated_at: Some(12346),
                 trashed_at: None,
                 extra: BTreeMap::new(),
             },

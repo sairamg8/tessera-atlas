@@ -20,7 +20,13 @@ export interface WorkspaceRecord {
   createdAt: number;
   lastOpenedAt: number;
   lastSyncedAt?: number | null;
+  pendingDeltas?: number;
   deletedNotes?: Record<string, number>;
+  deletedBoards?: Record<string, number>;
+  deletedCollections?: Record<string, number>;
+  deletedFolders?: Record<string, number>;
+  deletedAttachments?: Record<string, number>;
+  baseNoteHashes?: Record<string, string>;
   resetAt?: number | null;
 }
 
@@ -144,6 +150,7 @@ export interface SavedCollection {
   filterQuery?: string;
   onlyFavorites?: boolean;
   viewMode: "table" | "kanban";
+  updatedAt?: number;
 }
 
 export interface WorkspaceSnapshotData {
@@ -157,7 +164,13 @@ export interface WorkspaceSnapshotData {
   savedCollections: SavedCollection[];
   attachments: VaultAttachment[];
   lastSyncedAt?: number | null;
+  pendingDeltas?: number;
   deletedNotes?: Record<string, number>;
+  deletedBoards?: Record<string, number>;
+  deletedCollections?: Record<string, number>;
+  deletedFolders?: Record<string, number>;
+  deletedAttachments?: Record<string, number>;
+  baseNoteHashes?: Record<string, string>;
   resetAt?: number | null;
   updatedAt: number;
 }

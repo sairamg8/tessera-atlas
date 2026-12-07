@@ -36,6 +36,7 @@ export interface Attachment {
   size: number;
   type: string;
   dataUrl?: string | null;
+  blobHash?: string | null;
   localPath?: string | null;
   source?: "file" | "photo" | "video";
   thumbnailDataUrl?: string | null;

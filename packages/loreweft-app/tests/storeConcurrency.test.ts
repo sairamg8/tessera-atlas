@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createStore } from "zustand/vanilla";
 import {
+  getEncryptedBlobFilename,
   getWorkspaceSnapshotFilename,
   packVaultEnvelope,
 } from "../src/lib/gdriveSync.ts";
@@ -693,7 +694,7 @@ test("executePullFromGoogleDrive preserves concurrent local edits across Drive d
   const phaseCStarted = deferred();
 
   const snapshotFilename = getWorkspaceSnapshotFilename(wsId);
-  const blobFilename = `loreweft-blob-${blobHash}.enc`;
+  const blobFilename = getEncryptedBlobFilename(blobHash);
 
   const idb = installMemoryIndexedDb({
     onRecordPut: async (record) => {

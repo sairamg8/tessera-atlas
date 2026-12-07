@@ -150,13 +150,59 @@ export async function getAndroidMediaStorageInfo(
 }
 
 export async function deleteAndroidMediaFile(localPath: string): Promise<boolean> {
+  if (!localPath) return false;
+  const invoke = getTauriInvoke();
+  if (invoke) {
+    try {
+      await invoke("tessera_delete_media_file", { path: localPath });
+      return true;
+    } catch {
+      // Fall through to plugin check
+    }
+  }
   const plugin = getCapacitorNativePlugin();
-  if (!plugin?.deleteManagedMediaFile || !localPath) return false;
+  if (!plugin?.deleteManagedMediaFile) return false;
   try {
     const res = await plugin.deleteManagedMediaFile({ localPath });
     return Boolean(res?.ok);
   } catch {
     return false;
+  }
+}
+
+export async function saveNativeMediaFile(
+  folderName: string,
+  fileName: string,
+  base64Data: string,
+  hideFromGallery = true
+): Promise<string | null> {
+  const invoke = getTauriInvoke();
+  if (!invoke) return null;
+  try {
+    return await invoke<string>("tessera_save_media_file", {
+      folderName,
+      fileName,
+      base64Data,
+      hideFromGallery,
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function readNativeMediaDataUrl(
+  localPath: string,
+  mimeType = "application/octet-stream"
+): Promise<string | null> {
+  if (!localPath) return null;
+  const invoke = getTauriInvoke();
+  if (!invoke) return null;
+  try {
+    const b64 = await invoke<string>("tessera_read_media_file_b64", { path: localPath });
+    if (!b64) return null;
+    return `data:${mimeType || "application/octet-stream"};base64,${b64}`;
+  } catch {
+    return null;
   }
 }
 

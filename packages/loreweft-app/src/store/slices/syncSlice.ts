@@ -1,6 +1,7 @@
+import { atlasBus } from "@atlas/shared";
 import { getRemoteWorkspaceSyncMeta } from "../../lib/gdriveSync.ts";
 import { isDesktopRuntime } from "../../lib/nativeVault.ts";
-import { getWorkspaceGen } from "../vaultPersistence.ts";
+import { getWorkspaceGen, scheduleWorkspaceMetaSave } from "../vaultPersistence.ts";
 import type { VaultGet, VaultSet, VaultStore } from "../vaultTypes.ts";
 import {
   executeExportEncryptedBackup,
@@ -41,6 +42,7 @@ export function createSyncSlice(
 > {
   return {
     setOffline: (offline) => {
+      atlasBus.setOffline(offline);
       if (offline) {
         cancelAutoPushTimer();
         clearAutoPushQueued();
@@ -238,13 +240,24 @@ export function createSyncSlice(
       executeImportEncryptedBackup(set, get, envelope, passphrase),
 
     markDirty: () => {
-      set((s) => ({
-        sync: {
-          ...s.sync,
-          pendingDeltas: s.sync.pendingDeltas + 1,
-          status: s.sync.offline ? "offline" : "local",
-        },
-      }));
+      set((s) => {
+        const nextDeltas = s.sync.pendingDeltas + 1;
+        const nextWorkspaces = s.workspaces.map((w) =>
+          w.id === s.activeWorkspaceId ? { ...w, pendingDeltas: nextDeltas } : w
+        );
+        const updatedWs = nextWorkspaces.find((w) => w.id === s.activeWorkspaceId);
+        if (updatedWs) {
+          scheduleWorkspaceMetaSave(updatedWs, s.diskVaultPath);
+        }
+        return {
+          workspaces: nextWorkspaces,
+          sync: {
+            ...s.sync,
+            pendingDeltas: nextDeltas,
+            status: s.sync.offline ? "offline" : "local",
+          },
+        };
+      });
       if (canAutoSync(get())) {
         scheduleAutoPush(get, 3000);
       }

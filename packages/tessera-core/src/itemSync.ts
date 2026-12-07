@@ -59,6 +59,7 @@ export function canonicalItemContent(item: TesseraItem | null | undefined): stri
       size: a.size,
       type: a.type,
       localPath: a.localPath ?? null,
+      blobHash: a.blobHash ?? null,
       source: a.source ?? "file",
       dataLen: a.dataUrl?.length ?? 0,
       dataHash: a.dataUrl ? hashStringFnv1a(a.dataUrl) : ""

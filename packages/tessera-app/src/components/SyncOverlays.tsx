@@ -23,7 +23,7 @@ interface SyncOverlaysProps {
   setPendingDeviceAuth: Dispatch<SetStateAction<PendingDeviceAuth | null>>;
   pollDeviceOnceRef: MutableRefObject<(() => Promise<void>) | null>;
   setPendingConflicts: Dispatch<SetStateAction<import("@tessera/core").SyncConflict[]>>;
-  handleSyncNow: () => Promise<void>;
+  handleSyncNow: () => Promise<unknown>;
   showToast: (message: string) => void;
 }
 

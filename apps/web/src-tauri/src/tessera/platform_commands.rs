@@ -1,7 +1,8 @@
 use crate::oauth::storage::{tessera_config_dir as config_dir, unix_now_ms};
+use base64::Engine as _;
 use serde::Serialize;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 use std::process::Command;
 
@@ -136,6 +137,167 @@ pub(crate) async fn save_backup_file(
             ok: true,
             location: target.to_string_lossy().to_string(),
         })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+fn write_atomic_private_text(path: &Path, content: &str) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("Failed to create dir: {}", e))?;
+    }
+    let tmp = path.with_extension("json.tmp");
+    if let Err(e) = fs::write(&tmp, content.as_bytes()) {
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("Failed to write file: {}", e));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600));
+    }
+    if let Err(e) = fs::rename(&tmp, path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("Failed to commit atomic file: {}", e));
+    }
+    Ok(())
+}
+
+fn read_optional_text(path: &Path) -> Result<Option<String>, String> {
+    if !path.exists() {
+        return Ok(None);
+    }
+    fs::read_to_string(path)
+        .map(Some)
+        .map_err(|e| format!("Failed to read file: {}", e))
+}
+
+#[tauri::command]
+pub(crate) async fn tessera_load_snapshot() -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        read_optional_text(&config_dir().join("tessera_snapshot.json"))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub(crate) async fn tessera_save_snapshot(snapshot_json: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        write_atomic_private_text(&config_dir().join("tessera_snapshot.json"), &snapshot_json)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub(crate) async fn tessera_load_sync_state() -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        read_optional_text(&config_dir().join("tessera_sync_state.json"))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub(crate) async fn tessera_save_sync_state(sync_state_json: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        write_atomic_private_text(&config_dir().join("tessera_sync_state.json"), &sync_state_json)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+fn sanitize_segment(raw: &str, fallback: &str) -> String {
+    let cleaned: String = raw
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-' || *c == '.')
+        .collect();
+    let trimmed = cleaned.trim_matches('.').trim();
+    if trimmed.is_empty() {
+        fallback.to_string()
+    } else {
+        trimmed.chars().take(64).collect()
+    }
+}
+
+fn media_root_dir() -> PathBuf {
+    config_dir().join("media")
+}
+
+#[tauri::command]
+pub(crate) async fn tessera_save_media_file(
+    folder_name: String,
+    file_name: String,
+    base64_data: String,
+    hide_from_gallery: bool,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let safe_folder = sanitize_segment(&folder_name, "TesseraMedia");
+        let safe_file = sanitize_segment(&file_name, &format!("media_{}", unix_now_ms()));
+        let dir = media_root_dir().join(&safe_folder);
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        if hide_from_gallery {
+            let nomedia = dir.join(".nomedia");
+            if !nomedia.exists() {
+                let _ = fs::write(&nomedia, b"");
+            }
+        }
+        let target = resolve_unique_backup_path(&dir, &safe_file);
+        let raw_b64 = base64_data
+            .split_once(",")
+            .map(|(_, b)| b)
+            .unwrap_or(&base64_data)
+            .trim();
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(raw_b64)
+            .map_err(|e| format!("Invalid base64 media payload: {}", e))?;
+        fs::write(&target, bytes).map_err(|e| format!("Failed to write media file: {}", e))?;
+        Ok(target.to_string_lossy().to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+fn resolve_scoped_media_path(path_str: &str) -> Result<PathBuf, String> {
+    let root = media_root_dir();
+    if !root.exists() {
+        fs::create_dir_all(&root).map_err(|e| e.to_string())?;
+    }
+    let canon_root = root.canonicalize().map_err(|e| e.to_string())?;
+    let candidate = Path::new(path_str.trim());
+    let resolved = if candidate.is_absolute() {
+        candidate.to_path_buf()
+    } else {
+        canon_root.join(candidate)
+    };
+    let canon_target = resolved
+        .canonicalize()
+        .map_err(|_| "Media file not found".to_string())?;
+    if !canon_target.starts_with(&canon_root) {
+        return Err("Refusing access outside Tessera media root".to_string());
+    }
+    Ok(canon_target)
+}
+
+#[tauri::command]
+pub(crate) async fn tessera_read_media_file_b64(path: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let safe_path = resolve_scoped_media_path(&path)?;
+        let bytes = fs::read(&safe_path).map_err(|e| format!("Failed to read media file: {}", e))?;
+        Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub(crate) async fn tessera_delete_media_file(path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Ok(safe_path) = resolve_scoped_media_path(&path) {
+            let _ = fs::remove_file(safe_path);
+        }
+        Ok(())
     })
     .await
     .map_err(|e| e.to_string())?

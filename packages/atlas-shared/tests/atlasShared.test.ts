@@ -1,11 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  ATLAS_ACTION_BLOB_PREFIX,
+  ATLAS_ACTION_SYNC_FILENAME,
+  ATLAS_DRIVE_FOLDER_NAME,
+  ATLAS_KNOWLEDGE_BLOB_PREFIX,
+  ATLAS_KNOWLEDGE_REGISTRY_FILENAME,
+  ATLAS_KNOWLEDGE_WS_PREFIX,
   GOOGLE_DRIVE_FILES_API,
   GOOGLE_DRIVE_UPLOAD_API,
+  buildAppDataDriveNameQuery,
   buildDriveMultipartBody,
+  buildParentedDriveNameQuery,
   createAtlasBus,
   createDriveAuthedFetch,
+  ensureAtlasDriveFolderId,
   escapeDriveQueryValue,
   openAtlasUri,
   parseAtlasUri,
@@ -232,4 +241,62 @@ test("@atlas/shared Drive primitives handle 401 refresh retry, multipart payload
   } finally {
     globalThis.fetch = origFetch;
   }
+});
+
+test("@atlas/shared bus offline state and Atlas Drive folder isolation helpers", async () => {
+  const bus = createAtlasBus();
+  const events: boolean[] = [];
+  assert.equal(bus.isOffline(), false);
+
+  const off = bus.on("offline-changed", (p) => events.push(p.offline));
+  bus.setOffline(true);
+  bus.setOffline(true); // no-op when unchanged
+  bus.setOffline(false);
+  off();
+  assert.deepEqual(events, [true, false]);
+
+  bus.setOffline(true);
+  bus.reset();
+  assert.equal(bus.isOffline(), false);
+
+  assert.equal(ATLAS_DRIVE_FOLDER_NAME, "Tessera Atlas Sync");
+  assert.equal(ATLAS_ACTION_SYNC_FILENAME, "atlas_action_v1.json");
+  assert.equal(ATLAS_ACTION_BLOB_PREFIX, "atlas-action-blob-");
+  assert.equal(ATLAS_KNOWLEDGE_REGISTRY_FILENAME, "atlas-knowledge-registry.enc.json");
+  assert.equal(ATLAS_KNOWLEDGE_WS_PREFIX, "atlas-knowledge-ws-");
+  assert.equal(ATLAS_KNOWLEDGE_BLOB_PREFIX, "atlas-knowledge-blob-");
+
+  assert.equal(
+    buildParentedDriveNameQuery("foo'bar.json", "folder_123"),
+    "name='foo\\'bar.json' and 'folder_123' in parents and trashed=false"
+  );
+  assert.equal(
+    buildAppDataDriveNameQuery("foo'bar.json"),
+    "name='foo\\'bar.json' and 'appDataFolder' in parents and trashed=false"
+  );
+
+  // ensureAtlasDriveFolderId creates folder if missing, reuses existing folder if found
+  let callIndex = 0;
+  const mockFetch = async (url: string, init?: RequestInit): Promise<Response> => {
+    callIndex++;
+    if (callIndex === 1) {
+      assert.ok(url.includes("mimeType%3D'application%2Fvnd.google-apps.folder'"));
+      assert.ok(url.includes("Tessera+Atlas+Sync") || url.includes("Tessera%20Atlas%20Sync"));
+      return new Response(JSON.stringify({ files: [] }), { status: 200 });
+    }
+    assert.equal(init?.method, "POST");
+    return new Response(JSON.stringify({ id: "atlas-folder-99" }), { status: 200 });
+  };
+  const createdId = await ensureAtlasDriveFolderId(mockFetch);
+  assert.equal(createdId, "atlas-folder-99");
+
+  const existingId = await ensureAtlasDriveFolderId(async () => {
+    return new Response(JSON.stringify({ files: [{ id: "existing-atlas-folder" }] }), { status: 200 });
+  });
+  assert.equal(existingId, "existing-atlas-folder");
+
+  await assert.rejects(
+    () => ensureAtlasDriveFolderId(async () => new Response("unauthorized", { status: 401 })),
+    /Drive folder lookup failed \(401\)/
+  );
 });

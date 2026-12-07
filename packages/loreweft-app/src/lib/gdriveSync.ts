@@ -1,24 +1,32 @@
 /**
  * Google Drive Cross-Device Sync Engine with Optional Client-Side E2EE.
  *
- * - Default (no password set): Automatic sync & push using `alg: "NONE"` envelopes.
- * - Optional password set (6+ chars): PBKDF2-SHA256 + AES-256-GCM (`alg: "AES-256-GCM"`).
- * - Per-workspace snapshots: `loreweft-ws-<workspaceId>.enc.json`
- * - Content-addressed binary blobs: `loreweft-blob-<sha256>.enc`
- * - Safe 3-way note merging with conflict copy preservation (never blindly overwrites offline edits).
+ * - Isolated Tessera Atlas Drive folder: `"Tessera Atlas Sync"`
+ * - Per-workspace snapshots: `atlas-knowledge-ws-<workspaceId>.enc.json`
+ * - Cross-device workspace registry: `atlas-knowledge-registry.enc.json`
+ * - Content-addressed binary blobs: `atlas-knowledge-blob-<sha256>.enc`
+ * - ETag (`If-Match`) optimistic concurrency + hash-backed 3-way note merging.
  */
 
 import {
+  ATLAS_KNOWLEDGE_BLOB_PREFIX,
+  ATLAS_KNOWLEDGE_REGISTRY_FILENAME,
+  ATLAS_KNOWLEDGE_WS_PREFIX,
   GOOGLE_DRIVE_FILES_API,
   GOOGLE_DRIVE_UPLOAD_API,
+  buildAppDataDriveNameQuery,
   buildDriveMultipartBody,
+  buildParentedDriveNameQuery,
+  createDriveAuthedFetch,
+  ensureAtlasDriveFolderId,
+  type DriveFetch,
 } from "@atlas/shared";
 import { base64ToBytes, bytesToBase64 } from "./nativeVault.ts";
 import type { VaultNote } from "../types/vault.ts";
 
 const DRIVE_FILES_API = GOOGLE_DRIVE_FILES_API;
 const DRIVE_UPLOAD_API = GOOGLE_DRIVE_UPLOAD_API;
-const LEGACY_SNAPSHOT_FILENAME = "loreweft-vault-e2ee.enc.json";
+export const WORKSPACE_REGISTRY_FILENAME = ATLAS_KNOWLEDGE_REGISTRY_FILENAME;
 
 export interface EncryptedEnvelope {
   version: 1;
@@ -69,11 +77,36 @@ export class WrongPassphraseError extends Error {
 
 export function getWorkspaceSnapshotFilename(workspaceId: string): string {
   const safeId = workspaceId.replace(/[^a-zA-Z0-9_-]/g, "_");
-  return `loreweft-ws-${safeId}.enc.json`;
+  return `${ATLAS_KNOWLEDGE_WS_PREFIX}${safeId}.enc.json`;
 }
 
 export function getEncryptedBlobFilename(hash: string): string {
-  return `loreweft-blob-${hash.toLowerCase()}.enc`;
+  return `${ATLAS_KNOWLEDGE_BLOB_PREFIX}${hash.toLowerCase()}.enc`;
+}
+
+export function computeNoteContentDigest(note: VaultNote): string {
+  const payload = JSON.stringify({
+    title: note.title,
+    body: note.body,
+    folder: note.folder,
+    status: note.status,
+    icon: note.icon ?? "",
+    favorite: Boolean(note.favorite),
+    pinned: Boolean(note.pinned),
+    tags: [...note.tags],
+    properties: note.properties ?? {},
+    trashedAt: note.trashedAt ?? null,
+  });
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < payload.length; i++) {
+    const ch = payload.charCodeAt(i);
+    h1 ^= ch;
+    h1 = Math.imul(h1, 0x01000193);
+    h2 ^= (ch << 5) ^ (ch >>> 2);
+    h2 = Math.imul(h2, 0x85ebca6b);
+  }
+  return `${(h1 >>> 0).toString(16).padStart(8, "0")}${(h2 >>> 0).toString(16).padStart(8, "0")}`;
 }
 
 async function deriveKey(
@@ -202,36 +235,8 @@ export async function unpackVaultEnvelope<T>(
   throw new Error("Unsupported Google Drive snapshot format.");
 }
 
-async function ensureDriveSyncFolderId(accessToken: string): Promise<string | null> {
-  const q = encodeURIComponent(
-    "name='Loreweft Sync' and mimeType='application/vnd.google-apps.folder' and trashed=false"
-  );
-  const res = await fetch(`${DRIVE_FILES_API}?spaces=drive&q=${q}&fields=files(id)`, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
-  if (res.status === 403 || res.status === 401) return null;
-  if (!res.ok) throw new Error(`Drive folder lookup failed (${res.status})`);
-  const data = (await res.json()) as { files?: Array<{ id: string }> };
-  if (data.files?.[0]?.id) return data.files[0].id;
-
-  const createRes = await fetch(`${DRIVE_FILES_API}?fields=id`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      name: "Loreweft Sync",
-      mimeType: "application/vnd.google-apps.folder",
-    }),
-  });
-  if (!createRes.ok) return null;
-  const created = (await createRes.json()) as { id: string };
-  return created.id;
-}
-
 async function findDriveFileLocation(
-  accessToken: string,
+  authedFetch: DriveFetch,
   filename: string
 ): Promise<{
   fileId: string | null;
@@ -239,61 +244,73 @@ async function findDriveFileLocation(
   parentFolderId: string | null;
   modifiedTime: string | null;
 }> {
-  const qDrive = encodeURIComponent(`name='${filename}' and trashed=false`);
-  const driveRes = await fetch(
-    `${DRIVE_FILES_API}?spaces=drive&q=${qDrive}&orderBy=modifiedTime desc&fields=files(id,modifiedTime)`,
-    { headers: { Authorization: `Bearer ${accessToken}` } }
-  );
+  let folderId: string | null = null;
+  let forceAppData = false;
 
-  if (driveRes.ok) {
-    const data = (await driveRes.json()) as {
-      files?: Array<{ id: string; modifiedTime?: string }>;
-    };
-    if (data.files?.[0]?.id) {
-      return {
-        fileId: data.files[0].id,
-        useAppData: false,
-        parentFolderId: null,
-        modifiedTime: data.files[0].modifiedTime ?? null,
-      };
+  try {
+    folderId = await ensureAtlasDriveFolderId(authedFetch);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg.includes("(403)")) {
+      forceAppData = true;
+    } else {
+      throw err;
     }
-    // Check legacy appDataFolder in case an earlier Desktop snapshot exists there
-    const qApp = encodeURIComponent(
-      `name='${filename}' and 'appDataFolder' in parents and trashed=false`
-    );
-    const appRes = await fetch(
-      `${DRIVE_FILES_API}?spaces=appDataFolder&q=${qApp}&fields=files(id,modifiedTime)`,
-      { headers: { Authorization: `Bearer ${accessToken}` } }
-    );
-    if (appRes.ok) {
-      const appData = (await appRes.json()) as {
-        files?: Array<{ id: string; modifiedTime?: string }>;
-      };
-      if (appData.files?.[0]?.id) {
-        return {
-          fileId: appData.files[0].id,
-          useAppData: true,
-          parentFolderId: "appDataFolder",
-          modifiedTime: appData.files[0].modifiedTime ?? null,
-        };
-      }
-    }
-    const folderId = await ensureDriveSyncFolderId(accessToken);
-    return {
-      fileId: null,
-      useAppData: !folderId,
-      parentFolderId: folderId,
-      modifiedTime: null,
-    };
   }
 
-  // Fallback to appDataFolder if token only carries drive.appdata
-  const qApp = encodeURIComponent(
-    `name='${filename}' and 'appDataFolder' in parents and trashed=false`
-  );
-  const appRes = await fetch(
-    `${DRIVE_FILES_API}?spaces=appDataFolder&q=${qApp}&fields=files(id,modifiedTime)`,
-    { headers: { Authorization: `Bearer ${accessToken}` } }
+  if (!forceAppData && folderId) {
+    const qDrive = encodeURIComponent(buildParentedDriveNameQuery(filename, folderId));
+    const driveRes = await authedFetch(
+      `${DRIVE_FILES_API}?spaces=drive&q=${qDrive}&orderBy=modifiedTime desc&fields=files(id,modifiedTime)`
+    );
+
+    if (driveRes.ok) {
+      const data = (await driveRes.json()) as {
+        files?: Array<{ id: string; modifiedTime?: string }>;
+      };
+      if (data.files?.[0]?.id) {
+        return {
+          fileId: data.files[0].id,
+          useAppData: false,
+          parentFolderId: folderId,
+          modifiedTime: data.files[0].modifiedTime ?? null,
+        };
+      }
+      // Check appDataFolder in case token previously wrote there
+      const qApp = encodeURIComponent(buildAppDataDriveNameQuery(filename));
+      const appRes = await authedFetch(
+        `${DRIVE_FILES_API}?spaces=appDataFolder&q=${qApp}&fields=files(id,modifiedTime)`
+      );
+      if (appRes.ok) {
+        const appData = (await appRes.json()) as {
+          files?: Array<{ id: string; modifiedTime?: string }>;
+        };
+        if (appData.files?.[0]?.id) {
+          return {
+            fileId: appData.files[0].id,
+            useAppData: true,
+            parentFolderId: "appDataFolder",
+            modifiedTime: appData.files[0].modifiedTime ?? null,
+          };
+        }
+      }
+      return {
+        fileId: null,
+        useAppData: false,
+        parentFolderId: folderId,
+        modifiedTime: null,
+      };
+    }
+
+    if (driveRes.status !== 403) {
+      throw new Error(`Drive lookup failed (${driveRes.status})`);
+    }
+  }
+
+  // Fallback to appDataFolder only on 403 scope restriction
+  const qApp = encodeURIComponent(buildAppDataDriveNameQuery(filename));
+  const appRes = await authedFetch(
+    `${DRIVE_FILES_API}?spaces=appDataFolder&q=${qApp}&fields=files(id,modifiedTime)`
   );
   if (!appRes.ok) throw new Error(`Drive lookup failed (${appRes.status})`);
   const appData = (await appRes.json()) as {
@@ -308,33 +325,48 @@ async function findDriveFileLocation(
 }
 
 async function upsertDriveJsonFile(
-  accessToken: string,
+  authedFetch: DriveFetch,
   filename: string,
-  jsonBody: string
-): Promise<{ fileId: string; modifiedTime: string | null }> {
-  let loc = await findDriveFileLocation(accessToken, filename);
+  jsonBody: string,
+  expectedEtag?: string | null
+): Promise<{ fileId: string; modifiedTime: string | null; conflict?: boolean }> {
+  let loc = await findDriveFileLocation(authedFetch, filename);
 
   // If the file currently only lives in legacy appDataFolder but we now have drive.file
-  // ("Loreweft Sync" folder) access, create a copy in Loreweft Sync so Android & Desktop share it.
+  // ("Tessera Atlas Sync" folder) access, create a copy in Tessera Atlas Sync so Android & Desktop share it.
   if (loc.useAppData && loc.fileId) {
-    const syncFolderId = await ensureDriveSyncFolderId(accessToken).catch(() => null);
-    if (syncFolderId) {
-      loc = { fileId: null, useAppData: false, parentFolderId: syncFolderId, modifiedTime: null };
+    try {
+      const syncFolderId = await ensureAtlasDriveFolderId(authedFetch);
+      if (syncFolderId) {
+        loc = { fileId: null, useAppData: false, parentFolderId: syncFolderId, modifiedTime: null };
+      }
+    } catch {
+      // Keep appDataFolder if drive.file folder creation is forbidden
     }
   }
 
   if (loc.fileId) {
-    const res = await fetch(
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+    };
+    if (expectedEtag) {
+      headers["If-Match"] = expectedEtag;
+    }
+    const res = await authedFetch(
       `${DRIVE_UPLOAD_API}/${loc.fileId}?uploadType=media&fields=id,modifiedTime`,
       {
         method: "PATCH",
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          "Content-Type": "application/json",
-        },
+        headers,
         body: jsonBody,
       }
     );
+    if (res.status === 412 || res.status === 409 || res.status === 404) {
+      return {
+        fileId: loc.fileId,
+        modifiedTime: loc.modifiedTime,
+        conflict: true,
+      };
+    }
     if (!res.ok) throw new Error(`Drive update failed (${res.status})`);
     const updated = (await res.json().catch(() => ({}))) as {
       id?: string;
@@ -360,10 +392,9 @@ async function upsertDriveJsonFile(
     { boundaryPrefix: "loreweft_e2ee" }
   );
 
-  const res = await fetch(`${DRIVE_UPLOAD_API}?uploadType=multipart&fields=id,modifiedTime`, {
+  const res = await authedFetch(`${DRIVE_UPLOAD_API}?uploadType=multipart&fields=id,modifiedTime`, {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${accessToken}`,
       "Content-Type": contentTypeHeader,
     },
     body: multipart,
@@ -375,13 +406,12 @@ async function upsertDriveJsonFile(
 
 export async function getRemoteWorkspaceSyncMeta(
   accessToken: string,
-  workspaceId = "default"
+  workspaceId = "default",
+  opts?: { refreshToken?: () => Promise<string | null> }
 ): Promise<{ fileId: string | null; modifiedTime: string | null }> {
+  const authedFetch = createDriveAuthedFetch(accessToken, opts?.refreshToken);
   const primaryName = getWorkspaceSnapshotFilename(workspaceId);
-  let loc = await findDriveFileLocation(accessToken, primaryName);
-  if (!loc.fileId && workspaceId === "ws_default") {
-    loc = await findDriveFileLocation(accessToken, LEGACY_SNAPSHOT_FILENAME);
-  }
+  const loc = await findDriveFileLocation(authedFetch, primaryName);
   return { fileId: loc.fileId, modifiedTime: loc.modifiedTime };
 }
 
@@ -391,40 +421,49 @@ export async function getRemoteWorkspaceSyncMeta(
 export async function pushEncryptedVaultToDrive<T = unknown>(
   accessToken: string,
   envelope: VaultSyncEnvelope<T>,
-  workspaceId = "default"
-): Promise<{ fileId: string; modifiedTime: string | null }> {
+  workspaceId = "default",
+  opts?: { expectedEtag?: string | null; refreshToken?: () => Promise<string | null> }
+): Promise<{ fileId: string; modifiedTime: string | null; conflict?: boolean }> {
+  const authedFetch = createDriveAuthedFetch(accessToken, opts?.refreshToken);
   const filename = getWorkspaceSnapshotFilename(workspaceId);
-  return upsertDriveJsonFile(accessToken, filename, JSON.stringify(envelope));
+  return upsertDriveJsonFile(authedFetch, filename, JSON.stringify(envelope), opts?.expectedEtag);
 }
 
 export const pushVaultSnapshotToDrive = pushEncryptedVaultToDrive;
 
 /**
- * Pulls and unpacks a workspace snapshot from Google Drive, preserving encryption metadata
- * (with automatic fallback to legacy single-vault filename for smooth upgrades).
+ * Pulls and unpacks a workspace snapshot from Google Drive inside `"Tessera Atlas Sync"`,
+ * preserving encryption metadata and `ETag` for optimistic concurrency control.
  */
 export async function pullVaultFromDrive<T>(
   accessToken: string,
   passphrase: string,
-  workspaceId = "default"
-): Promise<{ payload: T; encrypted: boolean; modifiedTime: string | null } | null> {
+  workspaceId = "default",
+  opts?: { refreshToken?: () => Promise<string | null> }
+): Promise<{
+  payload: T;
+  encrypted: boolean;
+  modifiedTime: string | null;
+  etag: string | null;
+  fileId: string;
+} | null> {
+  const authedFetch = createDriveAuthedFetch(accessToken, opts?.refreshToken);
   const primaryName = getWorkspaceSnapshotFilename(workspaceId);
-  let loc = await findDriveFileLocation(accessToken, primaryName);
-  if (!loc.fileId && workspaceId === "ws_default") {
-    loc = await findDriveFileLocation(accessToken, LEGACY_SNAPSHOT_FILENAME);
-  }
+  const loc = await findDriveFileLocation(authedFetch, primaryName);
   if (!loc.fileId) return null;
 
-  const res = await fetch(`${DRIVE_FILES_API}/${loc.fileId}?alt=media`, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
+  const res = await authedFetch(`${DRIVE_FILES_API}/${loc.fileId}?alt=media`);
+  if (res.status === 404) return null;
   if (!res.ok) throw new Error(`Drive download failed (${res.status})`);
+  const etag = res.headers.get("etag");
   const envelope = (await res.json()) as VaultSyncEnvelope<T>;
   const unpacked = await unpackVaultEnvelope<T>(envelope, passphrase);
   return {
     payload: unpacked.payload,
     encrypted: unpacked.encrypted,
     modifiedTime: loc.modifiedTime,
+    etag,
+    fileId: loc.fileId,
   };
 }
 
@@ -440,8 +479,44 @@ export async function pullEncryptedVaultFromDrive<T>(
   return res?.payload ?? null;
 }
 
+export async function pushWorkspaceRegistryToDrive<T = unknown>(
+  accessToken: string,
+  envelope: VaultSyncEnvelope<T>,
+  opts?: { expectedEtag?: string | null; refreshToken?: () => Promise<string | null> }
+): Promise<{ fileId: string; modifiedTime: string | null; conflict?: boolean }> {
+  const authedFetch = createDriveAuthedFetch(accessToken, opts?.refreshToken);
+  return upsertDriveJsonFile(
+    authedFetch,
+    WORKSPACE_REGISTRY_FILENAME,
+    JSON.stringify(envelope),
+    opts?.expectedEtag
+  );
+}
+
+export async function pullWorkspaceRegistryFromDrive<T>(
+  accessToken: string,
+  passphrase: string,
+  opts?: { refreshToken?: () => Promise<string | null> }
+): Promise<{ payload: T; encrypted: boolean; modifiedTime: string | null; etag: string | null } | null> {
+  const authedFetch = createDriveAuthedFetch(accessToken, opts?.refreshToken);
+  const loc = await findDriveFileLocation(authedFetch, WORKSPACE_REGISTRY_FILENAME);
+  if (!loc.fileId) return null;
+  const res = await authedFetch(`${DRIVE_FILES_API}/${loc.fileId}?alt=media`);
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Drive registry download failed (${res.status})`);
+  const etag = res.headers.get("etag");
+  const envelope = (await res.json()) as VaultSyncEnvelope<T>;
+  const unpacked = await unpackVaultEnvelope<T>(envelope, passphrase);
+  return {
+    payload: unpacked.payload,
+    encrypted: unpacked.encrypted,
+    modifiedTime: loc.modifiedTime,
+    etag,
+  };
+}
+
 /**
- * Uploads a content-addressed binary blob (`loreweft-blob-<sha256>.enc`)
+ * Uploads a content-addressed binary blob (`atlas-knowledge-blob-<sha256>.enc`)
  * if it does not already exist in Google Drive (or overwrites when `forceOverwrite` is set).
  * Encrypts with AES-256-GCM if a 6+ char passphrase is provided; otherwise uses `alg: "NONE"`.
  */
@@ -450,11 +525,12 @@ export async function pushEncryptedBlobToDrive(
   hash: string,
   bytes: Uint8Array,
   passphrase: string,
-  opts?: { forceOverwrite?: boolean }
+  opts?: { forceOverwrite?: boolean; refreshToken?: () => Promise<string | null> }
 ): Promise<{ skipped: boolean }> {
+  const authedFetch = createDriveAuthedFetch(accessToken, opts?.refreshToken);
   const filename = getEncryptedBlobFilename(hash);
   if (!opts?.forceOverwrite) {
-    const existing = await findDriveFileLocation(accessToken, filename);
+    const existing = await findDriveFileLocation(authedFetch, filename);
     if (existing.fileId) {
       return { skipped: true };
     }
@@ -475,7 +551,7 @@ export async function pushEncryptedBlobToDrive(
       "Passphrase must be at least 6 characters, or leave empty for automatic Drive sync."
     );
   }
-  await upsertDriveJsonFile(accessToken, filename, JSON.stringify(envelope));
+  await upsertDriveJsonFile(authedFetch, filename, JSON.stringify(envelope));
   return { skipped: false };
 }
 
@@ -487,14 +563,14 @@ export const pushBlobToDrive = pushEncryptedBlobToDrive;
 export async function pullEncryptedBlobFromDrive(
   accessToken: string,
   hash: string,
-  passphrase: string
+  passphrase: string,
+  opts?: { refreshToken?: () => Promise<string | null> }
 ): Promise<Uint8Array | null> {
+  const authedFetch = createDriveAuthedFetch(accessToken, opts?.refreshToken);
   const filename = getEncryptedBlobFilename(hash);
-  const loc = await findDriveFileLocation(accessToken, filename);
+  const loc = await findDriveFileLocation(authedFetch, filename);
   if (!loc.fileId) return null;
-  const res = await fetch(`${DRIVE_FILES_API}/${loc.fileId}?alt=media`, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
+  const res = await authedFetch(`${DRIVE_FILES_API}/${loc.fileId}?alt=media`);
   if (!res.ok) throw new Error(`Drive blob download failed (${res.status})`);
   const envelope = (await res.json()) as BlobSyncEnvelope;
   if (envelope && envelope.alg === "NONE") {
@@ -514,6 +590,7 @@ export const pullBlobFromDrive = pullEncryptedBlobFromDrive;
 
 /**
  * Safe 3-way merge for notes: preserves offline edits on both sides, respects deletion tombstones,
+ * uses base content hashes (when available) so mtime/clock-skew never causes false conflicts or lost edits,
  * and creates explicit conflict copies whenever both local and remote changed the same note since last sync.
  */
 export function mergeNotesSafely(
@@ -521,7 +598,8 @@ export function mergeNotesSafely(
   remoteNotes: VaultNote[],
   lastSyncedAt: number | null,
   deletedTombstones: Record<string, number> = {},
-  resetAt: number | null = null
+  resetAt: number | null = null,
+  baseNoteHashes: Record<string, string> = {}
 ): { merged: VaultNote[]; conflictCount: number } {
   const byId = new Map<string, VaultNote>();
   const conflicts: VaultNote[] = [];
@@ -560,8 +638,16 @@ export function mergeNotesSafely(
       continue;
     }
 
-    const localChanged = syncCutoff > 0 && ln.updatedAt > syncCutoff;
-    const remoteChanged = syncCutoff > 0 && rn.updatedAt > syncCutoff;
+    const baseHash = baseNoteHashes[rn.id];
+    let localChanged: boolean;
+    let remoteChanged: boolean;
+    if (baseHash) {
+      localChanged = computeNoteContentDigest(ln) !== baseHash;
+      remoteChanged = computeNoteContentDigest(rn) !== baseHash;
+    } else {
+      localChanged = syncCutoff > 0 && ln.updatedAt > syncCutoff;
+      remoteChanged = syncCutoff > 0 && rn.updatedAt > syncCutoff;
+    }
 
     if (localChanged && remoteChanged) {
       const winner = rn.updatedAt >= ln.updatedAt ? rn : ln;
@@ -575,7 +661,9 @@ export function mergeNotesSafely(
         tags: Array.from(new Set([...loser.tags, "sync-conflict"])),
         updatedAt: Math.max(Date.now(), resetCutoff > 0 ? resetCutoff + 1 : 0),
       });
-    } else if (rn.updatedAt >= ln.updatedAt) {
+    } else if (remoteChanged && !localChanged) {
+      byId.set(rn.id, rn);
+    } else if (!localChanged && !remoteChanged && rn.updatedAt >= ln.updatedAt) {
       byId.set(rn.id, rn);
     }
   }

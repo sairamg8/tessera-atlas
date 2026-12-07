@@ -24,6 +24,8 @@ export interface AtlasShellBus {
   setTesseraSyncStatus(status: TesseraSyncStatus | null): void;
   getLoreweftSyncStatus(): LoreweftSyncStatus | null;
   setLoreweftSyncStatus(status: LoreweftSyncStatus | null): void;
+  isOffline(): boolean;
+  setOffline(offline: boolean): void;
   registerTesseraActions(actions: TesseraActions): () => void;
   registerLoreweftActions(actions: LoreweftActions): () => void;
   syncTessera(): Promise<AtlasSyncResult | null>;
@@ -40,6 +42,7 @@ export function createAtlasBus(): AtlasShellBus {
   let tesseraState: AtlasTesseraState<unknown> | null = null;
   let tesseraSyncStatus: TesseraSyncStatus | null = null;
   let loreweftSyncStatus: LoreweftSyncStatus | null = null;
+  let offlineMode = false;
   const tesseraActions: TesseraActions = {};
   const loreweftActions: LoreweftActions = {};
 
@@ -99,6 +102,17 @@ export function createAtlasBus(): AtlasShellBus {
     setLoreweftSyncStatus(status) {
       loreweftSyncStatus = status;
       emit("sync-status-changed");
+    },
+
+    isOffline() {
+      return offlineMode;
+    },
+
+    setOffline(offline) {
+      const next = Boolean(offline);
+      if (offlineMode === next) return;
+      offlineMode = next;
+      emit("offline-changed", { offline: next });
     },
 
     registerTesseraActions(actions) {
@@ -169,6 +183,7 @@ export function createAtlasBus(): AtlasShellBus {
       tesseraState = null;
       tesseraSyncStatus = null;
       loreweftSyncStatus = null;
+      offlineMode = false;
       delete tesseraActions.sync;
       delete tesseraActions.reset;
       delete tesseraActions.previewAttachment;

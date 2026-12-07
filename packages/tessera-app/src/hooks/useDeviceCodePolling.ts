@@ -11,7 +11,7 @@ interface DeviceCodePollingDependencies {
   oauthTokenRef: MutableRefObject<{ accessToken: string; expiresAt: number } | null>;
   driveConnectedRef: MutableRefObject<boolean>;
   setDriveMeta: Dispatch<SetStateAction<DriveSyncMeta>>;
-  runDriveSync: (options?: { silent?: boolean; uploadIfClean?: boolean }) => Promise<void>;
+  runDriveSync: (options?: { silent?: boolean; uploadIfClean?: boolean }) => Promise<unknown>;
   showToast: (message: string) => void;
 }
 

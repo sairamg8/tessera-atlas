@@ -9,7 +9,7 @@ use std::time::Duration;
 pub(crate) const GOOGLE_AUTH_URI: &str = "https://accounts.google.com/o/oauth2/v2/auth";
 pub(crate) const GOOGLE_DEVICE_URI: &str = "https://oauth2.googleapis.com/device/code";
 pub(crate) const DRIVE_DESKTOP_SCOPES: &str =
-    "https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.appdata";
+    "https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.appdata email profile";
 pub(crate) const DRIVE_DEVICE_SCOPE: &str = "https://www.googleapis.com/auth/drive.file email profile";
 
 static HTTP_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
@@ -180,18 +180,7 @@ pub(crate) async fn poll_device_flow(
 
     let mut email: Option<String> = None;
     if fetch_email {
-        if let Ok(ui_res) = client
-            .get("https://www.googleapis.com/oauth2/v2/userinfo")
-            .bearer_auth(&access_token)
-            .send()
-            .await
-        {
-            if ui_res.status().is_success() {
-                if let Ok(ui) = ui_res.json::<GoogleUserInfo>().await {
-                    email = ui.email;
-                }
-            }
-        }
+        email = fetch_user_email(client, &access_token).await;
     }
 
     let existing = load_tokens();
@@ -221,6 +210,19 @@ pub(crate) async fn poll_device_flow(
         email: resolved_email,
         error: None,
     })
+}
+
+async fn fetch_user_email(client: &reqwest::Client, access_token: &str) -> Option<String> {
+    let ui_res = client
+        .get("https://www.googleapis.com/oauth2/v2/userinfo")
+        .bearer_auth(access_token)
+        .send()
+        .await
+        .ok()?;
+    if !ui_res.status().is_success() {
+        return None;
+    }
+    ui_res.json::<GoogleUserInfo>().await.ok().and_then(|u| u.email)
 }
 
 pub(crate) async fn exchange_auth_code(
@@ -263,9 +265,10 @@ pub(crate) async fn exchange_auth_code(
         return Err("Google token exchange returned an empty access token.".to_string());
     }
 
+    let fetched_email = fetch_user_email(client, &access_token).await;
     let existing = load_tokens();
     let existing_refresh = existing.as_ref().and_then(|t| t.refresh_token.clone());
-    let existing_email = existing.and_then(|t| t.email);
+    let existing_email = fetched_email.or_else(|| existing.and_then(|t| t.email));
     let expires_at_ms = unix_now_ms() + tok.expires_in.unwrap_or(3600).saturating_mul(1000);
     let stored = StoredTokens {
         access_token: access_token.clone(),
@@ -308,13 +311,14 @@ pub(crate) async fn refresh_access_token(
         .map_err(|e| format!("Failed to read token refresh response: {}", e))?;
 
     if !status_code.is_success() {
-        if body.contains("invalid_grant") || status_code.as_u16() == 400 || status_code.as_u16() == 401 {
+        let is_invalid_grant = serde_json::from_str::<GoogleTokenResponse>(&body)
+            .ok()
+            .and_then(|err_data| err_data.error)
+            .as_deref()
+            == Some("invalid_grant")
+            || body.contains("\"invalid_grant\"");
+        if is_invalid_grant {
             let _ = clear_tokens();
-        }
-        if let Ok(err_data) = serde_json::from_str::<GoogleTokenResponse>(&body) {
-            if err_data.error.as_deref() == Some("invalid_grant") {
-                let _ = clear_tokens();
-            }
         }
         return Err(format!("Google token refresh failed ({}): {}", status_code, body));
     }

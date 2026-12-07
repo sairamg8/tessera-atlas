@@ -3,8 +3,9 @@
  * removing the 5MB synchronous localStorage bottleneck while preserving instant localStorage fallback.
  */
 const DB_NAME = "tessera_db_v1";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_KV = "kv";
+const STORE_BLOBS = "action_blobs";
 
 let dbPromise: Promise<IDBDatabase | null> | null = null;
 const writeQueues = new Map<string, Promise<boolean>>();
@@ -19,6 +20,9 @@ function openDb(): Promise<IDBDatabase | null> {
         const db = req.result;
         if (!db.objectStoreNames.contains(STORE_KV)) {
           db.createObjectStore(STORE_KV);
+        }
+        if (!db.objectStoreNames.contains(STORE_BLOBS)) {
+          db.createObjectStore(STORE_BLOBS);
         }
       };
       req.onsuccess = () => {
@@ -82,5 +86,45 @@ export function idbSet<T>(key: string, value: T): Promise<boolean> {
     });
   });
   writeQueues.set(key, next);
+  return next;
+}
+
+export async function idbGetBlob(blobHash: string): Promise<string | null> {
+  if (!blobHash) return null;
+  const db = await openDb();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE_BLOBS, "readonly");
+      const req = tx.objectStore(STORE_BLOBS).get(blobHash);
+      req.onsuccess = () => resolve(typeof req.result === "string" ? req.result : null);
+      req.onerror = () => resolve(null);
+      tx.onabort = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+export function idbSaveBlob(blobHash: string, dataUrl: string): Promise<boolean> {
+  if (!blobHash || !dataUrl) return Promise.resolve(false);
+  const queueKey = `blob:${blobHash}`;
+  const prev = writeQueues.get(queueKey) ?? Promise.resolve(true);
+  const next = prev.catch(() => false).then(async () => {
+    const db = await openDb();
+    if (!db) return false;
+    return new Promise<boolean>((resolve) => {
+      try {
+        const tx = db.transaction(STORE_BLOBS, "readwrite");
+        tx.objectStore(STORE_BLOBS).put(dataUrl, blobHash);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+        tx.onabort = () => resolve(false);
+      } catch {
+        resolve(false);
+      }
+    });
+  });
+  writeQueues.set(queueKey, next);
   return next;
 }

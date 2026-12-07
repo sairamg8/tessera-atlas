@@ -1,6 +1,6 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import { useEffect, useRef } from "react";
-import { atlasBus } from "@atlas/shared";
+import { atlasBus, type AtlasSyncResult } from "@atlas/shared";
 import type {
   ActiveFocusState,
   AppPreferences,
@@ -20,13 +20,15 @@ interface AtlasBridgeDependencies {
   zenTarget: { item: TesseraItem; isNew: boolean; openToken?: number } | null;
   driveMeta: DriveSyncMeta;
   syncing: boolean;
+  syncError: boolean;
+  conflictCount: number;
   oauthTokenRef: MutableRefObject<{ accessToken: string; expiresAt: number } | null>;
   setDriveMeta: Dispatch<SetStateAction<DriveSyncMeta>>;
   setLocalOAuthConfigured: Dispatch<SetStateAction<boolean>>;
   setPreviewAttachment: Dispatch<SetStateAction<Attachment | null>>;
   setPrefs: Dispatch<SetStateAction<AppPreferences>>;
   resetTesseraBlank: () => void;
-  handleSyncNow: () => Promise<void> | void;
+  handleSyncNow: () => Promise<AtlasSyncResult>;
   commitNewItem: (partial: ItemDraftInput, opts?: CommitNewItemOptions) => TesseraItem;
   openItemInZen: (id: string) => void | Promise<void>;
   showToast: (msg: string, opts?: ShowToastOptions) => void;
@@ -39,6 +41,8 @@ export function useAtlasBridge({
   zenTarget,
   driveMeta,
   syncing,
+  syncError,
+  conflictCount,
   oauthTokenRef,
   setDriveMeta,
   setLocalOAuthConfigured,
@@ -76,31 +80,30 @@ export function useAtlasBridge({
     atlasBus.setTesseraSyncStatus({
       connected: driveMeta.connected,
       syncing,
+      error: syncError,
+      conflictCount,
       email: driveMeta.accountEmail ?? null,
       lastSyncedAt: driveMeta.lastSyncedAt ?? null,
       lastSummary: driveMeta.lastSummary ?? null,
       itemCount: snapshot.items.filter((i) => !i.deletedAt).length,
     });
-  }, [snapshot, activeFocus?.itemId, zenTarget?.item.id, driveMeta, syncing]);
+  }, [snapshot, activeFocus?.itemId, zenTarget?.item.id, driveMeta, syncing, syncError, conflictCount]);
 
   useEffect(() => {
     return atlasBus.registerTesseraActions({
       sync: async () => {
         try {
-          await handleSyncNowRef.current();
-          return {
-            ok: true,
-            message: driveMeta.connected ? "Action synced" : "Action local snapshot checked",
-          };
+          return await handleSyncNowRef.current();
         } catch (err) {
           return {
             ok: false,
+            status: "error",
             message: err instanceof Error ? err.message : "Action sync failed",
           };
         }
       },
     });
-  }, [driveMeta.connected]);
+  }, []);
 
   useEffect(() => {
     return atlasBus.on("oauth-changed", (detail) => {

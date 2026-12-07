@@ -81,7 +81,14 @@ export function AtlasShell() {
       // Ignore storage write errors
     }
     window.setTimeout(() => window.dispatchEvent(new Event("resize")), 40);
-  }, []);
+    if (!loreSync.offline && (loreSync.googleConnected || loreToken.trim().length > 10 || tesseraSyncStatus?.connected)) {
+      if (safeNext === "knowledge") {
+        void syncWithGoogleDrive("resume");
+      } else {
+        void atlasBus.syncTessera();
+      }
+    }
+  }, [loreSync.offline, loreSync.googleConnected, loreToken, tesseraSyncStatus?.connected, syncWithGoogleDrive]);
 
   useEffect(() => {
     const syncInert = (el: HTMLElement | null, isInert: boolean) => {
@@ -206,7 +213,11 @@ export function AtlasShell() {
   );
   const isOffline = loreSync.offline;
   const isSyncing = manualSyncing || loreSync.status === "syncing" || Boolean(tesseraSyncStatus?.syncing);
-  const hasError = loreSync.status === "error" || loreSync.passphraseRequired;
+  const hasError =
+    loreSync.status === "error" ||
+    loreSync.passphraseRequired ||
+    Boolean(tesseraSyncStatus?.error) ||
+    (tesseraSyncStatus?.conflictCount ?? 0) > 0;
 
   const syncDotClass = isSyncing
     ? "is-syncing"

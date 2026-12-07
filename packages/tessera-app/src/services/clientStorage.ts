@@ -18,6 +18,93 @@ import {
 } from "@tessera/core";
 export { DEFAULT_MEDIA_SETTINGS, normalizeMediaSettings, sanitizeMediaFolderName };
 import { idbGet, idbSet } from "./idbStore.ts";
+import { getTauriInvoke } from "./nativeBridge.ts";
+
+let nativeSnapshotTimer: ReturnType<typeof setTimeout> | null = null;
+let nativeSyncStateTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingNativeSnapshot: TesseraSnapshot | null = null;
+let pendingNativeSyncState: PersistedSyncState | null = null;
+
+function scheduleNativeSnapshotSave(snapshot: TesseraSnapshot): void {
+  const invoke = getTauriInvoke();
+  if (!invoke) return;
+  pendingNativeSnapshot = snapshot;
+  if (nativeSnapshotTimer) clearTimeout(nativeSnapshotTimer);
+  nativeSnapshotTimer = setTimeout(() => {
+    nativeSnapshotTimer = null;
+    const snap = pendingNativeSnapshot;
+    pendingNativeSnapshot = null;
+    if (!snap) return;
+    void invoke("tessera_save_snapshot", { snapshotJson: JSON.stringify(snap) }).catch(() => {});
+  }, 250);
+}
+
+function scheduleNativeSyncStateSave(syncState: PersistedSyncState): void {
+  const invoke = getTauriInvoke();
+  if (!invoke) return;
+  pendingNativeSyncState = syncState;
+  if (nativeSyncStateTimer) clearTimeout(nativeSyncStateTimer);
+  nativeSyncStateTimer = setTimeout(() => {
+    nativeSyncStateTimer = null;
+    const st = pendingNativeSyncState;
+    pendingNativeSyncState = null;
+    if (!st) return;
+    void invoke("tessera_save_sync_state", { syncStateJson: JSON.stringify(st) }).catch(() => {});
+  }, 250);
+}
+
+export async function flushNativeSnapshotSaves(
+  latestSnapshot?: TesseraSnapshot,
+  latestSyncState?: PersistedSyncState
+): Promise<void> {
+  const invoke = getTauriInvoke();
+  if (!invoke) return;
+  if (nativeSnapshotTimer) {
+    clearTimeout(nativeSnapshotTimer);
+    nativeSnapshotTimer = null;
+  }
+  if (nativeSyncStateTimer) {
+    clearTimeout(nativeSyncStateTimer);
+    nativeSyncStateTimer = null;
+  }
+  const snap = latestSnapshot ?? pendingNativeSnapshot;
+  const syncSt = latestSyncState ?? pendingNativeSyncState;
+  pendingNativeSnapshot = null;
+  pendingNativeSyncState = null;
+  await Promise.all([
+    snap ? invoke("tessera_save_snapshot", { snapshotJson: JSON.stringify(snap) }).catch(() => {}) : Promise.resolve(),
+    syncSt ? invoke("tessera_save_sync_state", { syncStateJson: JSON.stringify(syncSt) }).catch(() => {}) : Promise.resolve()
+  ]);
+}
+
+export async function loadSnapshotFromNative(): Promise<TesseraSnapshot | null> {
+  const invoke = getTauriInvoke();
+  if (!invoke) return null;
+  try {
+    const raw = await invoke<string | null>("tessera_load_snapshot");
+    const parsed = parseStoredSnapshot(raw);
+    return parsed ? normalizeSnapshot(sanitizeSnapshot(parsed)) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function loadSyncStateFromNative(): Promise<PersistedSyncState | null> {
+  const invoke = getTauriInvoke();
+  if (!invoke) return null;
+  try {
+    const raw = await invoke<string | null>("tessera_load_sync_state");
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PersistedSyncState>;
+    if (!parsed || typeof parsed !== "object") return null;
+    return {
+      ...loadSyncState(),
+      ...parsed
+    };
+  } catch {
+    return null;
+  }
+}
 
 export const SNAPSHOT_STORAGE_KEY = "tessera_flow_snapshot_v1";
 export const SYNC_STATE_STORAGE_KEY = "tessera_flow_sync_state_v1";
@@ -107,6 +194,7 @@ export function saveSnapshot(snapshot: TesseraSnapshot): {
   idbPromise: Promise<boolean>;
 } {
   const idbPromise = idbSet(SNAPSHOT_KEY, snapshot);
+  scheduleNativeSnapshotSave(snapshot);
   try {
     localStorage.setItem(SNAPSHOT_KEY, JSON.stringify(snapshot));
     return { ok: true, idbPromise };
@@ -147,6 +235,7 @@ export async function loadSyncStateFromIdb(): Promise<PersistedSyncState | null>
 
 export function saveSyncState(syncState: PersistedSyncState): void {
   void idbSet(SYNC_STATE_KEY, syncState);
+  scheduleNativeSyncStateSave(syncState);
   try {
     localStorage.setItem(SYNC_STATE_KEY, JSON.stringify(syncState));
   } catch {

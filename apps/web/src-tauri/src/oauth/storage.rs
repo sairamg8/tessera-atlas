@@ -28,48 +28,60 @@ fn home_dir() -> Result<PathBuf, String> {
         .map_err(|_| "Could not resolve home directory".to_string())
 }
 
-pub fn loreweft_config_dir() -> Result<PathBuf, String> {
+pub fn atlas_config_dir() -> Result<PathBuf, String> {
     if let Some(dir) = MOBILE_CONFIG_DIR.get() {
-        fs::create_dir_all(dir).map_err(|e| format!("Failed to create config dir: {}", e))?;
-        return Ok(dir.clone());
-    }
-    let dir = home_dir()?.join(".config").join("loreweft");
-    fs::create_dir_all(&dir).map_err(|e| format!("Failed to create config dir: {}", e))?;
-    Ok(dir)
-}
-
-pub fn tessera_config_dir() -> PathBuf {
-    if let Some(dir) = MOBILE_CONFIG_DIR.get() {
-        return dir.join("tessera-flow");
+        let target = dir.join("tessera-atlas");
+        fs::create_dir_all(&target).map_err(|e| format!("Failed to create config dir: {}", e))?;
+        return Ok(target);
     }
     #[cfg(target_os = "windows")]
     {
         if let Ok(appdata) = std::env::var("APPDATA") {
             if !appdata.trim().is_empty() {
-                return PathBuf::from(appdata).join("tessera-flow");
+                let target = PathBuf::from(appdata).join("tessera-atlas");
+                fs::create_dir_all(&target)
+                    .map_err(|e| format!("Failed to create config dir: {}", e))?;
+                return Ok(target);
             }
         }
     }
     if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME") {
         if !xdg.trim().is_empty() {
-            return PathBuf::from(xdg).join("tessera-flow");
+            let target = PathBuf::from(xdg).join("tessera-atlas");
+            fs::create_dir_all(&target)
+                .map_err(|e| format!("Failed to create config dir: {}", e))?;
+            return Ok(target);
         }
     }
-    if let Ok(home) = std::env::var("HOME") {
-        return PathBuf::from(home).join(".config").join("tessera-flow");
-    }
-    if let Ok(profile) = std::env::var("USERPROFILE") {
-        return PathBuf::from(profile).join(".config").join("tessera-flow");
-    }
-    PathBuf::from(".tessera-flow")
+    let dir = home_dir()?.join(".config").join("tessera-atlas");
+    fs::create_dir_all(&dir).map_err(|e| format!("Failed to create config dir: {}", e))?;
+    Ok(dir)
+}
+
+#[cfg_attr(not(test), allow(dead_code))]
+pub fn loreweft_config_dir() -> Result<PathBuf, String> {
+    atlas_config_dir()
+}
+
+pub fn tessera_config_dir() -> PathBuf {
+    atlas_config_dir().unwrap_or_else(|_| PathBuf::from(".tessera-atlas"))
+}
+
+pub fn atlas_oauth_path() -> Result<PathBuf, String> {
+    Ok(atlas_config_dir()?.join("google_oauth.json"))
+}
+
+pub fn atlas_tokens_path() -> Result<PathBuf, String> {
+    Ok(atlas_config_dir()?.join("google_tokens.json"))
 }
 
 pub fn loreweft_oauth_path() -> Result<PathBuf, String> {
-    Ok(loreweft_config_dir()?.join("google_oauth.json"))
+    atlas_oauth_path()
 }
 
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn loreweft_tokens_path() -> Result<PathBuf, String> {
-    Ok(loreweft_config_dir()?.join("google_tokens.json"))
+    atlas_tokens_path()
 }
 
 pub fn tessera_creds_path() -> PathBuf {
@@ -78,24 +90,15 @@ pub fn tessera_creds_path() -> PathBuf {
             return PathBuf::from(custom);
         }
     }
-    let primary = tessera_config_dir().join("google_oauth.json");
-    if primary.exists() {
+    if let Ok(primary) = atlas_oauth_path() {
         return primary;
     }
-    if let Ok(home) = std::env::var("HOME") {
-        let legacy = PathBuf::from(home)
-            .join(".config")
-            .join("tessera-flow")
-            .join("google_oauth.json");
-        if legacy.exists() {
-            return legacy;
-        }
-    }
-    primary
+    tessera_config_dir().join("google_oauth.json")
 }
 
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn tessera_tokens_path() -> PathBuf {
-    tessera_config_dir().join("google_tokens.json")
+    atlas_tokens_path().unwrap_or_else(|_| tessera_config_dir().join("google_tokens.json"))
 }
 
 pub fn write_private_file(path: &Path, content: &str) -> Result<(), String> {
@@ -213,23 +216,23 @@ pub fn resolve_oauth_config() -> Option<OAuthClientConfig> {
         }
     }
 
-    if let Ok(p) = loreweft_oauth_path() {
-        if let Some(cfg) = parse_oauth_file(&p, "~/.config/loreweft/google_oauth.json") {
+    if let Ok(p) = atlas_oauth_path() {
+        if let Some(cfg) = parse_oauth_file(&p, "~/.config/tessera-atlas/google_oauth.json") {
             return Some(cfg);
         }
     }
 
-    let tessera_primary = tessera_creds_path();
-    if let Some(cfg) = parse_oauth_file(&tessera_primary, "~/.config/tessera-flow/google_oauth.json") {
-        return Some(cfg);
-    }
-
+    // Read-only convenience fallbacks for pre-existing standalone OAuth client JSONs
     if let Ok(home) = home_dir() {
-        let shared_tessera = home
+        let legacy_lw = home.join(".config").join("loreweft").join("google_oauth.json");
+        if let Some(cfg) = parse_oauth_file(&legacy_lw, "~/.config/loreweft/google_oauth.json") {
+            return Some(cfg);
+        }
+        let legacy_ts = home
             .join(".config")
             .join("tessera-flow")
             .join("google_oauth.json");
-        if let Some(cfg) = parse_oauth_file(&shared_tessera, "~/.config/tessera-flow/google_oauth.json") {
+        if let Some(cfg) = parse_oauth_file(&legacy_ts, "~/.config/tessera-flow/google_oauth.json") {
             return Some(cfg);
         }
     }
@@ -273,22 +276,12 @@ fn read_tokens_from(path: &Path) -> Option<StoredTokens> {
 }
 
 pub fn load_tokens() -> Option<StoredTokens> {
-    let lw_tok = loreweft_tokens_path().ok().and_then(|p| read_tokens_from(&p));
-    let ts_tok = read_tokens_from(&tessera_tokens_path());
-    match (lw_tok, ts_tok) {
-        (Some(mut lw), Some(ts)) => {
-            if lw.refresh_token.as_deref().unwrap_or("").is_empty() {
-                lw.refresh_token = ts.refresh_token;
-            }
-            if lw.email.is_none() {
-                lw.email = ts.email;
-            }
-            Some(lw)
+    if let Ok(path) = atlas_tokens_path() {
+        if let Some(tok) = read_tokens_from(&path) {
+            return Some(tok);
         }
-        (Some(lw), None) => Some(lw),
-        (None, Some(ts)) => Some(ts),
-        (None, None) => None,
     }
+    None
 }
 
 pub fn save_tokens(tokens: &StoredTokens) -> Result<(), String> {
@@ -299,26 +292,15 @@ pub fn save_tokens(tokens: &StoredTokens) -> Result<(), String> {
     let serialized = serde_json::to_string_pretty(&normalized)
         .map_err(|e| format!("Serialize tokens failed: {}", e))?;
 
-    let mut wrote_any = false;
-    if let Ok(lw_path) = loreweft_tokens_path() {
-        write_private_file(&lw_path, &serialized)?;
-        wrote_any = true;
-    }
-    let ts_path = tessera_tokens_path();
-    write_private_file(&ts_path, &serialized)?;
-    let _ = wrote_any;
-    Ok(())
+    let path = atlas_tokens_path()?;
+    write_private_file(&path, &serialized)
 }
 
 pub fn clear_tokens() -> Result<(), String> {
-    if let Ok(lw_path) = loreweft_tokens_path() {
-        if lw_path.exists() {
-            fs::remove_file(&lw_path).map_err(|e| format!("Failed to remove tokens: {}", e))?;
+    if let Ok(path) = atlas_tokens_path() {
+        if path.exists() {
+            fs::remove_file(&path).map_err(|e| format!("Failed to remove tokens: {}", e))?;
         }
-    }
-    let ts_path = tessera_tokens_path();
-    if ts_path.exists() {
-        fs::remove_file(&ts_path).map_err(|e| format!("Failed to remove tokens: {}", e))?;
     }
     Ok(())
 }
@@ -362,5 +344,16 @@ mod tests {
         assert_eq!(parsed_l.refresh_token.as_deref(), Some("rt-2"));
         assert_eq!(parsed_l.expires_at_ms, 999);
         assert_eq!(parsed_l.email, None);
+    }
+
+    #[test]
+    fn atlas_paths_are_isolated_from_standalone_loreweft_and_tessera_flow() {
+        let oauth_path = atlas_oauth_path().expect("atlas oauth path");
+        let tokens_path = atlas_tokens_path().expect("atlas tokens path");
+        assert!(oauth_path.ends_with(Path::new("tessera-atlas").join("google_oauth.json")));
+        assert!(tokens_path.ends_with(Path::new("tessera-atlas").join("google_tokens.json")));
+        assert_eq!(loreweft_oauth_path().unwrap(), oauth_path);
+        assert_eq!(loreweft_tokens_path().unwrap(), tokens_path);
+        assert_eq!(tessera_tokens_path(), tokens_path);
     }
 }

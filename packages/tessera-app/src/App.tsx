@@ -291,6 +291,8 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
     zenTarget,
     driveMeta,
     syncing,
+    syncError,
+    conflictCount: pendingConflicts.length,
     oauthTokenRef,
     setDriveMeta,
     setLocalOAuthConfigured,

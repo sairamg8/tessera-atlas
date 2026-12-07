@@ -1,6 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mergeNotesSafely } from "../src/lib/gdriveSync.ts";
+import {
+  computeNoteContentDigest,
+  getEncryptedBlobFilename,
+  getWorkspaceSnapshotFilename,
+  mergeNotesSafely,
+  pullVaultFromDrive,
+  pushVaultSnapshotToDrive,
+} from "../src/lib/gdriveSync.ts";
+import { mergeCanvasBoardsSafely, mergeCollectionsSafely } from "../src/store/vaultHelpers.ts";
 import type { VaultNote } from "../src/types/vault.ts";
 
 function makeNote(overrides: Partial<VaultNote> = {}): VaultNote {
@@ -71,4 +79,103 @@ test("mergeNotesSafely skips deleted tombstones and pre-reset notes while keepin
     merged.map((n) => n.id),
     ["post_reset"]
   );
+});
+
+test("mergeNotesSafely uses baseNoteHashes to prevent mtime/clock-skew false conflicts and lost edits", () => {
+  const baseNote = makeNote({ id: "n_hash", body: "Initial", updatedAt: 1000 });
+  const baseHashes = { [baseNote.id]: computeNoteContentDigest(baseNote) };
+
+  // Local mtime bumped (5000) without content change; remote modified with earlier wall clock (2000)
+  const localUnchanged = [makeNote({ id: "n_hash", body: "Initial", updatedAt: 5000 })];
+  const remoteModified = [makeNote({ id: "n_hash", body: "Remote Edit", updatedAt: 2000 })];
+  const resRemoteWins = mergeNotesSafely(localUnchanged, remoteModified, 1000, {}, null, baseHashes);
+  assert.equal(resRemoteWins.conflictCount, 0);
+  assert.equal(resRemoteWins.merged.length, 1);
+  assert.equal(resRemoteWins.merged[0]?.body, "Remote Edit");
+
+  // Local edited with skewed older clock (900), remote unchanged with newer clock (5000)
+  const localModified = [makeNote({ id: "n_hash", body: "Local Offline Edit", updatedAt: 900 })];
+  const remoteUnchanged = [makeNote({ id: "n_hash", body: "Initial", updatedAt: 5000 })];
+  const resLocalWins = mergeNotesSafely(localModified, remoteUnchanged, 1000, {}, null, baseHashes);
+  assert.equal(resLocalWins.conflictCount, 0);
+  assert.equal(resLocalWins.merged.length, 1);
+  assert.equal(resLocalWins.merged[0]?.body, "Local Offline Edit");
+});
+
+test("Knowledge Drive filenames are isolated and ETag If-Match 412 returns conflict instead of overwriting", async () => {
+  assert.equal(getWorkspaceSnapshotFilename("ws_1"), "atlas-knowledge-ws-ws_1.enc.json");
+  assert.equal(getEncryptedBlobFilename("ABCD"), "atlas-knowledge-blob-abcd.enc");
+
+  const origFetch = globalThis.fetch;
+  let sentIfMatch: string | null = null;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const method = (init?.method ?? "GET").toUpperCase();
+    if (url.includes("/drive/v3/files?") && url.includes("application%2Fvnd.google-apps.folder")) {
+      return new Response(JSON.stringify({ files: [{ id: "atlas-folder" }] }), { status: 200 });
+    }
+    if (url.includes("/drive/v3/files?")) {
+      return new Response(
+        JSON.stringify({ files: [{ id: "snap-1", modifiedTime: "2026-12-07T00:00:00Z" }] }),
+        { status: 200 }
+      );
+    }
+    if (url.includes("alt=media")) {
+      return new Response(
+        JSON.stringify({ version: 1, alg: "NONE", payload: { notes: [] }, updatedAt: 100 }),
+        { status: 200, headers: { etag: '"etag-v1"' } }
+      );
+    }
+    if (url.includes("/upload/drive/v3/files/") && method === "PATCH") {
+      const headers = (init?.headers ?? {}) as Record<string, string>;
+      sentIfMatch = headers["If-Match"] ?? null;
+      return new Response("Precondition Failed", { status: 412 });
+    }
+    return new Response("unhandled", { status: 500 });
+  }) as typeof fetch;
+
+  try {
+    const pulled = await pullVaultFromDrive<{ notes: unknown[] }>("tok", "", "ws_1");
+    assert.equal(pulled?.etag, '"etag-v1"');
+
+    const pushed = await pushVaultSnapshotToDrive(
+      "tok",
+      { version: 1, alg: "NONE", payload: { notes: [] }, updatedAt: 200 },
+      "ws_1",
+      { expectedEtag: pulled?.etag }
+    );
+    assert.equal(sentIfMatch, '"etag-v1"');
+    assert.equal(pushed.conflict, true);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test("mergeCanvasBoardsSafely merges distinct nodes and mergeCollectionsSafely respects updatedAt", () => {
+  const localBoards = [
+    {
+      id: "board_main",
+      name: "Main Canvas",
+      nodes: [{ id: "node-local", type: "text" as const, x: 10, y: 10, w: 100, h: 50, text: "A" }],
+      edges: [],
+      updatedAt: 1000,
+    },
+  ];
+  const remoteBoards = [
+    {
+      id: "board_main",
+      name: "Main Canvas",
+      nodes: [{ id: "node-remote", type: "text" as const, x: 50, y: 50, w: 100, h: 50, text: "B" }],
+      edges: [],
+      updatedAt: 2000,
+    },
+  ];
+  const mergedBoards = mergeCanvasBoardsSafely(localBoards, remoteBoards);
+  assert.equal(mergedBoards[0]?.nodes.length, 2);
+
+  const mergedCols = mergeCollectionsSafely(
+    [{ id: "c1", name: "Newer Local", viewMode: "table", updatedAt: 5000 }],
+    [{ id: "c1", name: "Older Remote", viewMode: "kanban", updatedAt: 2000 }]
+  );
+  assert.equal(mergedCols[0]?.name, "Newer Local");
 });

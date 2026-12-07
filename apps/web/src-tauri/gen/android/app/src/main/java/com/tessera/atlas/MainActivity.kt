@@ -198,8 +198,8 @@ class MainActivity : TauriActivity() {
   }
 
   override fun onPause() {
-    super.onPause()
     flushPendingWebWrites()
+    super.onPause()
   }
 
   override fun onResume() {
@@ -340,11 +340,15 @@ class MainActivity : TauriActivity() {
   }
 
   private fun flushPendingWebWrites() {
-    attachedWebView?.post {
-      attachedWebView?.evaluateJavascript(
-        "window.__loreweftFlushPendingWrites && window.__loreweftFlushPendingWrites()",
-        null
-      )
+    val script =
+      "window.__loreweftFlushPendingWrites && window.__loreweftFlushPendingWrites(); window.__tesseraFlushPendingWrites && window.__tesseraFlushPendingWrites();"
+    val wv = attachedWebView ?: return
+    if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+      wv.evaluateJavascript(script, null)
+    } else {
+      wv.post {
+        wv.evaluateJavascript(script, null)
+      }
     }
   }
 

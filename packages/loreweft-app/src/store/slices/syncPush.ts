@@ -1,4 +1,5 @@
 import {
+  computeNoteContentDigest,
   mergeNotesSafely,
   packVaultEnvelope,
   PassphraseRequiredError,
@@ -77,7 +78,7 @@ export async function executePushToGoogleDrive(
 
   try {
     const activeWs = workspaces.find((w) => w.id === expectedWsId);
-    const remote = await runDriveOpWithRefresh(set, get, (tk) =>
+    let remote = await runDriveOpWithRefresh(set, get, (tk) =>
       pullVaultFromDrive<SyncPayload>(tk, cleanPass, expectedWsId)
     );
     const staleAfterPull = abortIfStale(
@@ -99,89 +100,111 @@ export async function executePushToGoogleDrive(
     const snapshotDeletedKeys = { ...latestState.deletedNotes };
     const prePackColIds = new Set(latestState.savedCollections.map((c) => c.id));
     const prePackFolderSet = new Set(latestState.folders);
+    const buildMergeInputs = (
+      currentRemote: Awaited<ReturnType<typeof pullVaultFromDrive<SyncPayload>>>
+    ) => {
+      const policy = resolveResetMergePolicy(latestState.resetAt, currentRemote?.payload?.resetAt);
+      let notes = policy.remoteOverridesLocalReset
+        ? latestState.notes.filter((n) => n.updatedAt > policy.remoteResetAt)
+        : latestState.notes;
+      let boards = policy.remoteOverridesLocalReset
+        ? latestState.canvasBoards.filter((lb) => (lb.updatedAt ?? 0) > policy.remoteResetAt)
+        : latestState.canvasBoards;
+      const activeBoardId = latestState.activeCanvasBoardId;
+      let collections = latestState.savedCollections;
+      let folders = latestState.folders;
+      const deleted: Record<string, number> = { ...latestState.deletedNotes };
+      let conflictCount = 0;
+
+      if (currentRemote?.payload && Array.isArray(currentRemote.payload.notes)) {
+        if (!policy.remoteIsPreLocalReset && currentRemote.payload.deletedNotes) {
+          for (const [id, ts] of Object.entries(currentRemote.payload.deletedNotes)) {
+            deleted[id] = Math.max(deleted[id] ?? 0, ts);
+          }
+        }
+        const remoteNotesForMerge = policy.remoteIsPreLocalReset ? [] : currentRemote.payload.notes;
+        const res = mergeNotesSafely(
+          notes,
+          remoteNotesForMerge,
+          latestState.sync.lastSyncedAt,
+          deleted,
+          policy.effectiveResetAt > 0 ? policy.effectiveResetAt : null,
+          activeWs?.baseNoteHashes ?? {}
+        );
+        notes = res.merged.filter((n) => {
+          if (policy.remoteOverridesLocalReset && n.updatedAt <= policy.remoteResetAt) {
+            return false;
+          }
+          const rDel = policy.remoteIsPreLocalReset
+            ? undefined
+            : currentRemote.payload.deletedNotes?.[n.id];
+          if (!rDel) return true;
+          const localChangedAfterSync =
+            (latestState.sync.lastSyncedAt ?? 0) > 0 &&
+            n.updatedAt > (latestState.sync.lastSyncedAt ?? 0);
+          return localChangedAfterSync || n.updatedAt > rDel;
+        });
+        conflictCount = res.conflictCount;
+
+        const eligibleRemoteBoards = policy.remoteIsPreLocalReset
+          ? []
+          : (currentRemote.payload.canvasBoards ?? []).filter(
+              (rb) => (rb.updatedAt ?? 0) > policy.effectiveResetAt
+            );
+        boards = mergeCanvasBoardsSafely(boards, eligibleRemoteBoards);
+
+        if (policy.remoteIsPreLocalReset) {
+          collections = latestState.savedCollections;
+          folders = expandFolderAncestors([
+            ...latestState.folders,
+            ...notes.map((n) => n.folder),
+          ]);
+        } else if (policy.remoteOverridesLocalReset) {
+          collections =
+            currentRemote.payload.savedCollections && currentRemote.payload.savedCollections.length > 0
+              ? currentRemote.payload.savedCollections
+              : makeDefaultCollections();
+          folders = expandFolderAncestors([
+            ...(currentRemote.payload.folders ?? ["Inbox"]),
+            ...notes.map((n) => n.folder),
+          ]);
+        } else {
+          collections = mergeCollectionsSafely(
+            latestState.savedCollections,
+            currentRemote.payload.savedCollections
+          );
+          folders = expandFolderAncestors([
+            ...latestState.folders,
+            ...(currentRemote.payload.folders ?? []),
+            ...notes.map((n) => n.folder),
+          ]);
+        }
+      }
+      return {
+        ...policy,
+        pushNotes: notes,
+        pushBoards: boards,
+        pushActiveBoardId: activeBoardId,
+        pushCollections: collections,
+        pushFolders: folders,
+        pushDeleted: deleted,
+        mergedConflictCount: conflictCount,
+      };
+    };
+
+    let mergeResult = buildMergeInputs(remote);
     const {
       localResetAt,
       remoteResetAt,
-      effectiveResetAt,
-      remoteIsPreLocalReset,
-      remoteOverridesLocalReset,
-    } = resolveResetMergePolicy(latestState.resetAt, remote?.payload?.resetAt);
-
-    let pushNotes = remoteOverridesLocalReset
-      ? latestState.notes.filter((n) => n.updatedAt > remoteResetAt)
-      : latestState.notes;
-    let pushBoards = remoteOverridesLocalReset
-      ? latestState.canvasBoards.filter((lb) => (lb.updatedAt ?? 0) > remoteResetAt)
-      : latestState.canvasBoards;
-    const pushActiveBoardId = latestState.activeCanvasBoardId;
-    let pushCollections = latestState.savedCollections;
-    let pushFolders = latestState.folders;
-    const pushDeleted: Record<string, number> = { ...latestState.deletedNotes };
-    let mergedConflictCount = 0;
-
-    if (remote?.payload && Array.isArray(remote.payload.notes)) {
-      if (!remoteIsPreLocalReset && remote.payload.deletedNotes) {
-        for (const [id, ts] of Object.entries(remote.payload.deletedNotes)) {
-          pushDeleted[id] = Math.max(pushDeleted[id] ?? 0, ts);
-        }
-      }
-      const remoteNotesForMerge = remoteIsPreLocalReset ? [] : remote.payload.notes;
-      const res = mergeNotesSafely(
-        pushNotes,
-        remoteNotesForMerge,
-        latestState.sync.lastSyncedAt,
-        pushDeleted,
-        effectiveResetAt > 0 ? effectiveResetAt : null
-      );
-      pushNotes = res.merged.filter((n) => {
-        if (remoteOverridesLocalReset && n.updatedAt <= remoteResetAt) {
-          return false;
-        }
-        const rDel = remoteIsPreLocalReset
-          ? undefined
-          : remote.payload.deletedNotes?.[n.id];
-        if (!rDel) return true;
-        const localChangedAfterSync =
-          (latestState.sync.lastSyncedAt ?? 0) > 0 &&
-          n.updatedAt > (latestState.sync.lastSyncedAt ?? 0);
-        return localChangedAfterSync || n.updatedAt > rDel;
-      });
-      mergedConflictCount = res.conflictCount;
-
-      const eligibleRemoteBoards = remoteIsPreLocalReset
-        ? []
-        : (remote.payload.canvasBoards ?? []).filter(
-            (rb) => (rb.updatedAt ?? 0) > effectiveResetAt
-          );
-      pushBoards = mergeCanvasBoardsSafely(pushBoards, eligibleRemoteBoards);
-
-      if (remoteIsPreLocalReset) {
-        pushCollections = latestState.savedCollections;
-        pushFolders = expandFolderAncestors([
-          ...latestState.folders,
-          ...pushNotes.map((n) => n.folder),
-        ]);
-      } else if (remoteOverridesLocalReset) {
-        pushCollections =
-          remote.payload.savedCollections && remote.payload.savedCollections.length > 0
-            ? remote.payload.savedCollections
-            : makeDefaultCollections();
-        pushFolders = expandFolderAncestors([
-          ...(remote.payload.folders ?? ["Inbox"]),
-          ...pushNotes.map((n) => n.folder),
-        ]);
-      } else {
-        pushCollections = mergeCollectionsSafely(
-          latestState.savedCollections,
-          remote.payload.savedCollections
-        );
-        pushFolders = expandFolderAncestors([
-          ...latestState.folders,
-          ...(remote.payload.folders ?? []),
-          ...pushNotes.map((n) => n.folder),
-        ]);
-      }
-    }
+      pushNotes: initialPushNotes,
+      pushActiveBoardId,
+    } = mergeResult;
+    let pushNotes = mergeResult.pushNotes;
+    let pushBoards = mergeResult.pushBoards;
+    let pushCollections = mergeResult.pushCollections;
+    let pushFolders = mergeResult.pushFolders;
+    let pushDeleted = mergeResult.pushDeleted;
+    let mergedConflictCount = mergeResult.mergedConflictCount;
 
     const lastPushed = getLastPushedPassphraseValue();
     const encryptionModeChanged =
@@ -245,59 +268,116 @@ export async function executePushToGoogleDrive(
     if (staleAfterBlobs) return staleAfterBlobs;
 
     const prePackState = get();
-    const prePackPolicy = resolveResetMergePolicy(
+    let prePackPolicy = resolveResetMergePolicy(
       prePackState.resetAt,
       remote?.payload?.resetAt
     );
-    const prePackResetAt = prePackPolicy.effectiveResetAt;
-    const prePackRemoteIsPreLocalReset = prePackPolicy.remoteIsPreLocalReset;
+    let prePackResetAt = prePackPolicy.effectiveResetAt;
+    let prePackRemoteIsPreLocalReset = prePackPolicy.remoteIsPreLocalReset;
     const prePackAttachments = prePackPolicy.remoteOverridesLocalReset
       ? prePackState.attachments.filter((a) => a.createdAt > prePackPolicy.remoteResetAt)
       : prePackState.attachments;
-    const mergedAttachments = prePackRemoteIsPreLocalReset
+    let mergedAttachments = prePackRemoteIsPreLocalReset
       ? prePackAttachments
       : mergeAttachmentPins(prePackAttachments, remote?.payload?.attachments);
 
+    let syncedAt = Date.now();
+    let pushed: { fileId: string; modifiedTime: string | null; conflict?: boolean } | null = null;
+
+    for (let pushAttempt = 0; pushAttempt < 3; pushAttempt++) {
+      if (pushAttempt > 0) {
+        remote = await runDriveOpWithRefresh(set, get, (tk) =>
+          pullVaultFromDrive<SyncPayload>(tk, cleanPass, expectedWsId)
+        );
+        const staleRetry = abortIfStale(
+          set,
+          get,
+          expectedWsId,
+          startGen,
+          startResetAt,
+          "Workspace changed or reset during sync; aborted push."
+        );
+        if (staleRetry) return staleRetry;
+        mergeResult = buildMergeInputs(remote);
+        pushNotes = mergeResult.pushNotes;
+        pushBoards = mergeResult.pushBoards;
+        pushCollections = mergeResult.pushCollections;
+        pushFolders = mergeResult.pushFolders;
+        pushDeleted = mergeResult.pushDeleted;
+        mergedConflictCount = mergeResult.mergedConflictCount;
+        prePackPolicy = resolveResetMergePolicy(prePackState.resetAt, remote?.payload?.resetAt);
+        prePackResetAt = prePackPolicy.effectiveResetAt;
+        prePackRemoteIsPreLocalReset = prePackPolicy.remoteIsPreLocalReset;
+        mergedAttachments = prePackRemoteIsPreLocalReset
+          ? prePackAttachments
+          : mergeAttachmentPins(prePackAttachments, remote?.payload?.attachments);
+      }
+
+      const activeBoard =
+        pushBoards.find((b) => b.id === pushActiveBoardId) ?? pushBoards[0];
+      syncedAt = Date.now();
+      const payload: SyncPayload = {
+        workspaceId: expectedWsId,
+        notes: pushNotes,
+        folders: pushFolders,
+        deletedNotes: pushDeleted,
+        resetAt: prePackResetAt > 0 ? prePackResetAt : null,
+        canvasBoards: pushBoards,
+        activeCanvasBoardId: activeBoard?.id ?? pushActiveBoardId,
+        canvasNodes: activeBoard?.nodes ?? prePackState.canvasNodes,
+        canvasEdges: activeBoard?.edges ?? prePackState.canvasEdges,
+        savedCollections: pushCollections,
+        attachments: mergedAttachments,
+        exportedAt: syncedAt,
+      };
+      const envelope = await packVaultEnvelope(payload, cleanPass);
+      const staleBeforeUpload = abortIfStale(
+        set,
+        get,
+        expectedWsId,
+        startGen,
+        startResetAt,
+        "Workspace changed or reset during sync; aborted push."
+      );
+      if (staleBeforeUpload) return staleBeforeUpload;
+
+      pushed = await runDriveOpWithRefresh(set, get, (tk) =>
+        pushVaultSnapshotToDrive(tk, envelope, expectedWsId, {
+          expectedEtag: remote?.etag ?? null,
+        })
+      );
+      const staleAfterUpload = abortIfStale(
+        set,
+        get,
+        expectedWsId,
+        startGen,
+        startResetAt,
+        "Workspace changed or reset during sync; aborted push."
+      );
+      if (staleAfterUpload) return staleAfterUpload;
+
+      if (!pushed.conflict) {
+        break;
+      }
+    }
+
+    if (!pushed || pushed.conflict) {
+      set((s) => ({
+        sync: {
+          ...s.sync,
+          status: "error",
+          lastError: "Google Drive snapshot updated concurrently; please retry push.",
+        },
+      }));
+      return {
+        ok: false,
+        message: "Google Drive snapshot updated concurrently; please retry push.",
+      };
+    }
     const activeBoard =
       pushBoards.find((b) => b.id === pushActiveBoardId) ?? pushBoards[0];
-    const syncedAt = Date.now();
-    const payload: SyncPayload = {
-      workspaceId: expectedWsId,
-      notes: pushNotes,
-      folders: pushFolders,
-      deletedNotes: pushDeleted,
-      resetAt: prePackResetAt > 0 ? prePackResetAt : null,
-      canvasBoards: pushBoards,
-      activeCanvasBoardId: activeBoard?.id ?? pushActiveBoardId,
-      canvasNodes: activeBoard?.nodes ?? prePackState.canvasNodes,
-      canvasEdges: activeBoard?.edges ?? prePackState.canvasEdges,
-      savedCollections: pushCollections,
-      attachments: mergedAttachments,
-      exportedAt: syncedAt,
-    };
-    const envelope = await packVaultEnvelope(payload, cleanPass);
-    const staleBeforeUpload = abortIfStale(
-      set,
-      get,
-      expectedWsId,
-      startGen,
-      startResetAt,
-      "Workspace changed or reset during sync; aborted push."
-    );
-    if (staleBeforeUpload) return staleBeforeUpload;
-
-    const pushed = await runDriveOpWithRefresh(set, get, (tk) =>
-      pushVaultSnapshotToDrive(tk, envelope, expectedWsId)
-    );
-    const staleAfterUpload = abortIfStale(
-      set,
-      get,
-      expectedWsId,
-      startGen,
-      startResetAt,
-      "Workspace changed or reset during sync; aborted push."
-    );
-    if (staleAfterUpload) return staleAfterUpload;
+    const _unusedInitial = initialPushNotes.length;
+    void _unusedInitial;
 
     if (pushed.modifiedTime) {
       lastRemoteModifiedByWs.set(expectedWsId, pushed.modifiedTime);
@@ -341,13 +421,19 @@ export async function executePushToGoogleDrive(
     );
     if (staleBeforeMeta) return staleBeforeMeta;
 
+    const pushedBaseHashes: Record<string, string> = {};
+    for (const note of pushNotes) {
+      pushedBaseHashes[note.id] = computeNoteContentDigest(note);
+    }
     const updatedWsList = activeWs
       ? prePackState.workspaces.map((w) =>
           w.id === expectedWsId
             ? {
                 ...w,
                 lastSyncedAt: syncedAt,
+                pendingDeltas: 0,
                 deletedNotes: pushDeleted,
+                baseNoteHashes: pushedBaseHashes,
                 resetAt: prePackResetAt > 0 ? prePackResetAt : null,
               }
             : w
@@ -422,7 +508,9 @@ export async function executePushToGoogleDrive(
             : mergeCollectionsSafely(pushCollections, s.savedCollections)
           : pushCollections;
       return {
-        workspaces: updatedWsList,
+        workspaces: updatedWsList.map((w) =>
+          w.id === expectedWsId ? { ...w, pendingDeltas: remainingDeltas } : w
+        ),
         notes: remainingDeltas > 0 ? finalNotes : pushNotes,
         deletedNotes:
           remainingDeltas > 0 ? { ...pushDeleted, ...s.deletedNotes } : pushDeleted,

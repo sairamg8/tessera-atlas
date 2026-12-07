@@ -47,6 +47,7 @@ pub struct GoogleOAuthStatusDto {
     pub config_source: Option<String>,
     pub client_id_hint: Option<String>,
     pub expires_at_ms: Option<u64>,
+    pub email: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]

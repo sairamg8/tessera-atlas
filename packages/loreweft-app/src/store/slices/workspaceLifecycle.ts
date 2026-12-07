@@ -1,3 +1,4 @@
+import { atlasBus } from "@atlas/shared";
 import { revokeWorkspaceObjectUrls } from "../../lib/assetResolver.ts";
 import {
   idbDeleteWorkspaceRecord,
@@ -88,6 +89,7 @@ export function createWorkspaceLifecycleActions(
           // Ignore OAuth probe errors
         }
         set({ workspacesReady: true });
+        atlasBus.setOffline(get().sync.offline);
         if (connected && canAutoSync(get())) {
           const initWsId = get().activeWorkspaceId;
           const initGen = getWorkspaceGen();
@@ -160,7 +162,41 @@ export function createWorkspaceLifecycleActions(
       } catch {
         // Fallback to in-memory seed
       }
+      let webConnected = Boolean(get().sync.googleConnected || get().gdriveAccessToken.trim().length > 10);
+      if (!webConnected && typeof fetch === "function" && typeof window !== "undefined") {
+        try {
+          const statusRes = await fetch("/api/oauth/google/status");
+          if (statusRes.ok) {
+            const st = (await statusRes.json()) as { hasRefreshToken?: boolean };
+            if (st?.hasRefreshToken) {
+              const tokRes = await fetch("/api/oauth/google/token", { method: "POST" });
+              if (tokRes.ok) {
+                const tok = (await tokRes.json()) as { accessToken?: string };
+                if (tok?.accessToken) {
+                  webConnected = true;
+                  set((s) => ({
+                    gdriveAccessToken: tok.accessToken!,
+                    sync: { ...s.sync, googleConnected: true },
+                  }));
+                }
+              }
+            }
+          }
+        } catch {
+          // Ignore static preview / offline web OAuth probe errors
+        }
+      }
       set({ workspacesReady: true });
+      atlasBus.setOffline(get().sync.offline);
+      if (webConnected && canAutoSync(get())) {
+        const initWsId = get().activeWorkspaceId;
+        const initGen = getWorkspaceGen();
+        setTimeout(() => {
+          if (get().activeWorkspaceId === initWsId && getWorkspaceGen() === initGen) {
+            void get().syncWithGoogleDrive("startup");
+          }
+        }, 800);
+      }
     },
 
     initDesktopVault: async () => {

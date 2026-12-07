@@ -11,6 +11,7 @@ import {
   SNAPSHOT_STORAGE_KEY,
   SYNC_STATE_STORAGE_KEY,
   fetchLocalOAuthStatus,
+  flushNativeSnapshotSaves,
   getAndroidOsFontScale,
   hasLocalSnapshot,
   loadActiveFocus,
@@ -21,8 +22,10 @@ import {
   loadPreferencesUpdatedAt,
   loadSnapshot,
   loadSnapshotFromIdb,
+  loadSnapshotFromNative,
   loadSyncState,
   loadSyncStateFromIdb,
+  loadSyncStateFromNative,
   refreshLocalOAuthTokenWithStatus,
   saveActiveFocus,
   saveActiveFocusUpdatedAt,
@@ -33,7 +36,7 @@ import {
   syncAndroidMediaStorage,
   syncAndroidSystemBarTheme
 } from "../services/storage";
-import { shouldHydrateSnapshot, shouldHydrateSyncState } from "./persistenceHydration";
+import { reconcileHydratedSnapshot, shouldHydrateSyncState } from "./persistenceHydration";
 
 interface AppPersistenceDependencies {
   snapshot: TesseraSnapshot;
@@ -199,30 +202,53 @@ export function useAppPersistence(deps: AppPersistenceDependencies) {
     setSyncState((s) => ({ ...s, localSeq: s.localSeq + 1 }));
   }, [focusActionSig]);
 
-  // Hydrate larger/newer snapshot or syncState from IndexedDB on initial mount
+  // Hydrate larger/newer snapshot or syncState from IndexedDB & native Rust storage on initial mount
   useEffect(() => {
     let active = true;
     const mountSeq = syncStateRef.current.localSeq;
     const hadLocalSnapshotOnMount = hasLocalSnapshot();
     void (async () => {
       try {
-        const [idbSnap, idbSync, idbPrefs] = await Promise.all([
-          loadSnapshotFromIdb(), loadSyncStateFromIdb(), loadPreferencesFromIdb()
+        const [idbSnap, idbSync, idbPrefs, nativeSnap, nativeSync] = await Promise.all([
+          loadSnapshotFromIdb(),
+          loadSyncStateFromIdb(),
+          loadPreferencesFromIdb(),
+          loadSnapshotFromNative(),
+          loadSyncStateFromNative()
         ]);
         if (!active) return;
         if (idbPrefs && !prefsDirtyBeforeHydrationRef.current && idbPrefs.updatedAt > loadPreferencesUpdatedAt()) setPrefs(idbPrefs.prefs);
-        if (idbSync && shouldHydrateSyncState(syncStateRef.current, idbSync, mountSeq)) {
-          setSyncState(idbSync);
+
+        const bestPersistedSync =
+          nativeSync && (!idbSync || nativeSync.localSeq > idbSync.localSeq || (nativeSync.localSeq === idbSync.localSeq && nativeSync.lastSyncedSeq > idbSync.lastSyncedSeq))
+            ? nativeSync
+            : idbSync;
+        if (bestPersistedSync && shouldHydrateSyncState(syncStateRef.current, bestPersistedSync, mountSeq)) {
+          setSyncState(bestPersistedSync);
         }
-        if (idbSnap && shouldHydrateSnapshot(snapshotRef.current, idbSnap, hadLocalSnapshotOnMount, syncStateRef.current.localSeq, mountSeq)) {
-          setRawSnapshot(sanitizeSnapshot(idbSnap));
-          if ((idbSnap.activeFocusUpdatedAt ?? 0) > activeFocusUpdatedAtRef.current) {
-            activeFocusUpdatedAtRef.current = idbSnap.activeFocusUpdatedAt ?? 0;
+
+        const bestPersistedSnap =
+          nativeSnap && (!idbSnap || nativeSnap.updatedAt >= idbSnap.updatedAt)
+            ? nativeSnap
+            : idbSnap;
+        const reconciledSnap = reconcileHydratedSnapshot(
+          snapshotRef.current,
+          bestPersistedSnap,
+          hadLocalSnapshotOnMount,
+          syncStateRef.current.localSeq,
+          mountSeq
+        );
+        if (reconciledSnap) {
+          const clean = sanitizeSnapshot(reconciledSnap);
+          setRawSnapshot(clean);
+          saveSnapshot(clean);
+          if ((clean.activeFocusUpdatedAt ?? 0) > activeFocusUpdatedAtRef.current) {
+            activeFocusUpdatedAtRef.current = clean.activeFocusUpdatedAt ?? 0;
             saveActiveFocusUpdatedAt(activeFocusUpdatedAtRef.current);
           }
         }
       } catch {
-        // Fallback to localStorage-hydrated state when IndexedDB read fails
+        // Fallback to localStorage-hydrated state when IndexedDB/native read fails
       } finally {
         if (active) setStorageHydrated(true);
       }
@@ -231,6 +257,33 @@ export function useAppPersistence(deps: AppPersistenceDependencies) {
       active = false;
     };
   }, []);
+
+  // Expose synchronous + async flush hook for Android MainActivity.onPause() & Desktop tray quit/close
+  const hydratedRef = useRef(storageHydrated);
+  hydratedRef.current = storageHydrated;
+  useEffect(() => {
+    const flushNow = () => {
+      if (!hydratedRef.current) return;
+      saveSnapshot(snapshotRef.current);
+      saveSyncState(syncStateRef.current);
+      saveActiveFocusUpdatedAt(activeFocusUpdatedAtRef.current);
+      void flushNativeSnapshotSaves(snapshotRef.current, syncStateRef.current);
+    };
+    const w = window as unknown as { __tesseraFlushPendingWrites?: () => void };
+    w.__tesseraFlushPendingWrites = flushNow;
+    const onVis = () => {
+      if (document.visibilityState === "hidden") flushNow();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("pagehide", flushNow);
+    return () => {
+      if (w.__tesseraFlushPendingWrites === flushNow) {
+        delete w.__tesseraFlushPendingWrites;
+      }
+      document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("pagehide", flushNow);
+    };
+  }, [activeFocusUpdatedAtRef, snapshotRef, syncStateRef]);
 
   // Sync snapshot, syncState, prefs, driveMeta, and activeFocus across open browser tabs via storage events
   useEffect(() => {

@@ -206,7 +206,7 @@ pub fn run() {
                         "quit" => {
                             tessera::desktop_alarms::invalidate_focus_alarm();
                             if let Some(win) = app.get_webview_window("main") {
-                                let _ = win.eval("window.__loreweftFlushPendingWrites && window.__loreweftFlushPendingWrites()");
+                                let _ = win.eval("window.__loreweftFlushPendingWrites && window.__loreweftFlushPendingWrites(); window.__tesseraFlushPendingWrites && window.__tesseraFlushPendingWrites();");
                             }
                             #[cfg(unix)]
                             if let Some(p) = instance_socket_path() {
@@ -244,7 +244,7 @@ pub fn run() {
             if window.label() == "main" && TRAY_READY.load(Ordering::SeqCst) {
                 api.prevent_close();
                 if let Some(win) = window.app_handle().get_webview_window("main") {
-                    let _ = win.eval("window.__loreweftFlushPendingWrites && window.__loreweftFlushPendingWrites()");
+                    let _ = win.eval("window.__loreweftFlushPendingWrites && window.__loreweftFlushPendingWrites(); window.__tesseraFlushPendingWrites && window.__tesseraFlushPendingWrites();");
                 }
                 let _ = window.hide();
                 let _ = window.app_handle().emit("tessera-hidden-to-tray", ());
@@ -295,6 +295,13 @@ pub fn run() {
             oauth::commands::tessera_oauth_google_token,
             tessera::platform_commands::open_external_url,
             tessera::platform_commands::save_backup_file,
+            tessera::platform_commands::tessera_load_snapshot,
+            tessera::platform_commands::tessera_save_snapshot,
+            tessera::platform_commands::tessera_load_sync_state,
+            tessera::platform_commands::tessera_save_sync_state,
+            tessera::platform_commands::tessera_save_media_file,
+            tessera::platform_commands::tessera_read_media_file_b64,
+            tessera::platform_commands::tessera_delete_media_file,
             tessera::desktop_alarms::send_desktop_notification,
             tessera::desktop_alarms::sync_desktop_focus_alarm,
             tessera::desktop_alarms::dismiss_desktop_focus_alarm,

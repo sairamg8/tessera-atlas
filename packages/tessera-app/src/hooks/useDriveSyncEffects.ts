@@ -1,4 +1,5 @@
 import { useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import { atlasBus, type AtlasSyncResult } from "@atlas/shared";
 import type { ActiveFocusState, PersistedSyncState } from "@tessera/core";
 import { tickActiveFocus } from "@tessera/core";
 
@@ -16,7 +17,7 @@ interface DriveSyncEffectDependencies {
   backoffAttemptRef: MutableRefObject<number>;
   lastPullAtRef: MutableRefObject<number>;
   retryTimerRef: MutableRefObject<number | null>;
-  runDriveSync: (options?: { silent?: boolean; uploadIfClean?: boolean }) => Promise<void>;
+  runDriveSync: (options?: { silent?: boolean; uploadIfClean?: boolean }) => Promise<AtlasSyncResult | void>;
 }
 
 export function useDriveSyncEffects({
@@ -34,14 +35,57 @@ export function useDriveSyncEffects({
     };
   }, [retryTimerRef]);
 
-  // Action-based dirty-debounced auto-sync (3s after edits; paused while conflict queue is active)
+  // Action-based dirty-debounced auto-sync (3s after edits; paused while offline or conflict queue is active)
   useEffect(() => {
-    if (!pendingSync || !driveConnected || !isOnline || hasPendingConflicts) return;
+    if (!pendingSync || !driveConnected || !isOnline || hasPendingConflicts || atlasBus.isOffline()) return;
     const timer = window.setTimeout(() => {
-      void runDriveSync({ silent: true, uploadIfClean: true });
+      if (!atlasBus.isOffline()) {
+        void runDriveSync({ silent: true, uploadIfClean: true });
+      }
     }, 3000);
     return () => window.clearTimeout(timer);
   }, [pendingSync, syncState.localSeq, driveConnected, isOnline, hasPendingConflicts, runDriveSync]);
+
+  // Listen for unified Atlas offline toggle (Knowledge offline-changed) and foreground 60s poll
+  useEffect(() => {
+    const offOffline = atlasBus.on("offline-changed", ({ offline }) => {
+      if (offline) {
+        if (retryTimerRef.current) {
+          window.clearTimeout(retryTimerRef.current);
+          retryTimerRef.current = null;
+        }
+        return;
+      }
+      if (driveConnectedRef.current && navigator.onLine && !hasPendingConflictsRef.current) {
+        void runDriveSync({
+          silent: true,
+          uploadIfClean: syncStateRef.current.localSeq > syncStateRef.current.lastSyncedSeq
+        });
+      }
+    });
+
+    const pollTimer = window.setInterval(() => {
+      if (
+        document.visibilityState !== "visible" ||
+        atlasBus.isOffline() ||
+        !navigator.onLine ||
+        !driveConnectedRef.current ||
+        hasPendingConflictsRef.current ||
+        hasPendingDeviceAuthRef.current
+      ) {
+        return;
+      }
+      void runDriveSync({
+        silent: true,
+        uploadIfClean: syncStateRef.current.localSeq > syncStateRef.current.lastSyncedSeq
+      });
+    }, 60_000);
+
+    return () => {
+      offOffline();
+      window.clearInterval(pollTimer);
+    };
+  }, [driveConnectedRef, hasPendingConflictsRef, hasPendingDeviceAuthRef, retryTimerRef, runDriveSync, syncStateRef]);
 
   // Online flush & visibility-return pull (to catch Android/Desktop changes)
   useEffect(() => {

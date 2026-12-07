@@ -1,3 +1,4 @@
+import { atlasBus } from "@atlas/shared";
 import { getDesktopGoogleAccessToken, isDesktopRuntime } from "../../lib/nativeVault.ts";
 import type { SyncState } from "../../types/vault.ts";
 import type { VaultGet, VaultSet } from "../vaultTypes.ts";
@@ -92,6 +93,33 @@ export async function runSerializedSync<
   }
 }
 
+async function fetchWebServerAccessToken(): Promise<string | null> {
+  if (typeof fetch !== "function" || typeof window === "undefined") return null;
+  try {
+    const res = await fetch("/api/oauth/google/token", { method: "POST" });
+    if (res.status === 401 || res.status === 400) {
+      const body = (await res.json().catch(() => null)) as { error?: string } | null;
+      const errMsg = String(body?.error ?? "").toLowerCase();
+      if (
+        res.status === 401 ||
+        errMsg.includes("invalid_grant") ||
+        errMsg.includes("not signed in")
+      ) {
+        throw new Error(`Google Drive auth revoked: ${body?.error || res.status}`);
+      }
+      return null;
+    }
+    if (!res.ok) return null;
+    const data = (await res.json()) as { accessToken?: string };
+    return data.accessToken?.trim() || null;
+  } catch (err) {
+    if (err instanceof Error && err.message.startsWith("Google Drive auth revoked:")) {
+      throw err;
+    }
+    return null;
+  }
+}
+
 export async function runDriveOpWithRefresh<T>(
   set: VaultSet,
   get: VaultGet,
@@ -103,23 +131,67 @@ export async function runDriveOpWithRefresh<T>(
       set({ gdriveAccessToken: fresh });
       return fresh;
     }
-    return get().gdriveAccessToken.trim();
+    const existing = get().gdriveAccessToken.trim();
+    if (!forceRefresh && existing) {
+      return existing;
+    }
+    const webToken = await fetchWebServerAccessToken();
+    if (webToken) {
+      set({ gdriveAccessToken: webToken });
+      return webToken;
+    }
+    return forceRefresh ? "" : existing;
   };
 
-  let tk = await fetchFreshToken(false);
+  const handleTerminalRevocation = (err: unknown) => {
+    const msg = (err instanceof Error ? err.message : String(err)).toLowerCase();
+    if (
+      msg.includes("invalid_grant") ||
+      msg.includes("not signed in") ||
+      msg.includes("auth revoked") ||
+      msg.includes("session expired")
+    ) {
+      set((s) => ({
+        gdriveAccessToken: "",
+        sync: {
+          ...s.sync,
+          googleConnected: false,
+          status: s.sync.offline ? "offline" : "local",
+        },
+      }));
+      atlasBus.emit("oauth-changed", { source: "loreweft", connected: false });
+    }
+  };
+
+  let tk: string;
+  try {
+    tk = await fetchFreshToken(false);
+  } catch (err) {
+    handleTerminalRevocation(err);
+    throw err;
+  }
   if (!tk) {
     throw new Error(
       isDesktopRuntime()
         ? "Sign in with Google Drive first."
-        : "Provide a Google Drive OAuth token."
+        : "Sign in with Google Drive or provide a Google Drive OAuth token."
     );
   }
   try {
     return await fn(tk);
   } catch (err) {
     const msg = err instanceof Error ? err.message : "";
-    if (isDesktopRuntime() && /\(401\)/.test(msg)) {
-      tk = await fetchFreshToken(true);
+    if (/\(401\)/.test(msg)) {
+      try {
+        tk = await fetchFreshToken(true);
+      } catch (refreshErr) {
+        handleTerminalRevocation(refreshErr);
+        throw refreshErr;
+      }
+      if (!tk) {
+        handleTerminalRevocation(err);
+        throw err;
+      }
       return await fn(tk);
     }
     throw err;

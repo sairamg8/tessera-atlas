@@ -32,7 +32,7 @@ pub(crate) fn default_vault_path() -> Result<String, String> {
         let home = std::env::var("HOME")
             .or_else(|_| std::env::var("USERPROFILE"))
             .map_err(|_| "Could not determine user home directory".to_string())?;
-        let path = Path::new(&home).join("LoreweftVault");
+        let path = Path::new(&home).join("TesseraAtlasVault");
         Ok(path.to_string_lossy().to_string())
     }
 }
@@ -46,7 +46,7 @@ pub(crate) fn workspace_create_sandbox_path(id: String) -> Result<String, String
         let home = std::env::var("HOME")
             .or_else(|_| std::env::var("USERPROFILE"))
             .map_err(|_| "Could not determine home directory".to_string())?;
-        PathBuf::from(home).join("LoreweftWorkspaces")
+        PathBuf::from(home).join("TesseraAtlasWorkspaces")
     };
     let dir = base.join(safe_id);
     fs::create_dir_all(&dir).map_err(|e| format!("Failed to create workspace dir: {}", e))?;
@@ -118,13 +118,14 @@ pub(crate) fn vault_open(
                     })
                     .unwrap_or_else(|| "Inbox".to_string());
 
-                let updated_at = fs::metadata(vault.root().join(&rel))
+                let fs_mtime = fs::metadata(vault.root().join(&rel))
                     .and_then(|m| m.modified())
                     .ok()
                     .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
                     .map(|d| d.as_millis() as u64)
                     .unwrap_or(0);
 
+                let updated_at = parsed.frontmatter.updated_at.unwrap_or(fs_mtime);
                 let created_at = parsed.frontmatter.created_at.unwrap_or(updated_at);
 
                 notes.push(DiskNoteDto {
@@ -243,6 +244,7 @@ pub(crate) fn vault_save_note(
             pinned: note.pinned,
             icon: note.icon,
             created_at: note.created_at,
+            updated_at: note.updated_at,
             trashed_at: note.trashed_at,
             extra: note.properties,
         },

@@ -50,6 +50,9 @@ export interface TesseraSyncStatus {
   lastSyncedAt: number | null;
   lastSummary: string | null;
   itemCount: number;
+  error?: boolean;
+  lastError?: string | null;
+  conflictCount?: number;
 }
 
 export interface LoreweftSyncStatus {
@@ -64,6 +67,7 @@ export interface AtlasSyncResult {
   ok: boolean;
   message: string;
   skipped?: boolean;
+  status?: "synced" | "conflicts" | "retry_conflict" | "local_preview" | "error";
 }
 
 export interface AtlasEventMap {
@@ -72,6 +76,7 @@ export interface AtlasEventMap {
   "open-sync": void;
   "sync-status-changed": void;
   "tessera-state-updated": void;
+  "offline-changed": { offline: boolean };
   "theme-sync": { source: "tessera" | "loreweft" | "shell"; dark: boolean; theme: string };
   "oauth-changed": {
     source: "tessera" | "loreweft";

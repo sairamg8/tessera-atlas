@@ -1,4 +1,4 @@
-import { idbPutWorkspace } from "../lib/indexedDbStorage.ts";
+import { idbPutWorkspace, idbPutWorkspaceRecord } from "../lib/indexedDbStorage.ts";
 import {
   isDesktopRuntime,
   saveDiskAttachmentsMeta,
@@ -7,6 +7,8 @@ import {
   saveDiskCheckpoints,
   saveDiskCollections,
   saveDiskNote,
+  saveDiskWorkspaceMeta,
+  upsertDesktopWorkspace,
 } from "../lib/nativeVault.ts";
 import type {
   CanvasBoard,
@@ -14,6 +16,7 @@ import type {
   SavedCollection,
   VaultAttachment,
   VaultNote,
+  WorkspaceRecord,
   WorkspaceSnapshotData,
 } from "../types/vault.ts";
 import { buildSnapshotFromState } from "./vaultHelpers.ts";
@@ -63,6 +66,12 @@ let pendingAttachmentsMetaSave: {
 let idbSaveTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingIdbSnapshot: {
   snapshot: WorkspaceSnapshotData;
+  gen: number;
+} | null = null;
+let wsMetaSaveTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingWsMetaSave: {
+  record: WorkspaceRecord;
+  vaultPath: string | null;
   gen: number;
 } | null = null;
 
@@ -254,6 +263,32 @@ export function persistActiveWorkspaceSnapshot(s: VaultStore): void {
   }
 }
 
+function writeWorkspaceMetaNow(record: WorkspaceRecord, vaultPath: string | null): Promise<void> {
+  if (record.storageKind === "local-folder" && vaultPath && isDesktopRuntime()) {
+    return Promise.all([
+      saveDiskWorkspaceMeta(vaultPath, record).catch(() => {}),
+      upsertDesktopWorkspace(record).catch(() => {}),
+    ]).then(() => undefined);
+  }
+  return idbPutWorkspaceRecord(record).then(() => undefined);
+}
+
+export function scheduleWorkspaceMetaSave(
+  record: WorkspaceRecord,
+  vaultPath: string | null
+): void {
+  const gen = activeWorkspaceGen;
+  pendingWsMetaSave = { record, vaultPath, gen };
+  if (wsMetaSaveTimer) clearTimeout(wsMetaSaveTimer);
+  wsMetaSaveTimer = setTimeout(() => {
+    wsMetaSaveTimer = null;
+    const pending = pendingWsMetaSave;
+    pendingWsMetaSave = null;
+    if (!pending || pending.gen !== activeWorkspaceGen) return;
+    void trackInFlight(writeWorkspaceMetaNow(pending.record, pending.vaultPath).catch(() => {}));
+  }, 200);
+}
+
 export async function flushAllPendingWrites(): Promise<void> {
   const notePromises: Promise<void>[] = [];
   for (const [noteId, timer] of diskSaveTimers.entries()) {
@@ -330,6 +365,20 @@ export async function flushAllPendingWrites(): Promise<void> {
     pendingIdbSnapshot = null;
     if (pending.gen === activeWorkspaceGen) {
       notePromises.push(trackInFlight(idbPutWorkspace(pending.snapshot).catch(() => {})));
+    }
+  }
+
+  if (wsMetaSaveTimer) {
+    clearTimeout(wsMetaSaveTimer);
+    wsMetaSaveTimer = null;
+  }
+  if (pendingWsMetaSave) {
+    const pending = pendingWsMetaSave;
+    pendingWsMetaSave = null;
+    if (pending.gen === activeWorkspaceGen) {
+      notePromises.push(
+        trackInFlight(writeWorkspaceMetaNow(pending.record, pending.vaultPath).catch(() => {}))
+      );
     }
   }
 

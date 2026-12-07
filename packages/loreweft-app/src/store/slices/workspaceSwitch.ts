@@ -129,9 +129,9 @@ export function createSwitchWorkspaceAction(
           activeTagFilter: null,
           sync: {
             ...s.sync,
-            pendingDeltas: 0,
+            pendingDeltas: mergedRecord.pendingDeltas ?? 0,
             lastSyncedAt: mergedRecord.lastSyncedAt ?? null,
-            status: s.sync.offline ? "offline" : "local",
+            status: s.sync.offline ? "offline" : (mergedRecord.pendingDeltas ?? 0) > 0 ? "local" : s.sync.googleConnected ? "synced" : "local",
             passphraseRequired: false,
             lastError: undefined,
           },
@@ -160,11 +160,13 @@ export function createSwitchWorkspaceAction(
       const mergedResetAt = Math.max(updatedRecord.resetAt ?? 0, snap?.resetAt ?? 0) || null;
       const mergedLastSyncedAt =
         Math.max(updatedRecord.lastSyncedAt ?? 0, snap?.lastSyncedAt ?? 0) || null;
+      const mergedPendingDeltas = Math.max(updatedRecord.pendingDeltas ?? 0, snap?.pendingDeltas ?? 0);
       const finalRecord: WorkspaceRecord = {
         ...updatedRecord,
         ...(Object.keys(mergedDeleted).length > 0 ? { deletedNotes: mergedDeleted } : {}),
         ...(mergedResetAt ? { resetAt: mergedResetAt } : {}),
         ...(mergedLastSyncedAt !== null ? { lastSyncedAt: mergedLastSyncedAt } : {}),
+        ...(mergedPendingDeltas > 0 ? { pendingDeltas: mergedPendingDeltas } : {}),
       };
       await idbPutWorkspaceRecord(finalRecord);
       if (isSuperseded()) {
@@ -216,9 +218,9 @@ export function createSwitchWorkspaceAction(
         activeTagFilter: null,
         sync: {
           ...s.sync,
-          pendingDeltas: 0,
+          pendingDeltas: mergedPendingDeltas,
           lastSyncedAt: mergedLastSyncedAt,
-          status: s.sync.offline ? "offline" : "local",
+          status: s.sync.offline ? "offline" : mergedPendingDeltas > 0 ? "local" : s.sync.googleConnected ? "synced" : "local",
           passphraseRequired: false,
           lastError: undefined,
         },

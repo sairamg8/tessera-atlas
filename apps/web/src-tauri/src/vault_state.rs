@@ -59,10 +59,18 @@ pub(crate) fn config_dir() -> Result<PathBuf, String> {
 
     #[cfg(desktop)]
     {
-        let home = std::env::var("HOME")
-            .or_else(|_| std::env::var("USERPROFILE"))
-            .map_err(|_| "Could not determine user home directory".to_string())?;
-        let dir = PathBuf::from(home).join(".config").join("loreweft");
+        let base = std::env::var("XDG_CONFIG_HOME")
+            .ok()
+            .filter(|s| !s.trim().is_empty())
+            .map(PathBuf::from)
+            .or_else(|| {
+                std::env::var("HOME")
+                    .or_else(|_| std::env::var("USERPROFILE"))
+                    .ok()
+                    .map(|h| PathBuf::from(h).join(".config"))
+            })
+            .ok_or_else(|| "Could not determine user config directory".to_string())?;
+        let dir = base.join("tessera-atlas");
         fs::create_dir_all(&dir).map_err(|e| format!("Failed to create config dir: {}", e))?;
         Ok(dir)
     }
@@ -110,7 +118,19 @@ pub struct WorkspaceRecordDto {
     #[serde(default)]
     pub last_synced_at: Option<u64>,
     #[serde(default)]
+    pub pending_deltas: Option<u32>,
+    #[serde(default)]
     pub deleted_notes: Option<BTreeMap<String, u64>>,
+    #[serde(default)]
+    pub deleted_boards: Option<BTreeMap<String, u64>>,
+    #[serde(default)]
+    pub deleted_collections: Option<BTreeMap<String, u64>>,
+    #[serde(default)]
+    pub deleted_folders: Option<BTreeMap<String, u64>>,
+    #[serde(default)]
+    pub deleted_attachments: Option<BTreeMap<String, u64>>,
+    #[serde(default)]
+    pub base_note_hashes: Option<BTreeMap<String, String>>,
     #[serde(default)]
     pub reset_at: Option<u64>,
 }
@@ -224,6 +244,8 @@ pub struct SaveNotePayload {
     pub pinned: bool,
     pub icon: Option<String>,
     pub created_at: Option<u64>,
+    #[serde(default)]
+    pub updated_at: Option<u64>,
     pub trashed_at: Option<u64>,
     #[serde(default)]
     pub properties: BTreeMap<String, String>,

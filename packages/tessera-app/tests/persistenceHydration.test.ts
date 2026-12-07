@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createInitialSnapshot, type PersistedSyncState } from "@tessera/core";
-import { shouldHydrateSnapshot, shouldHydrateSyncState } from "../src/hooks/persistenceHydration.ts";
+import { reconcileHydratedSnapshot, shouldHydrateSnapshot, shouldHydrateSyncState } from "../src/hooks/persistenceHydration.ts";
 
 function makeSync(overrides: Partial<PersistedSyncState> = {}): PersistedSyncState {
   return {
@@ -40,4 +40,23 @@ test("shouldHydrateSnapshot prefers newer IDB snapshot when localStorage had sta
   const newerIdb = createInitialSnapshot(1_750_000_000_000);
   assert.equal(shouldHydrateSnapshot(staleLocal, newerIdb, true, 2, 2), true);
   assert.equal(shouldHydrateSnapshot(staleLocal, newerIdb, true, 3, 2), false);
+});
+
+test("reconcileHydratedSnapshot merges in-flight mount edits with persisted IDB/native data instead of dropping offline notes", () => {
+  const persisted = createInitialSnapshot(1_700_000_000_000);
+  const earlyMountEditSnap = createInitialSnapshot(1_800_000_000_000);
+  const template = persisted.items[0]!;
+  persisted.items = [
+    ...persisted.items,
+    { ...template, id: "offline-idb-note", key: "TES-88", title: "Saved Offline", createdAt: 1_700_000_000_500, updatedAt: 1_700_000_000_500 }
+  ];
+  earlyMountEditSnap.items = [
+    { ...template, id: "early-mount-note", key: "TES-89", title: "Created Before Hydration Finished", createdAt: 1_800_000_000_500, updatedAt: 1_800_000_000_500 }
+  ];
+
+  const reconciled = reconcileHydratedSnapshot(earlyMountEditSnap, persisted, false, 3, 2);
+  assert.ok(reconciled);
+  const ids = reconciled.items.map((i) => i.id);
+  assert.ok(ids.includes("offline-idb-note"));
+  assert.ok(ids.includes("early-mount-note"));
 });
