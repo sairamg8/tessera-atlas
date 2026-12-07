@@ -3,7 +3,7 @@ import {
   computePendingCarryForwards,
   formatLocalDate,
   mergeCarryForwardsIntoBody,
-} from "../../lib/dailyTasks";
+} from "../../lib/dailyTasks.ts";
 import {
   computeNoteRelPath,
   createDiskFolder,
@@ -12,14 +12,15 @@ import {
   isDesktopRuntime,
   renameDiskFolder,
   saveDiskWorkspaceMeta,
-} from "../../lib/nativeVault";
-import type { NoteCheckpoint, VaultNote } from "../../types/vault";
+} from "../../lib/nativeVault.ts";
+import type { NoteCheckpoint, VaultNote } from "../../types/vault.ts";
 import {
   expandFolderAncestors,
+  nextPostResetTimestamp,
   normalizeFolderPath,
   selectLiveNotes,
   uid,
-} from "../vaultHelpers";
+} from "../vaultHelpers.ts";
 import {
   cancelPendingNoteWrite,
   flushAllPendingWrites,
@@ -29,8 +30,8 @@ import {
   scheduleDiskCheckpointsSave,
   scheduleDiskCollectionsSave,
   scheduleDiskNoteSave,
-} from "../vaultPersistence";
-import type { VaultGet, VaultSet, VaultStore } from "../vaultTypes";
+} from "../vaultPersistence.ts";
+import type { VaultGet, VaultSet, VaultStore } from "../vaultTypes.ts";
 
 export function createNotesSlice(
   set: VaultSet,
@@ -60,7 +61,7 @@ export function createNotesSlice(
   return {
     createNote: (folder = "Projects", title = "", switchToNew = true, status = "backlog") => {
       const id = uid("01LW");
-      const ts = Date.now();
+      const ts = nextPostResetTimestamp(get().resetAt);
       const cleanFolder = normalizeFolderPath(folder) || "Inbox";
       const baseTitle = title.trim();
       let finalTitle = baseTitle;
@@ -110,7 +111,11 @@ export function createNotesSlice(
       set((s) => ({
         notes: s.notes.map((n) => {
           if (n.id === id) {
-            updated = { ...n, ...normalizedPatch, updatedAt: Date.now() };
+            updated = {
+              ...n,
+              ...normalizedPatch,
+              updatedAt: nextPostResetTimestamp(s.resetAt, (n.updatedAt ?? 0) + 1),
+            };
             return updated;
           }
           return n;
@@ -167,7 +172,11 @@ export function createNotesSlice(
           if (n.id === id) return n;
           const nextBody = rewriteOutsideCode(n.body);
           if (nextBody !== n.body) {
-            const updated = { ...n, body: nextBody, updatedAt: Date.now() };
+            const updated = {
+              ...n,
+              body: nextBody,
+              updatedAt: nextPostResetTimestamp(s.resetAt, (n.updatedAt ?? 0) + 1),
+            };
             modifiedNotes.push(updated);
             return updated;
           }
@@ -201,7 +210,7 @@ export function createNotesSlice(
         }
         finalTitle = `${baseTitle} ${idx}`;
       }
-      const ts = Date.now();
+      const ts = nextPostResetTimestamp(get().resetAt);
       const copyId = uid("01LW");
       const clone: VaultNote = {
         ...source,
@@ -233,7 +242,8 @@ export function createNotesSlice(
         return {
           notes: s.notes.map((n) => {
             if (n.id === id) {
-              trashedNote = { ...n, trashedAt: Date.now(), updatedAt: Date.now() };
+              const ts = nextPostResetTimestamp(s.resetAt, (n.updatedAt ?? 0) + 1);
+              trashedNote = { ...n, trashedAt: ts, updatedAt: ts };
               return trashedNote;
             }
             return n;
@@ -253,7 +263,11 @@ export function createNotesSlice(
       set((s) => ({
         notes: s.notes.map((n) => {
           if (n.id === id) {
-            updated = { ...n, favorite: !n.favorite, updatedAt: Date.now() };
+            updated = {
+              ...n,
+              favorite: !n.favorite,
+              updatedAt: nextPostResetTimestamp(s.resetAt, (n.updatedAt ?? 0) + 1),
+            };
             return updated;
           }
           return n;
@@ -271,7 +285,11 @@ export function createNotesSlice(
       set((s) => ({
         notes: s.notes.map((n) => {
           if (n.id === id) {
-            updated = { ...n, pinned: !n.pinned, updatedAt: Date.now() };
+            updated = {
+              ...n,
+              pinned: !n.pinned,
+              updatedAt: nextPostResetTimestamp(s.resetAt, (n.updatedAt ?? 0) + 1),
+            };
             return updated;
           }
           return n;
@@ -289,7 +307,11 @@ export function createNotesSlice(
       set((s) => ({
         notes: s.notes.map((n) => {
           if (n.id === id) {
-            restored = { ...n, trashedAt: null, updatedAt: Date.now() };
+            restored = {
+              ...n,
+              trashedAt: null,
+              updatedAt: nextPostResetTimestamp(s.resetAt, (n.updatedAt ?? 0) + 1),
+            };
             return restored;
           }
           return n;
@@ -321,14 +343,20 @@ export function createNotesSlice(
             ...b,
             nodes: b.nodes.filter((cn) => !removedNodeIds.has(cn.id)),
             edges: b.edges.filter((ce) => !removedNodeIds.has(ce.from) && !removedNodeIds.has(ce.to)),
-            updatedAt: Date.now(),
+            updatedAt: nextPostResetTimestamp(s.resetAt, (b.updatedAt ?? 0) + 1),
           };
         });
         const activeBoard =
           nextBoards.find((b) => b.id === s.activeCanvasBoardId) ?? nextBoards[0];
         const firstLive = selectLiveNotes(remaining)[0];
         const nextCheckpoints = s.checkpoints.filter((cp) => cp.noteId !== id);
-        const nextDeleted = { ...s.deletedNotes, [id]: Date.now() };
+        const nextDeleted = {
+          ...s.deletedNotes,
+          [id]: Math.max(
+            s.deletedNotes[id] ?? 0,
+            nextPostResetTimestamp(s.resetAt, (target.updatedAt ?? 0) + 1)
+          ),
+        };
         scheduleDiskCheckpointsSave(s.diskVaultPath, nextCheckpoints);
         return {
           notes: remaining,
@@ -367,7 +395,8 @@ export function createNotesSlice(
         cancelPendingNoteWrite(t.id);
       }
 
-      const deletedAt = Date.now();
+      const trashedMaxUpdatedAt = trashed.reduce((m, t) => Math.max(m, t.updatedAt ?? 0), 0);
+      const deletedAt = nextPostResetTimestamp(state.resetAt, trashedMaxUpdatedAt + 1);
       set((s) => {
         const remaining = s.notes.filter((n) => !trashedIds.has(n.id));
         const nextBoards = s.canvasBoards.map((b) => {
@@ -381,7 +410,7 @@ export function createNotesSlice(
             ...b,
             nodes: b.nodes.filter((cn) => !removedNodeIds.has(cn.id)),
             edges: b.edges.filter((ce) => !removedNodeIds.has(ce.from) && !removedNodeIds.has(ce.to)),
-            updatedAt: Date.now(),
+            updatedAt: nextPostResetTimestamp(s.resetAt, (b.updatedAt ?? 0) + 1),
           };
         });
         const activeBoard =
@@ -389,7 +418,10 @@ export function createNotesSlice(
         const firstLive = selectLiveNotes(remaining)[0];
         const nextCheckpoints = s.checkpoints.filter((cp) => !trashedIds.has(cp.noteId));
         const nextDeleted = { ...s.deletedNotes };
-        for (const tid of trashedIds) nextDeleted[tid] = deletedAt;
+        const effectiveDeletedAt = nextPostResetTimestamp(s.resetAt, deletedAt);
+        for (const tid of trashedIds) {
+          nextDeleted[tid] = Math.max(nextDeleted[tid] ?? 0, effectiveDeletedAt);
+        }
         scheduleDiskCheckpointsSave(s.diskVaultPath, nextCheckpoints);
         return {
           notes: remaining,
@@ -557,7 +589,13 @@ export function createNotesSlice(
           folders: expandFolderAncestors(s.folders.map(remap)),
           notes: s.notes.map((n) => {
             const nextFolder = remap(n.folder);
-            return nextFolder === n.folder ? n : { ...n, folder: nextFolder, updatedAt: Date.now() };
+            return nextFolder === n.folder
+              ? n
+              : {
+                  ...n,
+                  folder: nextFolder,
+                  updatedAt: nextPostResetTimestamp(s.resetAt, (n.updatedAt ?? 0) + 1),
+                };
           }),
           savedCollections: nextCollections,
         };
@@ -589,7 +627,10 @@ export function createNotesSlice(
               get().updateNote(n.id, { folder: nextFolder });
             }
           } else {
-            get().updateNote(n.id, { folder: nextFolder, trashedAt: Date.now() });
+            get().updateNote(n.id, {
+              folder: nextFolder,
+              trashedAt: nextPostResetTimestamp(get().resetAt, (n.updatedAt ?? 0) + 1),
+            });
           }
         }
         const activeId = get().activeNoteId;
@@ -650,7 +691,7 @@ export function createNotesSlice(
         label: label || `Snapshot #${get().checkpoints.filter((c) => c.noteId === noteId).length + 1}`,
         title: note.title,
         body: note.body,
-        createdAt: Date.now(),
+        createdAt: nextPostResetTimestamp(get().resetAt),
       };
       set((s) => {
         const next = [cp, ...s.checkpoints].slice(0, 50);

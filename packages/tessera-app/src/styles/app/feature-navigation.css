@@ -71,6 +71,10 @@
 .desk-tabs-bar > * {
   pointer-events: auto;
 }
+.desk-top-overlay:has(.popover-menu),
+.desk-tabs-bar:has(.popover-menu) {
+  z-index: 75;
+}
 
 .tab-pill-wrap {
   display: inline-flex;

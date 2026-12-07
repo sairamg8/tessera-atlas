@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Editor } from "@tiptap/react";
 import { FileText, Plus } from "lucide-react";
+import { useLoreweftPaneActive } from "../../lib/paneActiveContext";
 import { useVaultStore } from "../../store/useVaultStore";
 
 interface WikilinkMenuProps {
@@ -20,6 +21,7 @@ export function WikilinkMenu({
   range,
   onClose,
 }: WikilinkMenuProps) {
+  const isPaneActive = useLoreweftPaneActive();
   const { notes, activeNoteId, folders, createNote } = useVaultStore();
   const [selectedIndex, setSelectedIndex] = useState(0);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -63,7 +65,7 @@ export function WikilinkMenu({
   };
 
   useEffect(() => {
-    if (!open) return;
+    if (!isPaneActive || !open) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "ArrowDown") {
         e.preventDefault();
@@ -88,7 +90,7 @@ export function WikilinkMenu({
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [open, matches, selectedIndex, showCreate, query, range]);
+  }, [isPaneActive, open, matches, selectedIndex, showCreate, query, range]);
 
   if (!open) return null;
 

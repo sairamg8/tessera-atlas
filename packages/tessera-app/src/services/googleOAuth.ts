@@ -1,5 +1,5 @@
 import type { DeviceCodePrompt, LocalOAuthStatus, OAuthTokenResult } from "./nativeBridge.ts";
-import { getCapacitorNativePlugin, getTauriInvoke } from "./nativeBridge.ts";
+import { getCapacitorNativePlugin, getTauriInvoke, isAndroidNative } from "./nativeBridge.ts";
 
 export interface PendingDeviceAuth {
   deviceCode: string;
@@ -48,19 +48,19 @@ export function savePendingDeviceAuth(auth: PendingDeviceAuth | null): void {
 }
 
 export async function openExternalUrl(url: string): Promise<void> {
-  const invoke = getTauriInvoke();
-  if (invoke) {
+  const capPlugin = getCapacitorNativePlugin();
+  if (capPlugin) {
     try {
-      await invoke("open_external_url", { url });
+      await capPlugin.openExternalUrl({ url });
       return;
     } catch {
       // Fallback below
     }
   }
-  const capPlugin = getCapacitorNativePlugin();
-  if (capPlugin) {
+  const invoke = getTauriInvoke();
+  if (invoke && !isAndroidNative()) {
     try {
-      await capPlugin.openExternalUrl({ url });
+      await invoke("open_external_url", { url });
       return;
     } catch {
       // Fallback below

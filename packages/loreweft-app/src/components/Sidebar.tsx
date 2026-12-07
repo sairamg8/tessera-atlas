@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { formatLocalDate, getDailyTaskSummary } from "../lib/dailyTasks";
 import { isAndroidTauriRuntime, isDesktopRuntime } from "../lib/nativeVault";
+import { useLoreweftPaneActive } from "../lib/paneActiveContext";
 import { useVaultStore } from "../store/useVaultStore";
 import type { VaultNote } from "../types/vault";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
@@ -29,6 +30,7 @@ import { SidebarPinnedSection } from "./sidebar/SidebarPinnedSection";
 import { SidebarTrashSection } from "./sidebar/SidebarTrashSection";
 
 export function Sidebar() {
+  const isPaneActive = useLoreweftPaneActive();
   const {
     notes,
     folders,
@@ -40,6 +42,8 @@ export function Sidebar() {
     diskVaultPath,
     canvasBoards,
     activeCanvasBoardId,
+    createCanvasBoard,
+    switchCanvasBoard,
     setActiveNote,
     setMode,
     setTagFilter,
@@ -111,13 +115,17 @@ export function Sidebar() {
         e.preventDefault();
       }
     };
-    window.addEventListener("keydown", onKeyDown);
+    if (isPaneActive) {
+      window.addEventListener("keydown", onKeyDown);
+    }
     window.addEventListener("loreweft:back", onBack);
     return () => {
-      window.removeEventListener("keydown", onKeyDown);
+      if (isPaneActive) {
+        window.removeEventListener("keydown", onKeyDown);
+      }
       window.removeEventListener("loreweft:back", onBack);
     };
-  }, [confirmTrash, noteMenu, folderDialog]);
+  }, [isPaneActive, confirmTrash, noteMenu, folderDialog]);
 
   const openNoteActions = (note: VaultNote) => {
     setNoteRenameInput(note.title);
@@ -134,7 +142,21 @@ export function Sidebar() {
     : "Open Local Vault";
 
   const closeOnMobile = () => {
-    if (window.innerWidth <= 900) setSidebarOpen(false);
+    const scopeEl = document.querySelector<HTMLElement>(".atlas-scope-loreweft");
+    const containerWidth = scopeEl?.clientWidth ?? 0;
+    const effectiveWidth =
+      containerWidth > 0 ? Math.min(window.innerWidth, containerWidth) : window.innerWidth;
+    if (effectiveWidth <= 900) setSidebarOpen(false);
+  };
+
+  const openCanvasShortcut = () => {
+    if (canvasBoards.length === 0) {
+      createCanvasBoard("Main Canvas");
+    } else if (!canvasBoards.some((b) => b.id === activeCanvasBoardId)) {
+      switchCanvasBoard(canvasBoards[0].id);
+    }
+    setMode("canvas");
+    closeOnMobile();
   };
 
   const liveNotes = useMemo(() => notes.filter((n) => !n.trashedAt), [notes]);
@@ -368,10 +390,7 @@ export function Sidebar() {
             className={`icon-btn ${activeMode === "canvas" ? "active" : ""}`}
             style={{ justifyContent: "flex-start", width: "100%", fontSize: "var(--text-meta)", minWidth: 0 }}
             title={`Open ${activeBoardName}`}
-            onClick={() => {
-              setMode("canvas");
-              closeOnMobile();
-            }}
+            onClick={openCanvasShortcut}
           >
             <LayoutGrid size={14} style={{ flexShrink: 0 }} />
             <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
@@ -483,9 +502,14 @@ export function Sidebar() {
                         {n.icon ? `${n.icon} ` : ""}
                         {n.title || "Untitled Note"}
                       </button>
-                      <span className="lw-note-actions" onClick={(e) => e.stopPropagation()}>
+                      <span
+                        className="lw-note-actions"
+                        onClick={(e) => e.stopPropagation()}
+                        onPointerDown={(e) => e.stopPropagation()}
+                      >
                         <button
                           type="button"
+                          className="lw-note-more"
                           onClick={(e) => {
                             e.stopPropagation();
                             openNoteActions(n);
@@ -497,8 +521,6 @@ export function Sidebar() {
                             border: "none",
                             color: "var(--text-muted)",
                             cursor: "pointer",
-                            padding: 3,
-                            display: "inline-flex",
                           }}
                         >
                           <MoreVertical size={13} />

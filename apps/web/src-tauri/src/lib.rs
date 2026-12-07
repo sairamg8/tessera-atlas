@@ -198,6 +198,21 @@ pub struct WorkspaceRecordDto {
     pub pinned: bool,
     pub created_at: u64,
     pub last_opened_at: u64,
+    #[serde(default)]
+    pub last_synced_at: Option<u64>,
+    #[serde(default)]
+    pub deleted_notes: Option<BTreeMap<String, u64>>,
+    #[serde(default)]
+    pub reset_at: Option<u64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct AttachmentPinMeta {
+    #[serde(default)]
+    pub pinned: bool,
+    #[serde(default)]
+    pub pin_updated_at: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -209,6 +224,10 @@ pub struct AttachmentDto {
     pub mime_type: String,
     pub size_bytes: u64,
     pub created_at: u64,
+    #[serde(default)]
+    pub pinned: bool,
+    #[serde(default)]
+    pub pin_updated_at: Option<u64>,
 }
 
 impl From<AttachmentMeta> for AttachmentDto {
@@ -220,8 +239,31 @@ impl From<AttachmentMeta> for AttachmentDto {
             mime_type: m.mime_type,
             size_bytes: m.size_bytes,
             created_at: m.created_at,
+            pinned: false,
+            pin_updated_at: None,
         }
     }
+}
+
+fn load_attachment_pins(vault: &Vault) -> BTreeMap<String, AttachmentPinMeta> {
+    let Ok(raw) = fs::read_to_string(vault.root().join(".loreweft").join("attachments.json")) else {
+        return BTreeMap::new();
+    };
+    serde_json::from_str::<BTreeMap<String, AttachmentPinMeta>>(&raw).unwrap_or_default()
+}
+
+fn apply_attachment_pins(vault: &Vault, list: Vec<AttachmentMeta>) -> Vec<AttachmentDto> {
+    let pins = load_attachment_pins(vault);
+    list.into_iter()
+        .map(|m| {
+            let mut dto = AttachmentDto::from(m);
+            if let Some(pin_meta) = pins.get(&dto.rel_path) {
+                dto.pinned = pin_meta.pinned;
+                dto.pin_updated_at = pin_meta.pin_updated_at;
+            }
+            dto
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -478,11 +520,10 @@ fn vault_open(
         .into_iter()
         .map(|p| p.to_string_lossy().replace('\\', "/"))
         .collect();
-    let attachments = list_attachments(&vault, &att_dir)
-        .unwrap_or_default()
-        .into_iter()
-        .map(AttachmentDto::from)
-        .collect();
+    let attachments = apply_attachment_pins(
+        &vault,
+        list_attachments(&vault, &att_dir).unwrap_or_default(),
+    );
 
     Ok(VaultSnapshotDto {
         vault_path,
@@ -695,7 +736,18 @@ fn vault_list_attachments(
     let vault = Vault::open(&vault_path).map_err(|e| format!("Failed to open vault: {:?}", e))?;
     let list = list_attachments(&vault, &attachments_dir)
         .map_err(|e| format!("Failed to list attachments: {:?}", e))?;
-    Ok(list.into_iter().map(AttachmentDto::from).collect())
+    Ok(apply_attachment_pins(&vault, list))
+}
+
+#[tauri::command]
+fn vault_save_attachments_meta(vault_path: String, attachments_json: String) -> Result<(), String> {
+    let vault = Vault::open(&vault_path).map_err(|e| format!("Failed to open vault: {:?}", e))?;
+    vault
+        .write_bytes_atomic(
+            Path::new(".loreweft/attachments.json"),
+            attachments_json.as_bytes(),
+        )
+        .map_err(|e| format!("Failed to save attachment metadata: {:?}", e))
 }
 
 #[tauri::command]
@@ -900,6 +952,7 @@ pub fn run() {
             vault_import_attachment_file,
             vault_read_attachment_b64,
             vault_list_attachments,
+            vault_save_attachments_meta,
             vault_delete_attachment,
             vault_open_attachment_external,
             oauth::oauth_google_status,
@@ -926,4 +979,106 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running Tessera Atlas application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn make_temp_vault_dir(label: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!(
+            "tessera_atlas_lib_test_{}_{}_{}",
+            label,
+            std::process::id(),
+            nanos
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).expect("create temp vault dir");
+        dir
+    }
+
+    #[test]
+    fn workspace_record_dto_preserves_deleted_notes_reset_at_and_legacy_json() {
+        let legacy_json = r##"{
+            "id": "ws_default",
+            "name": "Personal Lore",
+            "icon": "🧭",
+            "accentColor": "#d49b54",
+            "storageKind": "local-folder",
+            "path": "/tmp/vault",
+            "attachmentsDir": "Assets",
+            "pinned": true,
+            "createdAt": 1000,
+            "lastOpenedAt": 2000
+        }"##;
+        let legacy: WorkspaceRecordDto =
+            serde_json::from_str(legacy_json).expect("deserialize legacy WorkspaceRecordDto");
+        assert_eq!(legacy.last_synced_at, None);
+        assert_eq!(legacy.deleted_notes, None);
+        assert_eq!(legacy.reset_at, None);
+
+        let mut deleted = BTreeMap::new();
+        deleted.insert("note_1".to_string(), 5000);
+        deleted.insert("note_2".to_string(), 6000);
+        let full = WorkspaceRecordDto {
+            last_synced_at: Some(4500),
+            deleted_notes: Some(deleted.clone()),
+            reset_at: Some(6001),
+            ..legacy
+        };
+        let serialized = serde_json::to_string(&full).expect("serialize WorkspaceRecordDto");
+        let round_trip: WorkspaceRecordDto =
+            serde_json::from_str(&serialized).expect("deserialize full WorkspaceRecordDto");
+        assert_eq!(round_trip.last_synced_at, Some(4500));
+        assert_eq!(round_trip.deleted_notes, Some(deleted));
+        assert_eq!(round_trip.reset_at, Some(6001));
+    }
+
+    #[test]
+    fn attachment_pins_persist_across_vault_open_and_list() {
+        let dir = make_temp_vault_dir("att_pins");
+        let dir_str = dir.to_string_lossy().to_string();
+        let vault = Vault::open(&dir).expect("open vault");
+        let saved = save_attachment(&vault, "Assets", "diagram.png", b"png-bytes-123")
+            .expect("save attachment");
+
+        let meta_json = format!(
+            r#"{{
+                "{}": {{ "pinned": true, "pinUpdatedAt": 1700000000123 }}
+            }}"#,
+            saved.rel_path
+        );
+        vault_save_attachments_meta(dir_str.clone(), meta_json).expect("save attachments meta");
+
+        let listed = vault_list_attachments(dir_str.clone(), "Assets".to_string())
+            .expect("list attachments");
+        assert_eq!(listed.len(), 1);
+        assert!(listed[0].pinned);
+        assert_eq!(listed[0].pin_updated_at, Some(1700000000123));
+
+        let snap = vault_open(dir_str.clone(), Some("Assets".to_string())).expect("vault_open");
+        assert_eq!(snap.attachments.len(), 1);
+        assert!(snap.attachments[0].pinned);
+        assert_eq!(snap.attachments[0].pin_updated_at, Some(1700000000123));
+
+        let unpinned_json = format!(
+            r#"{{
+                "{}": {{ "pinned": false, "pinUpdatedAt": 1700000000999 }}
+            }}"#,
+            saved.rel_path
+        );
+        vault_save_attachments_meta(dir_str.clone(), unpinned_json)
+            .expect("save unpinned meta");
+        let listed_after =
+            vault_list_attachments(dir_str, "Assets".to_string()).expect("list after unpin");
+        assert!(!listed_after[0].pinned);
+        assert_eq!(listed_after[0].pin_updated_at, Some(1700000000999));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

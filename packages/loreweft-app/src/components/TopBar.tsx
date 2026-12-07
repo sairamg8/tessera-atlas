@@ -12,6 +12,7 @@ import {
   Type,
 } from "lucide-react";
 import { FONT_PRESET_MAP, useVaultStore } from "../store/useVaultStore";
+import { useLoreweftPaneActive } from "../lib/paneActiveContext";
 import type { FontPreset, UiScaleMode, WorkspaceMode } from "../types/vault";
 
 const UI_SCALE_OPTIONS: Array<{ id: UiScaleMode; label: string }> = [
@@ -34,6 +35,7 @@ const MODES: Array<{ id: WorkspaceMode; label: string; icon: typeof FileText }> 
 ];
 
 export function TopBar({ onOpenPalette }: TopBarProps) {
+  const isPaneActive = useLoreweftPaneActive();
   const {
     workspaces,
     activeWorkspaceId,
@@ -87,14 +89,18 @@ export function TopBar({ onOpenPalette }: TopBarProps) {
       }
     };
     document.addEventListener("mousedown", onDocClick);
-    window.addEventListener("keydown", onKeyDown);
+    if (isPaneActive) {
+      window.addEventListener("keydown", onKeyDown);
+    }
     window.addEventListener("loreweft:back", onBack);
     return () => {
       document.removeEventListener("mousedown", onDocClick);
-      window.removeEventListener("keydown", onKeyDown);
+      if (isPaneActive) {
+        window.removeEventListener("keydown", onKeyDown);
+      }
       window.removeEventListener("loreweft:back", onBack);
     };
-  }, [openMenu]);
+  }, [isPaneActive, openMenu]);
 
   return (
     <header className="topbar">

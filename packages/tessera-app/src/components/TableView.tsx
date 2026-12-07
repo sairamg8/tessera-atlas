@@ -30,6 +30,7 @@ import type { CommitNewItemOptions } from "../hooks/useItemCreation";
 
 interface TableViewProps {
   items: TesseraItem[];
+  allItems?: TesseraItem[];
   sessions?: FocusSession[];
   overdueItems?: TesseraItem[];
   showOverdueBanner?: boolean;
@@ -69,6 +70,7 @@ type GroupMode = "none" | "workspace" | "time" | "status" | "vitality";
 
 export function TableView({
   items,
+  allItems,
   sessions = [],
   overdueItems = [],
   showOverdueBanner = false,
@@ -119,10 +121,10 @@ export function TableView({
 
   const safePageSize = Math.min(500, Math.max(1, Number.isFinite(pageSize) ? Math.round(pageSize) : 15));
 
-  // Reset pagination when workspace, time filter, grouping, sorting, or page size changes
+  // Reset pagination when workspace, time filter, date filter, grouping, sorting, or page size changes
   useEffect(() => {
     setPage(1);
-  }, [activeWorkspaceId, timeFilter, groupBy, sortField, sortDir, safePageSize]);
+  }, [activeWorkspaceId, timeFilter, selectedDateIso, groupBy, sortField, sortDir, safePageSize]);
 
   // Sync default inline workspace when active workspace or workspace list changes
   useEffect(() => {
@@ -141,6 +143,10 @@ export function TableView({
 
   const wsMap = useMemo(() => new Map(workspaces.map((w) => [w.id, w])), [workspaces]);
   const clMap = useMemo(() => new Map(clusters.map((c) => [c.id, c])), [clusters]);
+  const liveItemIds = useMemo(
+    () => new Set((allItems ?? items).filter((i) => !i.deletedAt).map((i) => i.id)),
+    [allItems, items]
+  );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -263,6 +269,7 @@ export function TableView({
           selectedDateIso={selectedDateIso}
           onSelectDate={onSelectDate}
           onSelectItem={onSelectItem}
+          liveItemIds={liveItemIds}
         />
 
         <div className="table-card desktop-table-card">

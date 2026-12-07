@@ -160,4 +160,5 @@ export interface LoreweftAndroidCompat {
   getClampedFontScale?: () => number;
   hapticTick?: (kind: string) => void;
   copyText?: (text: string) => void;
+  openExternalUrl?: (url: string) => void;
 }

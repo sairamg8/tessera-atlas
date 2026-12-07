@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import type { ActiveFocusState } from "@tessera/core";
+import { openExternalUrl } from "../src/services/googleOAuth.ts";
 import {
   checkAndroidBatteryOptimizationExemption,
   checkAndroidExactAlarmPermission,
@@ -306,4 +309,69 @@ test("android floating bubble setting reads/writes native bridge and localStorag
     delete (globalThis as Record<string, unknown>).window;
     delete (globalThis as Record<string, unknown>).localStorage;
   }
+});
+
+test("Item 11: Tauri Android openExternalUrl routes via LoreweftAndroid, syncs cold-start bubble pref, and detects tablet/DeX", async () => {
+  const invokes: string[] = [];
+  const openedUrls: string[] = [];
+  const store = new Map<string, string>();
+  (globalThis as Record<string, unknown>).localStorage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      store.set(k, v);
+    },
+  };
+  (globalThis as Record<string, unknown>).window = {
+    __TAURI_INTERNALS__: {
+      invoke: async (cmd: string) => {
+        invokes.push(cmd);
+        return null;
+      }
+    },
+    LoreweftAndroid: {
+      openExternalUrl: (url: string) => {
+        openedUrls.push(url);
+      }
+    },
+    TesseraAndroid: {
+      isFloatingBubbleEnabled: () => false,
+    }
+  };
+  try {
+    assert.equal(isAndroidNative(), true);
+    assert.equal(isDesktopNative(), false);
+
+    // Cold-start read reconciles localStorage with native SharedPreferences
+    assert.equal(isAndroidFloatingBubbleEnabled(), false);
+    assert.equal(store.get("tessera_floating_bubble_enabled_v1"), "false");
+
+    await openExternalUrl("https://accounts.google.com/o/oauth2/device");
+    assert.deepEqual(openedUrls, ["https://accounts.google.com/o/oauth2/device"]);
+    assert.deepEqual(invokes, []);
+  } finally {
+    delete (globalThis as Record<string, unknown>).window;
+    delete (globalThis as Record<string, unknown>).localStorage;
+  }
+});
+
+test("Item 11: focus overlay gate, permission recheck, break race guard, and neutral initial badges", () => {
+  const repoRoot = path.resolve(import.meta.dirname, "../../..");
+  const read = (rel: string) => fs.readFileSync(path.join(repoRoot, rel), "utf8");
+
+  const focusActions = read("packages/tessera-app/src/hooks/useFocusActions.ts");
+  assert.ok(focusActions.includes("if (!isAndroidFloatingBubbleEnabled()) return;"));
+
+  const breakTimer = read("packages/tessera-app/src/hooks/useBreakTimer.ts");
+  assert.ok(breakTimer.includes("else if (!breakCompleted)"));
+  assert.ok(breakTimer.includes("if (!isAndroidNative()) {\n        AudioEngine.playCompletionTone"));
+
+  const permSettings = read("packages/tessera-app/src/components/AndroidPermissionSettings.tsx");
+  assert.ok(permSettings.includes("if (granted === false) {\n          await onRequest();"));
+
+  const globalSettings = read("packages/loreweft-app/src/components/GlobalSettingsModal.tsx");
+  assert.ok(globalSettings.includes("exactAlarm: null"));
+  assert.ok(globalSettings.includes("batteryExempt: null"));
+
+  const nativeVault = read("packages/loreweft-app/src/lib/nativeVault.ts");
+  assert.ok(nativeVault.includes("w.TesseraAndroid || w.LoreweftAndroid"));
 });

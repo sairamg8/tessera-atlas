@@ -5,16 +5,17 @@ import type {
   SavedCollection,
   VaultAttachment,
   VaultNote,
+  WorkspaceRecord,
   WorkspaceSnapshotData,
-} from "../types/vault";
+} from "../types/vault.ts";
 import {
   DEMO_NOTE_IDS,
   DEMO_NOTE_KEYS,
   MAX_FOLDER_DEPTH,
   makeDefaultBoard,
   makeDefaultCollections,
-} from "./vaultConstants";
-import type { VaultStore } from "./vaultTypes";
+} from "./vaultConstants.ts";
+import type { VaultStore } from "./vaultTypes.ts";
 
 export function uid(prefix: string): string {
   const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
@@ -58,8 +59,57 @@ export function isDemoNoteItem(note: VaultNote): boolean {
   return DEMO_NOTE_IDS.has(note.id) || DEMO_NOTE_KEYS.has(`${note.folder}::${note.title}`);
 }
 
-export function makeBlankNote(title = "Quick Note", folder = "Inbox"): VaultNote {
-  const ts = Date.now();
+export function nextPostResetTimestamp(
+  resetAt?: number | null,
+  minFloor = 0
+): number {
+  const resetFloor =
+    typeof resetAt === "number" && Number.isFinite(resetAt) && resetAt > 0
+      ? resetAt + 1
+      : 0;
+  const floor = Number.isFinite(minFloor) ? minFloor : 0;
+  return Math.max(Date.now(), resetFloor, floor);
+}
+
+export interface ResetMergePolicy {
+  localResetAt: number;
+  remoteResetAt: number;
+  effectiveResetAt: number;
+  remoteIsPreLocalReset: boolean;
+  remoteOverridesLocalReset: boolean;
+}
+
+export function resolveResetMergePolicy(
+  localResetAtRaw: number | null | undefined,
+  remoteResetAtRaw: number | null | undefined
+): ResetMergePolicy {
+  const localResetAt =
+    typeof localResetAtRaw === "number" &&
+    Number.isFinite(localResetAtRaw) &&
+    localResetAtRaw > 0
+      ? localResetAtRaw
+      : 0;
+  const remoteResetAt =
+    typeof remoteResetAtRaw === "number" &&
+    Number.isFinite(remoteResetAtRaw) &&
+    remoteResetAtRaw > 0
+      ? remoteResetAtRaw
+      : 0;
+  return {
+    localResetAt,
+    remoteResetAt,
+    effectiveResetAt: Math.max(localResetAt, remoteResetAt),
+    remoteIsPreLocalReset: localResetAt > remoteResetAt,
+    remoteOverridesLocalReset: remoteResetAt > localResetAt,
+  };
+}
+
+export function makeBlankNote(
+  title = "Quick Note",
+  folder = "Inbox",
+  minTimestamp = 0
+): VaultNote {
+  const ts = Math.max(Date.now(), Number.isFinite(minTimestamp) ? minTimestamp : 0);
   return {
     id: uid("01LW"),
     folder,
@@ -158,18 +208,104 @@ export function mergeCollectionsSafely(
   return Array.from(byId.values());
 }
 
+function pickNewerAttachmentMeta(a: VaultAttachment, b: VaultAttachment): VaultAttachment {
+  const tsA = typeof a.pinUpdatedAt === "number" && Number.isFinite(a.pinUpdatedAt) ? a.pinUpdatedAt : null;
+  const tsB = typeof b.pinUpdatedAt === "number" && Number.isFinite(b.pinUpdatedAt) ? b.pinUpdatedAt : null;
+  if (tsA !== null && tsB !== null) {
+    if (tsB > tsA) return b;
+    if (tsA > tsB) return a;
+    return Boolean(b.pinned) && !Boolean(a.pinned) ? b : a;
+  }
+  if (tsB !== null) return b;
+  if (tsA !== null) return a;
+  return Boolean(b.pinned) && !Boolean(a.pinned) ? b : a;
+}
+
 export function mergeAttachmentPins(
   localAttachments: VaultAttachment[],
   remoteAttachments?: VaultAttachment[]
 ): VaultAttachment[] {
   if (!remoteAttachments || remoteAttachments.length === 0) return localAttachments;
-  const remotePinByPath = new Map<string, boolean>();
+  const remoteByPath = new Map<string, VaultAttachment>();
+  const remoteByHash = new Map<string, VaultAttachment>();
   for (const r of remoteAttachments) {
-    if (r.pinned) remotePinByPath.set(r.relPath, true);
+    const prevPath = remoteByPath.get(r.relPath);
+    remoteByPath.set(r.relPath, prevPath ? pickNewerAttachmentMeta(prevPath, r) : r);
+    if (r.hash) {
+      const prevHash = remoteByHash.get(r.hash);
+      remoteByHash.set(r.hash, prevHash ? pickNewerAttachmentMeta(prevHash, r) : r);
+    }
   }
-  return localAttachments.map((att) =>
-    att.pinned || !remotePinByPath.get(att.relPath) ? att : { ...att, pinned: true }
-  );
+  return localAttachments.map((att) => {
+    const r = remoteByPath.get(att.relPath) ?? (att.hash ? remoteByHash.get(att.hash) : undefined);
+    if (!r) return att;
+    const localTs =
+      typeof att.pinUpdatedAt === "number" && Number.isFinite(att.pinUpdatedAt)
+        ? att.pinUpdatedAt
+        : null;
+    const remoteTs =
+      typeof r.pinUpdatedAt === "number" && Number.isFinite(r.pinUpdatedAt)
+        ? r.pinUpdatedAt
+        : null;
+
+    if (localTs !== null && remoteTs !== null) {
+      if (remoteTs > localTs) {
+        return { ...att, pinned: Boolean(r.pinned), pinUpdatedAt: remoteTs };
+      }
+      if (localTs > remoteTs) {
+        return { ...att, pinned: Boolean(att.pinned), pinUpdatedAt: localTs };
+      }
+      return {
+        ...att,
+        pinned: Boolean(att.pinned) || Boolean(r.pinned),
+        pinUpdatedAt: localTs,
+      };
+    }
+    if (localTs !== null) {
+      return { ...att, pinned: Boolean(att.pinned), pinUpdatedAt: localTs };
+    }
+    if (remoteTs !== null) {
+      return { ...att, pinned: Boolean(r.pinned), pinUpdatedAt: remoteTs };
+    }
+    const pinned = Boolean(att.pinned) || Boolean(r.pinned);
+    return pinned === Boolean(att.pinned) ? att : { ...att, pinned: true };
+  });
+}
+
+export function mergeDeletedNotesMaps(
+  a?: Record<string, number> | null,
+  b?: Record<string, number> | null
+): Record<string, number> {
+  const merged: Record<string, number> = { ...(a ?? {}) };
+  if (b) {
+    for (const [id, ts] of Object.entries(b)) {
+      if (typeof ts === "number" && Number.isFinite(ts)) {
+        merged[id] = Math.max(merged[id] ?? 0, ts);
+      }
+    }
+  }
+  return merged;
+}
+
+export function mergeWorkspaceManifestRecord(
+  target: WorkspaceRecord,
+  manifestJson: string | null | undefined
+): WorkspaceRecord {
+  if (!manifestJson) return target;
+  try {
+    const parsed = JSON.parse(manifestJson) as Partial<WorkspaceRecord>;
+    const mergedDeleted = mergeDeletedNotesMaps(target.deletedNotes, parsed.deletedNotes);
+    const maxResetAt = Math.max(target.resetAt ?? 0, parsed.resetAt ?? 0);
+    const maxSyncedAt = Math.max(target.lastSyncedAt ?? 0, parsed.lastSyncedAt ?? 0);
+    return {
+      ...target,
+      ...(Object.keys(mergedDeleted).length > 0 ? { deletedNotes: mergedDeleted } : {}),
+      ...(maxResetAt > 0 ? { resetAt: maxResetAt } : {}),
+      ...(maxSyncedAt > 0 ? { lastSyncedAt: maxSyncedAt } : {}),
+    };
+  } catch {
+    return target;
+  }
 }
 
 export function parseBoardsFromDisk(
@@ -232,6 +368,7 @@ export function buildSnapshotFromState(s: VaultStore): WorkspaceSnapshotData {
     attachments: s.attachments,
     lastSyncedAt: s.sync.lastSyncedAt,
     deletedNotes: s.deletedNotes,
+    resetAt: s.resetAt,
     updatedAt: Date.now(),
   };
 }

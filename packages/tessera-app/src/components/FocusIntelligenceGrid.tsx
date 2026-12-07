@@ -12,16 +12,17 @@ import { useLocalDayKey } from "../hooks/useLocalDayKey";
 interface FocusIntelligenceGridProps {
   sessions: FocusSession[];
   workspaces: Workspace[];
+  selectedDateIso?: string | null;
 }
 
-export function FocusIntelligenceGrid({ sessions, workspaces }: FocusIntelligenceGridProps) {
+export function FocusIntelligenceGrid({ sessions, workspaces, selectedDateIso = null }: FocusIntelligenceGridProps) {
   const dayKey = useLocalDayKey();
   const peak = useMemo(() => computePeakFocusWindow(sessions, { minSessions: 3 }), [sessions]);
   const planAccuracy = useMemo(() => computePlanAccuracyPercent(sessions), [sessions]);
   const flow = useMemo(() => detectFlowBlocks(sessions), [sessions]);
   const breakdown = useMemo(
-    () => computeWorkspaceBreakdown(sessions, workspaces, { days: 7 }),
-    [sessions, workspaces, dayKey]
+    () => computeWorkspaceBreakdown(sessions, workspaces, selectedDateIso ? undefined : { days: 7 }),
+    [sessions, workspaces, selectedDateIso, dayKey]
   );
 
   return (
@@ -93,7 +94,9 @@ export function FocusIntelligenceGrid({ sessions, workspaces }: FocusIntelligenc
       {breakdown.length > 0 && (
         <div className="river-intel-card river-ws-mix-card">
           <div className="river-card-header" style={{ marginBottom: 8 }}>
-            <h3 className="river-card-title">7-Day Focus Mix by Workspace</h3>
+            <h3 className="river-card-title">
+              {selectedDateIso ? `Focus Mix on ${selectedDateIso}` : "7-Day Focus Mix by Workspace"}
+            </h3>
           </div>
           <div className="river-ws-mix-list">
             {breakdown.map((stat) => (

@@ -1,5 +1,6 @@
 import type { Dispatch, ReactNode, SetStateAction } from "react";
-import type { AppPreferences, TesseraItem, TesseraSnapshot, TimeFilter, ViewLens, Workspace } from "@tessera/core";
+import { normalizeIsoDate, type AppPreferences, type TesseraItem, type TesseraSnapshot, type TimeFilter, type ViewLens, type Workspace } from "@tessera/core";
+import { useLocalDayKey } from "../hooks/useLocalDayKey";
 import {
   Columns3,
   Eye,
@@ -47,6 +48,8 @@ export function AppChrome({
   askDialog,
   setSnapshot
 }: AppChromeProps) {
+  const dayKey = useLocalDayKey();
+  const activeDateIso = normalizeIsoDate(prefs.selectedDateIso, dayKey);
   const lenses: Array<{ key: ViewLens; label: string; icon: ReactNode }> = [
     { key: "table", label: "Table", icon: <Table2 size={14} /> },
     { key: "board", label: "Board", icon: <Columns3 size={14} /> },
@@ -104,7 +107,7 @@ export function AppChrome({
             items={items}
             activeWorkspaceId={prefs.activeWorkspaceId}
             timeFilter={prefs.timeFilter}
-            selectedDateIso={prefs.selectedDateIso ?? null}
+            selectedDateIso={activeDateIso}
             showTimeRibbon={prefs.view !== "desk" && prefs.view !== "whiteboard" && prefs.view !== "river" && prefs.view !== "settings"}
             filteredCount={filteredCount}
             totalInWorkspace={totalInWorkspace}

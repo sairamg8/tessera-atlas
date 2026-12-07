@@ -27,6 +27,7 @@ import {
   Undo2,
   Waypoints,
 } from "lucide-react";
+import { useLoreweftPaneActive } from "../../lib/paneActiveContext";
 import { getLoreweftPortalTarget } from "../../lib/portalHost";
 import type {
   CanvasBoard,
@@ -146,6 +147,7 @@ export function CanvasToolDock({
   onDeleteBoard,
   onImportMedia,
 }: CanvasToolDockProps) {
+  const isPaneActive = useLoreweftPaneActive();
   const [openMenu, setOpenMenu] = useState<
     null | "shape" | "connector" | "pen" | "note" | "frame" | "export"
   >(null);
@@ -165,13 +167,17 @@ export function CanvasToolDock({
       setEditingBoard(null);
       setConfirmDeleteBoard(null);
     };
-    window.addEventListener("keydown", onKey);
+    if (isPaneActive) {
+      window.addEventListener("keydown", onKey);
+    }
     window.addEventListener("loreweft:back", onBack);
     return () => {
-      window.removeEventListener("keydown", onKey);
+      if (isPaneActive) {
+        window.removeEventListener("keydown", onKey);
+      }
       window.removeEventListener("loreweft:back", onBack);
     };
-  }, [editingBoard, confirmDeleteBoard]);
+  }, [isPaneActive, editingBoard, confirmDeleteBoard]);
 
   const activeBoard = boards.find((b) => b.id === activeBoardId) ?? boards[0];
 
@@ -667,10 +673,11 @@ export function CanvasToolDock({
                 setEditingBoard(null);
               }}
             >
+              <div className="lw-sheet-handle" aria-hidden="true" />
               <div className="lw-modal-title">Rename Canvas Board</div>
               <input
                 autoFocus
-                className="lw-modal-input"
+                className="lw-input"
                 value={editingBoard.name}
                 onChange={(e) => setEditingBoard({ ...editingBoard, name: e.target.value })}
                 placeholder="Board name..."
@@ -697,6 +704,7 @@ export function CanvasToolDock({
         createPortal(
           <div className="lw-modal-backdrop" onClick={() => setConfirmDeleteBoard(null)}>
             <div className="lw-modal-card" style={{ maxWidth: 400 }} onClick={(e) => e.stopPropagation()}>
+              <div className="lw-sheet-handle" aria-hidden="true" />
               <div className="lw-modal-title">Delete Canvas Board?</div>
               <p className="lw-modal-copy">
                 Delete board <strong>{confirmDeleteBoard.name}</strong> ({confirmDeleteBoard.nodes.length} items)? This cannot be undone.

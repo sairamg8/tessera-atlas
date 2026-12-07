@@ -11,6 +11,8 @@ import {
   extendBreakTimer,
   formatDueDateLabel,
   getOverdueItems,
+  getQualifyingSessionIsoDate,
+  getQualifyingSessionTimestamp,
   isItemOverdue,
   shiftLocalIsoDate,
   tickBreakTimer,
@@ -177,4 +179,25 @@ test("optional break timer counts down, pauses, resumes, extends, and completes 
   assert.equal(extended.completed, false);
   assert.equal(extended.running, true);
   assert.equal(extended.remainingSec, 300);
+});
+
+test("getQualifyingSessionIsoDate matches buildFocusHeatmap qualifying filter", () => {
+  const dayTs = new Date(2026, 11, 3, 14, 0).getTime();
+  const valid = makeSession({ id: "q1", startTime: dayTs - 600_000, endTime: dayTs, actualMinutes: 10 });
+  const zeroMin = makeSession({ id: "q2", startTime: dayTs - 600_000, endTime: dayTs, actualMinutes: 0 });
+  const deleted = makeSession({ id: "q3", startTime: dayTs - 600_000, endTime: dayTs, actualMinutes: 15, deletedAt: dayTs });
+  const badTs = makeSession({ id: "q4", startTime: 0, endTime: Number.NaN, actualMinutes: 20 });
+  const fallbackStart = makeSession({ id: "q5", startTime: dayTs, endTime: 0, actualMinutes: 12 });
+
+  assert.equal(getQualifyingSessionIsoDate(valid), toLocalIsoDate(dayTs));
+  assert.equal(getQualifyingSessionIsoDate(zeroMin), null);
+  assert.equal(getQualifyingSessionIsoDate(deleted), null);
+  assert.equal(getQualifyingSessionIsoDate(badTs), null);
+  assert.equal(getQualifyingSessionTimestamp(fallbackStart), dayTs);
+  assert.equal(getQualifyingSessionIsoDate(fallbackStart), toLocalIsoDate(dayTs));
+
+  const grid = buildFocusHeatmap([valid, zeroMin, deleted, badTs, fallbackStart], { weeks: 2, nowTs: dayTs });
+  const cell = grid.days.find((d) => d.isoDate === toLocalIsoDate(dayTs));
+  assert.equal(cell?.sessions, 2);
+  assert.equal(cell?.minutes, 22);
 });

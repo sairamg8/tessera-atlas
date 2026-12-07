@@ -17,6 +17,12 @@ import { Pin, Plus, Star } from "lucide-react";
 import { getAttachmentKind } from "../lib/assetResolver";
 import { editorJsonToMarkdown, markdownToEditorHtml } from "../lib/editorMarkdown";
 import { isAndroidTauriRuntime, isDesktopRuntime, triggerAndroidHaptic } from "../lib/nativeVault";
+import { useLoreweftPaneActive } from "../lib/paneActiveContext";
+import {
+  hasOpenLoreweftOrAtlasOverlay,
+  isForeignOrHiddenPaneTarget,
+  isLoreweftFindShortcut,
+} from "../lib/paneShortcutGuards";
 import { useVaultStore } from "../store/useVaultStore";
 import { BubbleToolbar } from "./editor/BubbleToolbar";
 import { Callout, type CalloutKind } from "./editor/CalloutExtension";
@@ -33,6 +39,7 @@ import { WikilinkMenu } from "./editor/WikilinkMenu";
 const DOC_ICONS = ["📝", "🧭", "⚡", "🧠", "📐", "📌", "📚", "🚀", "🔬", "🎨"];
 
 export function PageEditor() {
+  const isPaneActive = useLoreweftPaneActive();
   const {
     notes,
     folders,
@@ -393,16 +400,30 @@ export function PageEditor() {
     };
     const onEsc = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
+      if (
+        isForeignOrHiddenPaneTarget(
+          e.target,
+          document.activeElement,
+          editorWrapRef.current,
+          hasOpenLoreweftOrAtlasOverlay()
+        )
+      ) {
+        return;
+      }
       if (iconPickerOpen) setIconPickerOpen(false);
       if (blockMenuOpen) setBlockMenuOpen(false);
     };
     window.addEventListener("loreweft:back", onBack);
-    window.addEventListener("keydown", onEsc);
+    if (isPaneActive) {
+      window.addEventListener("keydown", onEsc);
+    }
     return () => {
       window.removeEventListener("loreweft:back", onBack);
-      window.removeEventListener("keydown", onEsc);
+      if (isPaneActive) {
+        window.removeEventListener("keydown", onEsc);
+      }
     };
-  }, [slashState.open, wikiState.open, iconPickerOpen, blockMenuOpen, findOpen]);
+  }, [isPaneActive, slashState.open, wikiState.open, iconPickerOpen, blockMenuOpen, findOpen]);
 
   const uploadAndInsertFiles = useCallback(
     async (files: File[], insertPos?: number) => {
@@ -609,18 +630,33 @@ export function PageEditor() {
   };
 
   useEffect(() => {
+    if (!isPaneActive) return;
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "f") {
+      const hasModalOverlay = hasOpenLoreweftOrAtlasOverlay();
+      if (
+        isLoreweftFindShortcut(
+          isPaneActive,
+          e,
+          e.target,
+          document.activeElement,
+          editorWrapRef.current,
+          hasModalOverlay
+        )
+      ) {
         e.preventDefault();
         setFindOpen(true);
         setTimeout(() => findInputRef.current?.focus(), 10);
-      } else if (e.key === "Escape" && findOpen) {
+      } else if (
+        e.key === "Escape" &&
+        findOpen &&
+        !isForeignOrHiddenPaneTarget(e.target, document.activeElement, editorWrapRef.current, hasModalOverlay)
+      ) {
         setFindOpen(false);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [findOpen]);
+  }, [isPaneActive, findOpen]);
 
   if (!note) {
     return (

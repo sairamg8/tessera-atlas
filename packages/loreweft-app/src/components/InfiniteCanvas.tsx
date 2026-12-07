@@ -10,6 +10,8 @@ import {
 } from "lucide-react";
 import { getAttachmentKind } from "../lib/assetResolver";
 import { isAndroidTauriRuntime, isDesktopRuntime } from "../lib/nativeVault";
+import { useLoreweftPaneActive } from "../lib/paneActiveContext";
+import { hasOpenLoreweftOrAtlasOverlay, isForeignOrHiddenPaneTarget } from "../lib/paneShortcutGuards";
 import { useVaultStore } from "../store/useVaultStore";
 import type {
   CanvasEdge,
@@ -26,13 +28,16 @@ import {
 } from "./canvas/canvasExport";
 import {
   applyAlignment,
-  computeBounds,
   computeConnectorPath,
+  computeFitTransform,
   computeSnap,
   findFreeCanvasSpot,
+  isCanvasEdgeInteractive,
+  isCanvasReadOnlyViewport,
   normalizeRect,
   pointNearNode,
   rectsIntersect,
+  shouldAutoFitMobileCanvas,
   type AlignMode,
   type Rect,
   type SnapGuide,
@@ -55,6 +60,7 @@ function markerId(kind: ConnectorMarker | undefined, suffix: string): string | u
 }
 
 export function InfiniteCanvas() {
+  const isPaneActive = useLoreweftPaneActive();
   const {
     notes,
     canvasNodes,
@@ -94,17 +100,36 @@ export function InfiniteCanvas() {
   const [dragOverCanvas, setDragOverCanvas] = useState(false);
   const [canvasToast, setCanvasToast] = useState<string | null>(null);
   const mediaInputRef = useRef<HTMLInputElement>(null);
-  const [isMobileViewer, setIsMobileViewer] = useState<boolean>(() =>
-    isAndroidTauriRuntime() || (typeof window !== "undefined" ? window.innerWidth <= 768 : false)
-  );
+  const [isMobileViewer, setIsMobileViewer] = useState<boolean>(() => {
+    if (typeof window === "undefined") return isAndroidTauriRuntime();
+    const scopeEl = document.querySelector<HTMLElement>(".atlas-scope-loreweft");
+    return isCanvasReadOnlyViewport({
+      isAndroidNative: isAndroidTauriRuntime(),
+      windowWidth: window.innerWidth,
+      containerWidth: scopeEl?.clientWidth,
+    });
+  });
 
   useEffect(() => {
     if (typeof window === "undefined") return;
+    const scopeEl = document.querySelector<HTMLElement>(".atlas-scope-loreweft");
     const mq = window.matchMedia("(max-width: 768px)");
-    const sync = () => setIsMobileViewer(isAndroidTauriRuntime() || mq.matches);
+    const sync = () =>
+      setIsMobileViewer(
+        isCanvasReadOnlyViewport({
+          isAndroidNative: isAndroidTauriRuntime(),
+          windowWidth: window.innerWidth,
+          containerWidth: scopeEl?.clientWidth,
+        })
+      );
     sync();
     mq.addEventListener("change", sync);
-    return () => mq.removeEventListener("change", sync);
+    const ro = scopeEl && typeof ResizeObserver !== "undefined" ? new ResizeObserver(sync) : null;
+    if (ro && scopeEl) ro.observe(scopeEl);
+    return () => {
+      mq.removeEventListener("change", sync);
+      ro?.disconnect();
+    };
   }, []);
 
   const showCanvasToast = useCallback((msg: string) => {
@@ -114,6 +139,8 @@ export function InfiniteCanvas() {
 
   const viewportRef = useRef<HTMLDivElement>(null);
   const activeCleanupsRef = useRef<Set<() => void>>(new Set());
+  const autoFittedBoardIdRef = useRef<string | null>(null);
+  const userInteractedBoardRef = useRef<boolean>(false);
   const touchTapRef = useRef<{ id: string; time: number } | null>(null);
   const activeTouchesRef = useRef<Map<number, { x: number; y: number }>>(new Map());
   const pinchStateRef = useRef<{
@@ -142,9 +169,27 @@ export function InfiniteCanvas() {
     setEditingNodeId(null);
     setConnectFromId(null);
     setPresentSlideIdx(null);
+    userInteractedBoardRef.current = false;
   }, [activeCanvasBoardId]);
 
   const [tool, setTool] = useState<CanvasTool>("select");
+
+  useEffect(() => {
+    userInteractedBoardRef.current = false;
+    if (!isMobileViewer) {
+      autoFittedBoardIdRef.current = null;
+      return;
+    }
+    setEditingNodeId(null);
+    setConnectFromId(null);
+    setSelectedNodeIds([]);
+    setSelectedEdgeId(null);
+    setMarquee(null);
+    setDraftBox(null);
+    setDraftStroke([]);
+    setSnapGuides([]);
+    setTool("select");
+  }, [isMobileViewer]);
   const [spacePanning, setSpacePanning] = useState(false);
   const [shapeKind, setShapeKind] = useState<ShapeKind>("roundedRect");
   const [renderStyle, setRenderStyle] = useState<RenderStyle>("general");
@@ -202,27 +247,50 @@ export function InfiniteCanvas() {
     [pan, zoom]
   );
 
-  const fitNodesInView = useCallback((targetNodes: CanvasNode[], pad = 72) => {
+  const fitNodesInView = useCallback((targetNodes: CanvasNode[], pad = 72): boolean => {
     const vp = viewportRef.current?.getBoundingClientRect();
-    const bounds = computeBounds(targetNodes);
-    if (!vp || !bounds) return;
-    const scaleX = (vp.width - pad * 2) / Math.max(bounds.w, 80);
-    const scaleY = (vp.height - pad * 2) / Math.max(bounds.h, 80);
-    const nextZoom = Math.max(0.25, Math.min(1.6, Number(Math.min(scaleX, scaleY).toFixed(2))));
-    setZoom(nextZoom);
-    setPan({
-      x: Math.round(vp.width / 2 - (bounds.x + bounds.w / 2) * nextZoom),
-      y: Math.round(vp.height / 2 - (bounds.y + bounds.h / 2) * nextZoom),
-    });
+    if (!vp) return false;
+    const next = computeFitTransform(targetNodes, vp.width, vp.height, pad);
+    if (!next) return false;
+    setZoom(next.zoom);
+    setPan(next.pan);
+    return true;
   }, []);
 
   useEffect(() => {
-    if (!isMobileViewer || canvasNodes.length === 0) return;
+    if (canvasNodes.length === 0) {
+      if (autoFittedBoardIdRef.current === activeCanvasBoardId) {
+        autoFittedBoardIdRef.current = null;
+      }
+      return;
+    }
+    if (
+      !shouldAutoFitMobileCanvas({
+        isMobileViewer,
+        nodeCount: canvasNodes.length,
+        activeBoardId: activeCanvasBoardId,
+        lastFittedBoardId: autoFittedBoardIdRef.current,
+        userInteracted: userInteractedBoardRef.current,
+      })
+    ) {
+      return;
+    }
     const raf = window.requestAnimationFrame(() => {
-      fitNodesInView(canvasNodes, 36);
+      if (
+        shouldAutoFitMobileCanvas({
+          isMobileViewer,
+          nodeCount: canvasNodes.length,
+          activeBoardId: activeCanvasBoardId,
+          lastFittedBoardId: autoFittedBoardIdRef.current,
+          userInteracted: userInteractedBoardRef.current,
+        }) &&
+        fitNodesInView(canvasNodes, 36)
+      ) {
+        autoFittedBoardIdRef.current = activeCanvasBoardId;
+      }
     });
     return () => window.cancelAnimationFrame(raf);
-  }, [isMobileViewer, activeCanvasBoardId, fitNodesInView]);
+  }, [isMobileViewer, activeCanvasBoardId, canvasNodes, fitNodesInView]);
 
   const zoomAtPoint = useCallback(
     (nextZoomRaw: number, clientX?: number, clientY?: number) => {
@@ -379,6 +447,11 @@ export function InfiniteCanvas() {
 
   // Keyboard shortcuts (S1–S25)
   useEffect(() => {
+    if (!isPaneActive) {
+      setSpacePanning(false);
+      return;
+    }
+
     const isTypingTarget = (el: EventTarget | null) => {
       if (!(el instanceof HTMLElement)) return false;
       const tag = el.tagName;
@@ -386,6 +459,17 @@ export function InfiniteCanvas() {
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        isForeignOrHiddenPaneTarget(
+          e.target,
+          document.activeElement,
+          viewportRef.current,
+          hasOpenLoreweftOrAtlasOverlay()
+        )
+      ) {
+        return;
+      }
+
       if (isTypingTarget(e.target)) {
         if (e.key === "Escape") {
           setEditingNodeId(null);
@@ -420,6 +504,48 @@ export function InfiniteCanvas() {
       const mod = e.metaKey || e.ctrlKey;
       const k = e.key.toLowerCase();
 
+      if (mod && (e.key === "=" || e.key === "+")) {
+        e.preventDefault();
+        userInteractedBoardRef.current = true;
+        zoomAtPoint(zoom + 0.15);
+        return;
+      }
+      if (mod && e.key === "-") {
+        e.preventDefault();
+        userInteractedBoardRef.current = true;
+        zoomAtPoint(zoom - 0.15);
+        return;
+      }
+      if (e.altKey && e.key === "0") {
+        e.preventDefault();
+        userInteractedBoardRef.current = true;
+        zoomAtPoint(1);
+        return;
+      }
+      if (e.altKey && e.key === "1") {
+        e.preventDefault();
+        userInteractedBoardRef.current = true;
+        fitNodesInView(canvasNodes);
+        return;
+      }
+      if (e.altKey && e.key === "2" && selectedNodes.length > 0) {
+        e.preventDefault();
+        userInteractedBoardRef.current = true;
+        fitNodesInView(selectedNodes);
+        return;
+      }
+
+      if (e.key === "Escape") {
+        setSelectedNodeIds([]);
+        setSelectedEdgeId(null);
+        setConnectFromId(null);
+        setEditingNodeId(null);
+        setTool("select");
+        return;
+      }
+
+      if (isMobileViewer) return;
+
       if (mod && k === "z") {
         e.preventDefault();
         if (e.shiftKey) redoCanvas();
@@ -445,40 +571,6 @@ export function InfiniteCanvas() {
           (nodes) => nodes.map((n) => (selectedSet.has(n.id) ? { ...n, groupId: gid } : n)),
           true
         );
-        return;
-      }
-      if (mod && (e.key === "=" || e.key === "+")) {
-        e.preventDefault();
-        zoomAtPoint(zoom + 0.15);
-        return;
-      }
-      if (mod && e.key === "-") {
-        e.preventDefault();
-        zoomAtPoint(zoom - 0.15);
-        return;
-      }
-      if (e.altKey && e.key === "0") {
-        e.preventDefault();
-        zoomAtPoint(1);
-        return;
-      }
-      if (e.altKey && e.key === "1") {
-        e.preventDefault();
-        fitNodesInView(canvasNodes);
-        return;
-      }
-      if (e.altKey && e.key === "2" && selectedNodes.length > 0) {
-        e.preventDefault();
-        fitNodesInView(selectedNodes);
-        return;
-      }
-
-      if (e.key === "Escape") {
-        setSelectedNodeIds([]);
-        setSelectedEdgeId(null);
-        setConnectFromId(null);
-        setEditingNodeId(null);
-        setTool("select");
         return;
       }
 
@@ -563,6 +655,8 @@ export function InfiniteCanvas() {
       window.removeEventListener("blur", onBlur);
     };
   }, [
+    isPaneActive,
+    isMobileViewer,
     tool,
     zoom,
     canvasNodes,
@@ -586,6 +680,7 @@ export function InfiniteCanvas() {
 
   // Zoom-to-cursor wheel handler
   const onViewportWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    userInteractedBoardRef.current = true;
     if (e.ctrlKey || e.metaKey) {
       e.preventDefault();
       const factor = e.deltaY < 0 ? 1.09 : 0.92;
@@ -620,6 +715,7 @@ export function InfiniteCanvas() {
           Math.min(3.0, Number((pinchStateRef.current.zoom * (dist / pinchStateRef.current.dist)).toFixed(3)))
         );
         const ratio = nextZoom / pinchStateRef.current.zoom;
+        userInteractedBoardRef.current = true;
         setZoom(nextZoom);
         setPan({
           x: (midX - originLeft) - (pinchStateRef.current.midX - originLeft - pinchStateRef.current.panX) * ratio,
@@ -670,8 +766,11 @@ export function InfiniteCanvas() {
       }
     }
 
-    if ((e.target as HTMLElement).closest(".canvas-element") && tool === "select" && !spacePanning) return;
-    if ((e.target as HTMLElement).closest(".canvas-edge-hit") && tool === "select") return;
+    const edgeInteractive = isCanvasEdgeInteractive({ isMobileViewer, spacePanning, tool });
+    if (!isMobileViewer && !spacePanning && e.button !== 1 && tool === "select") {
+      if ((e.target as HTMLElement).closest(".canvas-element")) return;
+      if (edgeInteractive && (e.target as HTMLElement).closest(".canvas-edge-hit")) return;
+    }
 
     setEditingNodeId(null);
 
@@ -686,7 +785,12 @@ export function InfiniteCanvas() {
       let finishOp = () => {};
       const onMove = (ev: PointerEvent) => {
         if (ev.pointerId !== startPointerId || pinchStateRef.current) return;
-        setPan({ x: orig.x + (ev.clientX - startX), y: orig.y + (ev.clientY - startY) });
+        const dx = ev.clientX - startX;
+        const dy = ev.clientY - startY;
+        if (Math.hypot(dx, dy) >= 2) {
+          userInteractedBoardRef.current = true;
+        }
+        setPan({ x: orig.x + dx, y: orig.y + dy });
       };
       const up = (ev: PointerEvent) => {
         if (ev.pointerId !== startPointerId) return;
@@ -1269,7 +1373,18 @@ export function InfiniteCanvas() {
 
   // Paste screenshots/images directly onto the canvas (Ctrl/Cmd+V)
   useEffect(() => {
+    if (!isPaneActive || isMobileViewer) return;
     const onPaste = (e: ClipboardEvent) => {
+      if (
+        isForeignOrHiddenPaneTarget(
+          e.target,
+          document.activeElement,
+          viewportRef.current,
+          hasOpenLoreweftOrAtlasOverlay()
+        )
+      ) {
+        return;
+      }
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) {
         return;
@@ -1289,7 +1404,7 @@ export function InfiniteCanvas() {
     };
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
-  }, [placeFilesOnCanvas]);
+  }, [isPaneActive, placeFilesOnCanvas]);
 
   return (
     <div
@@ -1298,6 +1413,7 @@ export function InfiniteCanvas() {
       onWheel={onViewportWheel}
       onPointerDown={onViewportPointerDown}
       onDragOver={(e) => {
+        if (isMobileViewer) return;
         if (e.dataTransfer?.types?.includes("Files")) {
           e.preventDefault();
           setDragOverCanvas(true);
@@ -1307,6 +1423,7 @@ export function InfiniteCanvas() {
         if (e.currentTarget === e.target) setDragOverCanvas(false);
       }}
       onDrop={(e) => {
+        if (isMobileViewer) return;
         if (!e.dataTransfer?.files?.length) return;
         e.preventDefault();
         setDragOverCanvas(false);
@@ -1334,8 +1451,14 @@ export function InfiniteCanvas() {
             setConnectFromId(null);
             setPresentSlideIdx(null);
           }}
-          onFitScreen={() => fitNodesInView(canvasNodes, 36)}
-          onResetZoom={() => zoomAtPoint(1)}
+          onFitScreen={() => {
+            userInteractedBoardRef.current = true;
+            fitNodesInView(canvasNodes, 36);
+          }}
+          onResetZoom={() => {
+            userInteractedBoardRef.current = true;
+            zoomAtPoint(1);
+          }}
           onStartPresentation={() => setPresentSlideIdx(0)}
         />
       )}
@@ -1535,8 +1658,45 @@ export function InfiniteCanvas() {
         />
       )}
 
+      {/* Mobile Empty Canvas State */}
+      {presentSlideIdx === null && isMobileViewer && canvasNodes.length === 0 && (
+        <div
+          style={{
+            position: "absolute",
+            inset: 0,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 24,
+            pointerEvents: "none",
+            zIndex: 10,
+          }}
+        >
+          <div
+            style={{
+              maxWidth: 320,
+              padding: "16px 18px",
+              borderRadius: 14,
+              background: "var(--bg-elevated)",
+              border: "1px solid var(--border-subtle)",
+              boxShadow: "var(--shadow-md)",
+              textAlign: "center",
+              display: "grid",
+              gap: 6,
+            }}
+          >
+            <div style={{ fontWeight: 600, fontSize: "var(--text-secondary)", color: "var(--text-primary)" }}>
+              Canvas board is empty
+            </div>
+            <div style={{ fontSize: "var(--text-meta)", color: "var(--text-muted)", lineHeight: 1.45 }}>
+              Mobile Canvas is view-only. Open this board on a tablet or desktop screen to draw, add cards, and connect ideas.
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Connector Mode Hint Pill */}
-      {(connectFromId || tool === "connector") && presentSlideIdx === null && (
+      {!isMobileViewer && (connectFromId || tool === "connector") && presentSlideIdx === null && (
         <div
           className="canvas-toolbar canvas-connector-pill"
           style={{
@@ -1635,17 +1795,23 @@ export function InfiniteCanvas() {
             const { d, labelPos } = computeConnectorPath(a, b, edge);
             const isSel = selectedEdgeId === edge.id;
             const suffix = isSel ? "selected" : "default";
+            const edgeInteractive = isCanvasEdgeInteractive({ isMobileViewer, spacePanning, tool });
             return (
               <g key={edge.id}>
-                {/* Wide transparent hit area for clicking connectors */}
+                {/* Wide transparent hit area for clicking connectors (desktop editable select mode only) */}
                 <path
                   className="canvas-edge-hit"
                   d={d}
                   fill="none"
                   stroke="transparent"
                   strokeWidth={14}
-                  style={{ pointerEvents: "stroke", cursor: "pointer" }}
+                  style={{
+                    pointerEvents: edgeInteractive ? "stroke" : "none",
+                    cursor: edgeInteractive ? "pointer" : undefined,
+                  }}
                   onPointerDown={(e) => {
+                    if (!edgeInteractive) return;
+                    if (e.pointerType !== "touch" && e.button !== 0) return;
                     e.stopPropagation();
                     setSelectedNodeIds([]);
                     setSelectedEdgeId(edge.id);
@@ -1940,7 +2106,7 @@ export function InfiniteCanvas() {
                         whiteSpace: "pre-wrap",
                       }}
                     >
-                      {node.text || "Double-click to edit"}
+                      {node.text || (isMobileViewer ? "" : "Double-click to edit")}
                     </div>
                   )}
                 </div>
@@ -2099,24 +2265,26 @@ export function InfiniteCanvas() {
                               ? `"${srcNote.title || "Note"}" is currently in Trash.`
                               : "This linked note was permanently deleted."}
                           </div>
-                          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "center" }}>
-                            {srcNote?.trashedAt && (
+                          {!isMobileViewer && (
+                            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "center" }}>
+                              {srcNote?.trashedAt && (
+                                <button
+                                  className="icon-btn bordered"
+                                  style={{ fontSize: "var(--text-micro)", color: "var(--accent)" }}
+                                  onClick={() => restoreTrashedNote(srcNote.id)}
+                                >
+                                  Restore Note
+                                </button>
+                              )}
                               <button
                                 className="icon-btn bordered"
-                                style={{ fontSize: "var(--text-micro)", color: "var(--accent)" }}
-                                onClick={() => restoreTrashedNote(srcNote.id)}
+                                style={{ fontSize: "var(--text-micro)", color: "var(--status-warn)" }}
+                                onClick={() => deleteCanvasSelection([node.id])}
                               >
-                                Restore Note
+                                Remove Card
                               </button>
-                            )}
-                            <button
-                              className="icon-btn bordered"
-                              style={{ fontSize: "var(--text-micro)", color: "var(--status-warn)" }}
-                              onClick={() => deleteCanvasSelection([node.id])}
-                            >
-                              Remove Card
-                            </button>
-                          </div>
+                            </div>
+                          )}
                         </div>
                       )
                     ) : (

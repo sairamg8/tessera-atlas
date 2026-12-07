@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, type Dispatch, type SetStateAction } from "
 import type { ActiveFocusState, TesseraItem, TesseraSnapshot, ToneSettings } from "@tessera/core";
 import { computeActiveElapsedMs, finalizeFocusSession, tickActiveFocus } from "@tessera/core";
 import {
-  dismissAndroidFocusAlarm,
   dismissDesktopFocusAlarm,
   isAndroidNative,
   loadSnapshotFromIdb,
@@ -12,6 +11,7 @@ import {
   syncAndroidFocusNotification,
   syncDesktopFocusNotification
 } from "../services/storage";
+import { resolveFocusAlarmDismissPlan } from "./focusPlatformSync";
 
 export function useFocusPlatform(
   snapshot: TesseraSnapshot,
@@ -114,13 +114,10 @@ export function useFocusPlatform(
       setDesktopTrayStatus(`Tessera Atlas — Paused: ${title}`);
     }
 
-    const dismissKey = activeFocus ? `${activeFocus.itemId}:${activeFocus.running}` : "none";
-    if (dismissKey !== lastDismissKeyRef.current) {
-      lastDismissKeyRef.current = dismissKey;
-      if (!activeFocus || activeFocus.running) {
-        dismissAndroidFocusAlarm();
-        dismissDesktopFocusAlarm();
-      }
+    const dismissPlan = resolveFocusAlarmDismissPlan(activeFocus, lastDismissKeyRef.current);
+    lastDismissKeyRef.current = dismissPlan.nextDismissKey;
+    if (dismissPlan.shouldDismissDesktop) {
+      dismissDesktopFocusAlarm();
     }
   }, [
     activeFocus?.itemId,

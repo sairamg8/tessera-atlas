@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Search, X } from "lucide-react";
+import { useLoreweftPaneActive } from "../lib/paneActiveContext";
 import { getLoreweftPortalTarget } from "../lib/portalHost";
 import { THEME_OPTIONS, useVaultStore } from "../store/useVaultStore";
 
@@ -17,18 +18,25 @@ export function CommandPalette({ open, onClose, onOpenSync, onOpenSettings }: Co
     activeWorkspaceId,
     notes,
     folders,
+    canvasBoards,
+    activeCanvasBoardId,
     switchWorkspace,
     setActiveNote,
     setMode,
+    createCanvasBoard,
+    switchCanvasBoard,
     setTheme,
     openDailyNote,
     openTomorrowNote,
     createNote,
   } = useVaultStore();
+  const isPaneActive = useLoreweftPaneActive();
   const [query, setQuery] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     if (open) {
@@ -37,6 +45,18 @@ export function CommandPalette({ open, onClose, onOpenSync, onOpenSettings }: Co
       setTimeout(() => inputRef.current?.focus(), 10);
     }
   }, [open]);
+
+  useEffect(() => {
+    if (!open || !isPaneActive) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onCloseRef.current();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, isPaneActive]);
 
   const q = query.trim().toLowerCase();
   const liveNotes = notes.filter((n) => !n.trashedAt);
@@ -74,7 +94,19 @@ export function CommandPalette({ open, onClose, onOpenSync, onOpenSettings }: Co
         run: () => onOpenSettings(),
       },
       { id: "cmd-sync", label: "Google Drive Sync & Backups", sub: "Sync", run: () => onOpenSync() },
-      { id: "cmd-canvas", label: "Switch to Infinite Canvas", sub: "View", run: () => setMode("canvas") },
+      {
+        id: "cmd-canvas",
+        label: "Switch to Infinite Canvas",
+        sub: "View",
+        run: () => {
+          if (canvasBoards.length === 0) {
+            createCanvasBoard("Main Canvas");
+          } else if (!canvasBoards.some((b) => b.id === activeCanvasBoardId)) {
+            switchCanvasBoard(canvasBoards[0].id);
+          }
+          setMode("canvas");
+        },
+      },
       { id: "cmd-col", label: "Switch to Collections (Table / Kanban)", sub: "View", run: () => setMode("collections") },
       { id: "cmd-graph", label: "Switch to Knowledge Graph", sub: "View", run: () => setMode("graph") },
       ...workspaces
@@ -125,6 +157,7 @@ export function CommandPalette({ open, onClose, onOpenSync, onOpenSettings }: Co
 
   return createPortal(
     <div
+      className="cmd-backdrop"
       onClick={onClose}
       style={{
         position: "fixed",

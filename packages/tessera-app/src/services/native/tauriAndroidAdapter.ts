@@ -63,7 +63,15 @@ function getTauriAndroidPlugin(): TesseraNativeCapacitorPlugin | null {
     oauthGoogleToken: async () => {
       throw new Error("OAuth handled by Tauri Rust commands");
     },
-    openExternalUrl: async () => {},
+    openExternalUrl: async (opts) => {
+      if (compat?.openExternalUrl) {
+        compat.openExternalUrl(opts.url);
+        return;
+      }
+      if (typeof window !== "undefined") {
+        window.open(opts.url, "_blank", "noopener,noreferrer");
+      }
+    },
     saveBackupFile: async () => ({ ok: false, location: "" }),
     updateFocusNotification: async (opts) => {
       const ok = raw.updateFocusNotification?.(
@@ -207,7 +215,7 @@ export function getCapacitorNativePlugin(): TesseraNativeCapacitorPlugin | null 
 }
 
 export function isAndroidNative(): boolean {
-  if (getCapacitorNativePlugin()) return true;
+  if (getCapacitorNativePlugin() || getLoreweftAndroidCompat()) return true;
   return (
     Boolean(getTauriInvoke()) &&
     typeof navigator !== "undefined" &&

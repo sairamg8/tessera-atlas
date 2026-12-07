@@ -1,4 +1,4 @@
-import { isDesktopRuntime } from "../lib/nativeVault";
+import { isDesktopRuntime } from "../lib/nativeVault.ts";
 import type {
   CanvasBoard,
   FontPreset,
@@ -7,7 +7,7 @@ import type {
   ThemeMode,
   TypographySettings,
   WorkspaceRecord,
-} from "../types/vault";
+} from "../types/vault.ts";
 
 export const MAX_FOLDER_DEPTH = 8;
 

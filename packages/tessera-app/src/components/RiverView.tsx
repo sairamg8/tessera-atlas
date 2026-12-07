@@ -1,7 +1,14 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Flame } from "lucide-react";
 import type { FocusSession, TesseraItem, VitalityState, Workspace } from "@tessera/core";
-import { detectFlowBlocks, formatTimeAgo } from "@tessera/core";
+import {
+  detectFlowBlocks,
+  formatTimeAgo,
+  getQualifyingSessionIsoDate,
+  getQualifyingSessionTimestamp,
+  normalizeIsoDate
+} from "@tessera/core";
+import { useLocalDayKey } from "../hooks/useLocalDayKey";
 import { FocusHeatmapCard } from "./FocusHeatmapCard";
 import { FocusIntelligenceGrid } from "./FocusIntelligenceGrid";
 
@@ -26,7 +33,13 @@ export function RiverView({
   onSelectItem,
   onUpdateItem,
 }: RiverViewProps) {
+  const dayKey = useLocalDayKey();
+  const activeDateIso = normalizeIsoDate(selectedDateIso, dayKey);
   const [showAllSessions, setShowAllSessions] = useState(false);
+
+  useEffect(() => {
+    setShowAllSessions(false);
+  }, [activeDateIso]);
 
   const wsMap = useMemo(() => new Map(workspaces.map((w) => [w.id, w])), [workspaces]);
   const liveItemIds = useMemo(
@@ -34,17 +47,33 @@ export function RiverView({
     [allItems, items]
   );
   const sortedSessions = useMemo(
-    () => [...sessions].sort((a, b) => (b.endTime || b.startTime) - (a.endTime || a.startTime)),
+    () =>
+      [...sessions].sort(
+        (a, b) =>
+          (getQualifyingSessionTimestamp(b) ?? (b.endTime || b.startTime)) -
+          (getQualifyingSessionTimestamp(a) ?? (a.endTime || a.startTime))
+      ),
     [sessions]
   );
-  const flowSummary = useMemo(() => detectFlowBlocks(sortedSessions), [sortedSessions]);
+  const qualifyingSessions = useMemo(
+    () => sortedSessions.filter((s) => getQualifyingSessionIsoDate(s) !== null),
+    [sortedSessions]
+  );
+  const scopedSessions = useMemo(
+    () =>
+      activeDateIso
+        ? qualifyingSessions.filter((s) => getQualifyingSessionIsoDate(s) === activeDateIso)
+        : qualifyingSessions,
+    [qualifyingSessions, activeDateIso]
+  );
+  const flowSummary = useMemo(() => detectFlowBlocks(scopedSessions), [scopedSessions]);
 
-  const totalFocusMin = sortedSessions.reduce((acc, s) => acc + s.actualMinutes, 0);
-  const avgFqs = sortedSessions.length
-    ? Math.round(sortedSessions.reduce((acc, s) => acc + s.fqs, 0) / sortedSessions.length)
-    : 100;
+  const totalFocusMin = scopedSessions.reduce((acc, s) => acc + s.actualMinutes, 0);
+  const avgFqs = scopedSessions.length
+    ? Math.round(scopedSessions.reduce((acc, s) => acc + s.fqs, 0) / scopedSessions.length)
+    : null;
 
-  const visibleSessions = showAllSessions ? sortedSessions : sortedSessions.slice(0, 6);
+  const visibleSessions = showAllSessions ? scopedSessions : scopedSessions.slice(0, 6);
 
   const groups: Array<{ key: VitalityState; label: string }> = [
     { key: "spark", label: "✦ Fresh Sparks" },
@@ -65,35 +94,37 @@ export function RiverView({
             </span>
           </div>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", fontFamily: "var(--font-mono)", fontSize: "var(--text-meta)", fontVariantNumeric: "tabular-nums" }}>
-            <span className="key-badge">{sortedSessions.length} sessions</span>
+            <span className="key-badge">{scopedSessions.length} {scopedSessions.length === 1 ? "session" : "sessions"}</span>
             <span className="key-badge">{totalFocusMin}m deep work</span>
-            <span className="vitality-pill crystallized">Avg FQS: {avgFqs}/100</span>
+            <span className="vitality-pill crystallized">Avg FQS: {avgFqs !== null ? `${avgFqs}/100` : "—"}</span>
           </div>
         </div>
 
         {/* Phase 5 Focus Intelligence Pack (ported from FlexPomo) */}
         <FocusHeatmapCard
           sessions={sortedSessions}
-          selectedDateIso={selectedDateIso}
+          selectedDateIso={activeDateIso}
           onSelectDate={onSelectDate}
           onSelectItem={onSelectItem}
           liveItemIds={liveItemIds}
         />
-        <FocusIntelligenceGrid sessions={sortedSessions} workspaces={workspaces} />
+        <FocusIntelligenceGrid sessions={scopedSessions} workspaces={workspaces} selectedDateIso={activeDateIso} />
 
-        {sortedSessions.length > 0 && (
+        {scopedSessions.length > 0 && (
           <div>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, margin: "4px 0 10px" }}>
               <h3 style={{ margin: 0, fontFamily: "var(--font-display)", fontSize: "var(--text-title)" }}>
-                Recent Focus Sessions ({sortedSessions.length})
+                {activeDateIso
+                  ? `Focus Sessions on ${activeDateIso} (${scopedSessions.length})`
+                  : `Recent Focus Sessions (${scopedSessions.length})`}
               </h3>
-              {sortedSessions.length > 6 && (
+              {scopedSessions.length > 6 && (
                 <button
                   type="button"
                   className="pill-btn"
                   onClick={() => setShowAllSessions((v) => !v)}
                 >
-                  {showAllSessions ? "Show recent 6" : `Show all (${sortedSessions.length})`}
+                  {showAllSessions ? "Show recent 6" : `Show all (${scopedSessions.length})`}
                 </button>
               )}
             </div>
@@ -183,6 +214,24 @@ export function RiverView({
             </div>
           );
         })}
+
+        {items.length === 0 && (
+          <div className="river-intel-card" style={{ textAlign: "center", padding: "22px 18px", color: "var(--text-secondary)" }}>
+            <div style={{ fontWeight: 600, marginBottom: 4 }}>
+              {activeDateIso ? `No tasks or notes matched ${activeDateIso}` : "No tasks or notes in this workspace yet"}
+            </div>
+            <div style={{ fontSize: "var(--text-meta)", color: "var(--text-muted)", marginBottom: activeDateIso && onSelectDate ? 12 : 0 }}>
+              {activeDateIso
+                ? "No items were due, updated, or focused on this calendar date."
+                : "Create a task or log a focus session to watch your Temporal River evolve."}
+            </div>
+            {activeDateIso && onSelectDate && (
+              <button type="button" className="pill-btn" onClick={() => onSelectDate(null)}>
+                Show All Dates
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

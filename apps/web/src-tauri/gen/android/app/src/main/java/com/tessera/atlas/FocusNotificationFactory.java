@@ -113,6 +113,14 @@ final class FocusNotificationFactory {
         }
     }
 
+    void cancelAlertNotifications() {
+        NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm != null) {
+            nm.cancel(COMPLETION_NOTIFICATION_ID);
+            nm.cancel(BREAK_NOTIFICATION_ID);
+        }
+    }
+
     Notification buildOngoingNotification(boolean running, String taskTitle, long endsAtEpochMs, int remainingSec, boolean isOvertime) {
         NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -148,13 +156,18 @@ final class FocusNotificationFactory {
 
         if (running) {
             long now = System.currentTimeMillis();
-            if (!isOvertime && endsAtEpochMs > now) {
-                builder.setContentText("Focus running in background");
-                builder.setWhen(endsAtEpochMs);
-                builder.setShowWhen(true);
-                builder.setUsesChronometer(true);
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                    builder.setChronometerCountDown(true);
+            if (!isOvertime) {
+                if (endsAtEpochMs > now) {
+                    builder.setContentText("Focus running in background");
+                    builder.setWhen(endsAtEpochMs);
+                    builder.setShowWhen(true);
+                    builder.setUsesChronometer(true);
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                        builder.setChronometerCountDown(true);
+                    }
+                } else {
+                    builder.setContentText("Target reached · Tap to Extend or Done");
+                    builder.setUsesChronometer(false);
                 }
             } else {
                 builder.setContentText("Overtime active");

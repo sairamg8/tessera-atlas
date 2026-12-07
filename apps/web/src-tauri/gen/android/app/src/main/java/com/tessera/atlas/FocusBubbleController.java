@@ -146,10 +146,15 @@ final class FocusBubbleController {
                     case MotionEvent.ACTION_UP:
                         if (!moved) {
                             v.performClick();
+                            boolean shouldSilence = TesseraFocusService.alarmRinging
+                                || (!owner.currentRunning && owner.currentRemainingSec == 0);
                             Intent launch = new Intent(owner, MainActivity.class);
+                            if (shouldSilence) {
+                                launch.putExtra(TesseraFocusService.EXTRA_FROM_NOTIFICATION, true);
+                            }
                             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
                             owner.startActivity(launch);
-                            if (TesseraFocusService.alarmRinging || (!owner.currentRunning && owner.currentRemainingSec == 0)) {
+                            if (shouldSilence) {
                                 owner.dismissBubbleAndStopIfCompleted();
                             } else {
                                 hide();
@@ -162,11 +167,17 @@ final class FocusBubbleController {
         });
 
         bubbleView = container;
+        updateTimerText();
         try {
             windowManager.addView(bubbleView, bubbleParams);
             startTicker();
-        } catch (Exception ignored) {
+        } catch (Exception err) {
+            android.util.Log.w("FocusBubbleController", "Failed to add floating bubble", err);
+            stopTicker();
             bubbleView = null;
+            bubbleTimeText = null;
+            bubbleDot = null;
+            bubbleDismissBtn = null;
         }
     }
 
@@ -234,9 +245,13 @@ final class FocusBubbleController {
             );
         }
         if (owner.currentRunning) {
-            if (!owner.currentOvertime && owner.currentEndsAtMs > now) {
-                long sec = (owner.currentEndsAtMs - now + 999) / 1000;
-                bubbleTimeText.setText(String.format("%02d:%02d", sec / 60, sec % 60));
+            if (!owner.currentOvertime) {
+                if (owner.currentEndsAtMs > now) {
+                    long sec = (owner.currentEndsAtMs - now + 999) / 1000;
+                    bubbleTimeText.setText(String.format("%02d:%02d", sec / 60, sec % 60));
+                } else {
+                    bubbleTimeText.setText("DONE!");
+                }
             } else {
                 long otSec = Math.max(0, (now - owner.currentEndsAtMs) / 1000);
                 bubbleTimeText.setText(String.format("+%02d:%02d OT", otSec / 60, otSec % 60));

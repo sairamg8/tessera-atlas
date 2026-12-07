@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { addDaysToDateStr, formatLocalDate } from "../../lib/dailyTasks";
+import { useLoreweftPaneActive } from "../../lib/paneActiveContext";
 import type { Editor } from "@tiptap/react";
 import {
   Calendar,
@@ -328,6 +329,7 @@ export function SlashMenu({
   onOpenWikilink,
   onUploadMedia,
 }: SlashMenuProps) {
+  const isPaneActive = useLoreweftPaneActive();
   const [selectedIndex, setSelectedIndex] = useState(0);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -369,7 +371,7 @@ export function SlashMenu({
   };
 
   useEffect(() => {
-    if (!open) return;
+    if (!isPaneActive || !open) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "ArrowDown") {
         e.preventDefault();
@@ -394,7 +396,7 @@ export function SlashMenu({
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [open, orderedFiltered, selectedIndex, slashRange]);
+  }, [isPaneActive, open, orderedFiltered, selectedIndex, slashRange]);
 
   if (!open) return null;
 

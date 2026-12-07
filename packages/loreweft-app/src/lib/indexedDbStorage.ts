@@ -7,7 +7,7 @@ import type {
   VaultAttachment,
   WorkspaceRecord,
   WorkspaceSnapshotData,
-} from "../types/vault";
+} from "../types/vault.ts";
 
 const DB_NAME = "loreweft-storage-v2";
 const DB_VERSION = 1;
@@ -24,6 +24,8 @@ interface StoredBlobRecord {
   mimeType: string;
   sizeBytes: number;
   createdAt: number;
+  pinned?: boolean;
+  pinUpdatedAt?: number;
   blob: Blob;
 }
 
@@ -212,7 +214,8 @@ export async function idbSaveAttachment(
   attachmentsDir: string,
   originalName: string,
   bytes: Uint8Array,
-  providedMime?: string
+  providedMime?: string,
+  minCreatedAt = 0
 ): Promise<VaultAttachment> {
   const dirName = attachmentsDir.trim() || "Assets";
   const hash = await sha256HexBytes(bytes);
@@ -247,12 +250,14 @@ export async function idbSaveAttachment(
       mimeType: existing.mimeType,
       sizeBytes: existing.sizeBytes,
       createdAt: existing.createdAt,
+      ...(existing.pinned !== undefined ? { pinned: existing.pinned } : {}),
+      ...(existing.pinUpdatedAt !== undefined ? { pinUpdatedAt: existing.pinUpdatedAt } : {}),
     };
   }
   const slug = sanitizeSlug(stem);
   const fileName = ext ? `${slug}-${hash.slice(0, 8)}.${ext}` : `${slug}-${hash.slice(0, 8)}`;
   const relPath = `${dirName}/${fileName}`;
-  const createdAt = Date.now();
+  const createdAt = Math.max(Date.now(), Number.isFinite(minCreatedAt) ? minCreatedAt : 0);
   const blob = new Blob([bytes as BlobPart], { type: mimeType });
 
   const record: StoredBlobRecord = {
@@ -297,11 +302,43 @@ export async function idbSaveAttachmentAtExactPath(
     mimeType: meta.mimeType,
     sizeBytes: bytes.byteLength,
     createdAt: meta.createdAt,
+    ...(meta.pinned !== undefined ? { pinned: meta.pinned } : {}),
+    ...(meta.pinUpdatedAt !== undefined ? { pinUpdatedAt: meta.pinUpdatedAt } : {}),
     blob,
   };
   const tx = db.transaction(STORE_BLOBS, "readwrite");
   tx.objectStore(STORE_BLOBS).put(record);
   await txComplete(tx);
+}
+
+export async function idbSetAttachmentPin(
+  workspaceId: string,
+  relPath: string,
+  pinned: boolean,
+  pinUpdatedAt?: number
+): Promise<void> {
+  try {
+    const db = await openDb();
+    const tx = db.transaction(STORE_BLOBS, "readwrite");
+    const store = tx.objectStore(STORE_BLOBS);
+    const key = `${workspaceId}::${relPath}`;
+    const existing = (await reqToPromise(store.get(key))) as StoredBlobRecord | undefined;
+    if (existing) {
+      const next: StoredBlobRecord = {
+        ...existing,
+        pinned,
+      };
+      if (typeof pinUpdatedAt === "number" && Number.isFinite(pinUpdatedAt)) {
+        next.pinUpdatedAt = pinUpdatedAt;
+      } else {
+        delete next.pinUpdatedAt;
+      }
+      store.put(next);
+    }
+    await txComplete(tx);
+  } catch {
+    // Non-fatal fallback
+  }
 }
 
 export async function idbGetAttachmentBlob(
@@ -334,6 +371,8 @@ export async function idbListAttachments(workspaceId: string): Promise<VaultAtta
         mimeType: r.mimeType,
         sizeBytes: r.sizeBytes,
         createdAt: r.createdAt,
+        ...(r.pinned !== undefined ? { pinned: r.pinned } : {}),
+        ...(r.pinUpdatedAt !== undefined ? { pinUpdatedAt: r.pinUpdatedAt } : {}),
       }))
       .sort((a, b) => b.createdAt - a.createdAt);
   } catch {

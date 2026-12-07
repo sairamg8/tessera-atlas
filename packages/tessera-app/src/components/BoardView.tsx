@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ActiveFocusState, BoardTab, FocusSession, TaskStatus, TesseraItem, VitalityState, Workspace } from "@tessera/core";
 import { formatFocusDisplay, getTimeBucketLabel } from "@tessera/core";
 import { Check, ChevronDown, Columns3, Plus, Trash2 } from "lucide-react";
@@ -7,6 +7,7 @@ import { FocusHeatmapCard } from "./FocusHeatmapCard";
 
 interface BoardViewProps {
   items: TesseraItem[];
+  allItems?: TesseraItem[];
   sessions?: FocusSession[];
   overdueItems?: TesseraItem[];
   showOverdueBanner?: boolean;
@@ -33,6 +34,7 @@ interface BoardViewProps {
 
 export function BoardView({
   items,
+  allItems,
   sessions = [],
   overdueItems = [],
   showOverdueBanner = false,
@@ -76,6 +78,10 @@ export function BoardView({
   }, [menuOpen]);
 
   const wsMap = new Map(workspaces.map((w) => [w.id, w]));
+  const liveItemIds = useMemo(
+    () => new Set((allItems ?? items).filter((i) => !i.deletedAt).map((i) => i.id)),
+    [allItems, items]
+  );
   const visibleTabs = boardTabs.filter((t) => !t.deletedAt);
   const activeTab = visibleTabs.find((t) => t.id === activeBoardTabId) ?? visibleTabs[0];
   const boardAxis = activeTab?.field ?? "status";
@@ -230,6 +236,7 @@ export function BoardView({
           selectedDateIso={selectedDateIso}
           onSelectDate={onSelectDate}
           onSelectItem={onSelectItem}
+          liveItemIds={liveItemIds}
         />
 
         {androidUi && columns.length > 0 && (

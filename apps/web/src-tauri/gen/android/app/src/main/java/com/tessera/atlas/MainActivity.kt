@@ -3,6 +3,7 @@ package com.tessera.atlas
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.AlarmManager
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.ClipData
@@ -142,6 +143,15 @@ class MainActivity : TauriActivity() {
     configureWebView(webView)
   }
 
+  private fun dispatchWindowFocusEvent() {
+    attachedWebView?.post {
+      attachedWebView?.evaluateJavascript(
+        "window.dispatchEvent(new Event('focus'))",
+        null
+      )
+    }
+  }
+
   override fun onStart() {
     super.onStart()
     suppressNextBubbleOnStop = false
@@ -154,12 +164,7 @@ class MainActivity : TauriActivity() {
       } catch (_: Exception) {
       }
     }
-    attachedWebView?.post {
-      attachedWebView?.evaluateJavascript(
-        "window.dispatchEvent(new Event('focus'))",
-        null
-      )
-    }
+    dispatchWindowFocusEvent()
   }
 
   override fun onConfigurationChanged(newConfig: Configuration) {
@@ -197,14 +202,25 @@ class MainActivity : TauriActivity() {
     flushPendingWebWrites()
   }
 
+  override fun onResume() {
+    super.onResume()
+    suppressNextBubbleOnStop = false
+    dispatchWindowFocusEvent()
+  }
+
   override fun onStop() {
     super.onStop()
     flushPendingWebWrites()
-    if (suppressNextBubbleOnStop) {
+    val shouldSuppress = suppressNextBubbleOnStop
+    if (shouldSuppress) {
       suppressNextBubbleOnStop = false
       return
     }
-    if (TesseraFocusService.isTimerActive() && TesseraFocusService.isFloatingBubbleEnabled(this)) {
+    if (FocusServiceLogic.shouldShowBubbleOnStop(
+        false,
+        TesseraFocusService.hasActiveOrPersistedTimer(this),
+        TesseraFocusService.isFloatingBubbleEnabled(this)
+      )) {
       val show = Intent(this, TesseraFocusService::class.java).apply {
         action = TesseraFocusService.ACTION_SHOW_BUBBLE
       }
@@ -272,6 +288,7 @@ class MainActivity : TauriActivity() {
 
   private fun handleNotificationLaunchIntent(intent: Intent?) {
     if (intent != null && intent.getBooleanExtra(TesseraFocusService.EXTRA_FROM_NOTIFICATION, false)) {
+      intent.removeExtra(TesseraFocusService.EXTRA_FROM_NOTIFICATION)
       silenceRingingAlarm()
     }
   }
@@ -385,6 +402,7 @@ class MainActivity : TauriActivity() {
       }
       startActivity(intent)
     } catch (_: Exception) {
+      suppressNextBubbleOnStop = false
     }
   }
 
@@ -554,36 +572,18 @@ class MainActivity : TauriActivity() {
         startService(svc)
       } catch (_: Exception) {
       }
-      val alarmManager = getSystemService(Context.ALARM_SERVICE) as? AlarmManager
-      val alarmIntent = Intent(this@MainActivity, TesseraAlarmReceiver::class.java).apply {
-        action = TesseraFocusService.ACTION_ALARM_FIRED
-      }
-      var pendingFlags = PendingIntent.FLAG_NO_CREATE
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-        pendingFlags = pendingFlags or PendingIntent.FLAG_IMMUTABLE
-      }
-      try {
-        val pi = PendingIntent.getBroadcast(
-          this@MainActivity,
-          TesseraFocusService.ALARM_PENDING_INTENT_RC,
-          alarmIntent,
-          pendingFlags
-        )
-        if (alarmManager != null && pi != null) {
-          alarmManager.cancel(pi)
-          pi.cancel()
-        }
-      } catch (_: Exception) {
-      }
-      getSharedPreferences(TesseraFocusService.TIMER_STATE_PREFS, Context.MODE_PRIVATE)
-        .edit()
-        .clear()
-        .commit()
+      FocusAlarmScheduler.cancelCompletionAlarm(this@MainActivity)
+      FocusAlarmScheduler.cancelOvertimeNudge(this@MainActivity)
+      TesseraFocusService.clearPersistedTimerState(this@MainActivity)
     }
 
     @JavascriptInterface
     fun dismissFocusAlarm() {
-      if (!TesseraFocusService.isAlarmRinging() && !TesseraFocusService.isTimerActive()) {
+      if (!FocusServiceLogic.shouldDispatchDismissAlarm(TesseraFocusService.isAlarmRinging())) {
+        if (TesseraFocusService.isTimerActive()) {
+          val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+          nm?.cancel(FocusNotificationFactory.COMPLETION_NOTIFICATION_ID)
+        }
         return
       }
       val svc = Intent(this@MainActivity, TesseraFocusService::class.java).apply {
@@ -746,6 +746,7 @@ class MainActivity : TauriActivity() {
             }
             startActivity(intent)
           } catch (_: Exception) {
+            suppressNextBubbleOnStop = false
           }
         }
       }
@@ -770,6 +771,7 @@ class MainActivity : TauriActivity() {
             }
             startActivity(intent)
           } catch (_: Exception) {
+            suppressNextBubbleOnStop = false
           }
         }
       }
@@ -805,6 +807,7 @@ class MainActivity : TauriActivity() {
               }
               startActivity(fallback)
             } catch (_: Exception) {
+              suppressNextBubbleOnStop = false
             }
           }
         }

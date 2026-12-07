@@ -1,21 +1,23 @@
-import { idbPutWorkspace } from "../lib/indexedDbStorage";
+import { idbPutWorkspace } from "../lib/indexedDbStorage.ts";
 import {
   isDesktopRuntime,
+  saveDiskAttachmentsMeta,
   saveDiskBoards,
   saveDiskCanvas,
   saveDiskCheckpoints,
   saveDiskCollections,
   saveDiskNote,
-} from "../lib/nativeVault";
+} from "../lib/nativeVault.ts";
 import type {
   CanvasBoard,
   NoteCheckpoint,
   SavedCollection,
+  VaultAttachment,
   VaultNote,
   WorkspaceSnapshotData,
-} from "../types/vault";
-import { buildSnapshotFromState } from "./vaultHelpers";
-import type { VaultStore } from "./vaultTypes";
+} from "../types/vault.ts";
+import { buildSnapshotFromState } from "./vaultHelpers.ts";
+import type { VaultStore } from "./vaultTypes.ts";
 
 const diskSaveTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const pendingDiskNotes = new Map<string, { vaultPath: string; note: VaultNote; gen: number }>();
@@ -24,22 +26,73 @@ export const noteWriteChains = new Map<string, Promise<void>>();
 const inFlightWrites = new Set<Promise<void>>();
 let activeWorkspaceGen = 0;
 
+export interface DiskSaveContextOpts {
+  workspaceId?: string;
+  getContext?: () => { activeWorkspaceId: string; diskVaultPath: string | null };
+}
+
 let diskBoardsTimer: ReturnType<typeof setTimeout> | null = null;
-let pendingBoardsSave: { vaultPath: string; boards: CanvasBoard[]; activeBoardId: string } | null = null;
+let pendingBoardsSave: {
+  vaultPath: string;
+  boards: CanvasBoard[];
+  activeBoardId: string;
+  gen: number;
+  opts?: DiskSaveContextOpts;
+} | null = null;
 let diskCollectionsTimer: ReturnType<typeof setTimeout> | null = null;
-let pendingCollectionsSave: { vaultPath: string; collections: SavedCollection[] } | null = null;
+let pendingCollectionsSave: {
+  vaultPath: string;
+  collections: SavedCollection[];
+  gen: number;
+  opts?: DiskSaveContextOpts;
+} | null = null;
 let diskCheckpointsTimer: ReturnType<typeof setTimeout> | null = null;
-let pendingCheckpointsSave: { vaultPath: string; checkpoints: NoteCheckpoint[] } | null = null;
+let pendingCheckpointsSave: {
+  vaultPath: string;
+  checkpoints: NoteCheckpoint[];
+  gen: number;
+  opts?: DiskSaveContextOpts;
+} | null = null;
+let diskAttachmentsMetaTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingAttachmentsMetaSave: {
+  vaultPath: string;
+  attachments: VaultAttachment[];
+  gen: number;
+  opts?: DiskSaveContextOpts;
+} | null = null;
 let idbSaveTimer: ReturnType<typeof setTimeout> | null = null;
-let pendingIdbSnapshot: WorkspaceSnapshotData | null = null;
+let pendingIdbSnapshot: {
+  snapshot: WorkspaceSnapshotData;
+  gen: number;
+} | null = null;
+
+function isPendingSaveValid(
+  vaultPath: string,
+  gen: number,
+  opts?: DiskSaveContextOpts
+): boolean {
+  if (gen !== activeWorkspaceGen) return false;
+  if (opts?.getContext) {
+    const ctx = opts.getContext();
+    if (ctx.diskVaultPath !== vaultPath) return false;
+    if (opts.workspaceId !== undefined && ctx.activeWorkspaceId !== opts.workspaceId) {
+      return false;
+    }
+  }
+  return true;
+}
 
 export function bumpWorkspaceGen(): number {
   activeWorkspaceGen += 1;
   return activeWorkspaceGen;
 }
 
+export function getWorkspaceGen(): number {
+  return activeWorkspaceGen;
+}
+
 export function clearPendingIdbSnapshotForWorkspace(workspaceId: string): void {
-  if (pendingIdbSnapshot?.workspaceId === workspaceId) {
+  if (pendingIdbSnapshot?.snapshot.workspaceId === workspaceId) {
     if (idbSaveTimer) {
       clearTimeout(idbSaveTimer);
       idbSaveTimer = null;
@@ -82,7 +135,11 @@ export function cancelPendingNoteWrite(noteId: string): void {
   pendingDiskNotes.delete(noteId);
 }
 
-export function scheduleDiskNoteSave(vaultPath: string | null, note: VaultNote): void {
+export function scheduleDiskNoteSave(
+  vaultPath: string | null,
+  note: VaultNote,
+  opts?: DiskSaveContextOpts
+): void {
   if (!vaultPath || !isDesktopRuntime()) return;
   const gen = activeWorkspaceGen;
   pendingDiskNotes.set(note.id, { vaultPath, note, gen });
@@ -92,7 +149,7 @@ export function scheduleDiskNoteSave(vaultPath: string | null, note: VaultNote):
     diskSaveTimers.delete(note.id);
     const entry = pendingDiskNotes.get(note.id);
     pendingDiskNotes.delete(note.id);
-    if (!entry || entry.gen !== activeWorkspaceGen) return;
+    if (!entry || !isPendingSaveValid(entry.vaultPath, entry.gen, opts)) return;
     void enqueueDiskNoteWrite(entry.vaultPath, entry.note, entry.gen);
   }, 250);
   diskSaveTimers.set(note.id, timer);
@@ -101,16 +158,18 @@ export function scheduleDiskNoteSave(vaultPath: string | null, note: VaultNote):
 export function scheduleDiskBoardsSave(
   vaultPath: string | null,
   boards: CanvasBoard[],
-  activeBoardId: string
+  activeBoardId: string,
+  opts?: DiskSaveContextOpts
 ): void {
   if (!vaultPath || !isDesktopRuntime()) return;
-  pendingBoardsSave = { vaultPath, boards, activeBoardId };
+  const gen = activeWorkspaceGen;
+  pendingBoardsSave = { vaultPath, boards, activeBoardId, gen, opts };
   if (diskBoardsTimer) clearTimeout(diskBoardsTimer);
   diskBoardsTimer = setTimeout(() => {
     diskBoardsTimer = null;
     const pending = pendingBoardsSave;
     pendingBoardsSave = null;
-    if (!pending) return;
+    if (!pending || !isPendingSaveValid(pending.vaultPath, pending.gen, pending.opts)) return;
     const active = pending.boards.find((b) => b.id === pending.activeBoardId) ?? pending.boards[0];
     void trackInFlight(saveDiskBoards(pending.vaultPath, pending.boards).catch(() => {}));
     if (active) {
@@ -121,45 +180,70 @@ export function scheduleDiskBoardsSave(
 
 export function scheduleDiskCollectionsSave(
   vaultPath: string | null,
-  collections: SavedCollection[]
+  collections: SavedCollection[],
+  opts?: DiskSaveContextOpts
 ): void {
   if (!vaultPath || !isDesktopRuntime()) return;
-  pendingCollectionsSave = { vaultPath, collections };
+  const gen = activeWorkspaceGen;
+  pendingCollectionsSave = { vaultPath, collections, gen, opts };
   if (diskCollectionsTimer) clearTimeout(diskCollectionsTimer);
   diskCollectionsTimer = setTimeout(() => {
     diskCollectionsTimer = null;
     const pending = pendingCollectionsSave;
     pendingCollectionsSave = null;
-    if (!pending) return;
+    if (!pending || !isPendingSaveValid(pending.vaultPath, pending.gen, pending.opts)) return;
     void trackInFlight(saveDiskCollections(pending.vaultPath, pending.collections).catch(() => {}));
   }, 300);
 }
 
 export function scheduleDiskCheckpointsSave(
   vaultPath: string | null,
-  checkpoints: NoteCheckpoint[]
+  checkpoints: NoteCheckpoint[],
+  opts?: DiskSaveContextOpts
 ): void {
   if (!vaultPath || !isDesktopRuntime()) return;
-  pendingCheckpointsSave = { vaultPath, checkpoints };
+  const gen = activeWorkspaceGen;
+  pendingCheckpointsSave = { vaultPath, checkpoints, gen, opts };
   if (diskCheckpointsTimer) clearTimeout(diskCheckpointsTimer);
   diskCheckpointsTimer = setTimeout(() => {
     diskCheckpointsTimer = null;
     const pending = pendingCheckpointsSave;
     pendingCheckpointsSave = null;
-    if (!pending) return;
+    if (!pending || !isPendingSaveValid(pending.vaultPath, pending.gen, pending.opts)) return;
     void trackInFlight(saveDiskCheckpoints(pending.vaultPath, pending.checkpoints).catch(() => {}));
   }, 300);
 }
 
+export function scheduleDiskAttachmentsMetaSave(
+  vaultPath: string | null,
+  attachments: VaultAttachment[],
+  opts?: DiskSaveContextOpts
+): void {
+  if (!vaultPath || !isDesktopRuntime()) return;
+  const gen = activeWorkspaceGen;
+  pendingAttachmentsMetaSave = { vaultPath, attachments, gen, opts };
+  if (diskAttachmentsMetaTimer) clearTimeout(diskAttachmentsMetaTimer);
+  diskAttachmentsMetaTimer = setTimeout(() => {
+    diskAttachmentsMetaTimer = null;
+    const pending = pendingAttachmentsMetaSave;
+    pendingAttachmentsMetaSave = null;
+    if (!pending || !isPendingSaveValid(pending.vaultPath, pending.gen, pending.opts)) return;
+    void trackInFlight(
+      saveDiskAttachmentsMeta(pending.vaultPath, pending.attachments).catch(() => {})
+    );
+  }, 200);
+}
+
 export function scheduleIdbWorkspaceSave(snapshot: WorkspaceSnapshotData): void {
-  pendingIdbSnapshot = snapshot;
+  const gen = activeWorkspaceGen;
+  pendingIdbSnapshot = { snapshot, gen };
   if (idbSaveTimer) clearTimeout(idbSaveTimer);
   idbSaveTimer = setTimeout(() => {
     idbSaveTimer = null;
-    const snap = pendingIdbSnapshot;
+    const pending = pendingIdbSnapshot;
     pendingIdbSnapshot = null;
-    if (!snap) return;
-    void trackInFlight(idbPutWorkspace(snap).catch(() => {}));
+    if (!pending || pending.gen !== activeWorkspaceGen) return;
+    void trackInFlight(idbPutWorkspace(pending.snapshot).catch(() => {}));
   }, 250);
 }
 
@@ -190,10 +274,12 @@ export async function flushAllPendingWrites(): Promise<void> {
   if (pendingBoardsSave) {
     const p = pendingBoardsSave;
     pendingBoardsSave = null;
-    const active = p.boards.find((b) => b.id === p.activeBoardId) ?? p.boards[0];
-    notePromises.push(trackInFlight(saveDiskBoards(p.vaultPath, p.boards).catch(() => {})));
-    if (active) {
-      notePromises.push(trackInFlight(saveDiskCanvas(p.vaultPath, active.nodes, active.edges).catch(() => {})));
+    if (isPendingSaveValid(p.vaultPath, p.gen, p.opts)) {
+      const active = p.boards.find((b) => b.id === p.activeBoardId) ?? p.boards[0];
+      notePromises.push(trackInFlight(saveDiskBoards(p.vaultPath, p.boards).catch(() => {})));
+      if (active) {
+        notePromises.push(trackInFlight(saveDiskCanvas(p.vaultPath, active.nodes, active.edges).catch(() => {})));
+      }
     }
   }
 
@@ -204,7 +290,9 @@ export async function flushAllPendingWrites(): Promise<void> {
   if (pendingCollectionsSave) {
     const p = pendingCollectionsSave;
     pendingCollectionsSave = null;
-    notePromises.push(trackInFlight(saveDiskCollections(p.vaultPath, p.collections).catch(() => {})));
+    if (isPendingSaveValid(p.vaultPath, p.gen, p.opts)) {
+      notePromises.push(trackInFlight(saveDiskCollections(p.vaultPath, p.collections).catch(() => {})));
+    }
   }
 
   if (diskCheckpointsTimer) {
@@ -214,7 +302,23 @@ export async function flushAllPendingWrites(): Promise<void> {
   if (pendingCheckpointsSave) {
     const p = pendingCheckpointsSave;
     pendingCheckpointsSave = null;
-    notePromises.push(trackInFlight(saveDiskCheckpoints(p.vaultPath, p.checkpoints).catch(() => {})));
+    if (isPendingSaveValid(p.vaultPath, p.gen, p.opts)) {
+      notePromises.push(trackInFlight(saveDiskCheckpoints(p.vaultPath, p.checkpoints).catch(() => {})));
+    }
+  }
+
+  if (diskAttachmentsMetaTimer) {
+    clearTimeout(diskAttachmentsMetaTimer);
+    diskAttachmentsMetaTimer = null;
+  }
+  if (pendingAttachmentsMetaSave) {
+    const p = pendingAttachmentsMetaSave;
+    pendingAttachmentsMetaSave = null;
+    if (isPendingSaveValid(p.vaultPath, p.gen, p.opts)) {
+      notePromises.push(
+        trackInFlight(saveDiskAttachmentsMeta(p.vaultPath, p.attachments).catch(() => {}))
+      );
+    }
   }
 
   if (idbSaveTimer) {
@@ -222,9 +326,11 @@ export async function flushAllPendingWrites(): Promise<void> {
     idbSaveTimer = null;
   }
   if (pendingIdbSnapshot) {
-    const snap = pendingIdbSnapshot;
+    const pending = pendingIdbSnapshot;
     pendingIdbSnapshot = null;
-    notePromises.push(trackInFlight(idbPutWorkspace(snap).catch(() => {})));
+    if (pending.gen === activeWorkspaceGen) {
+      notePromises.push(trackInFlight(idbPutWorkspace(pending.snapshot).catch(() => {})));
+    }
   }
 
   await Promise.all([...notePromises, ...Array.from(inFlightWrites)]);

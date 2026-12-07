@@ -8,7 +8,9 @@ import {
   createBlankSnapshot,
   createInitialSnapshot,
   formatTimeAgo,
+  isValidIsoDate,
   matchesIsoDate,
+  normalizeIsoDate,
   isSnapshotEquivalent,
   matchesTimeFilter,
   mergeItems3Way,
@@ -363,4 +365,15 @@ test("matchesIsoDate matches by dueDate, activity date, or logged session itemId
   assert.equal(matchesIsoDate(activeItem, "2026-05-10"), true);
   assert.equal(matchesIsoDate(activeItem, "2026-05-11"), false);
   assert.equal(matchesIsoDate(sessionItem, "2026-05-10", new Set(["it-sess"])), true);
+});
+
+test("isValidIsoDate and normalizeIsoDate reject invalid calendar and future dates", () => {
+  assert.equal(isValidIsoDate("2026-02-28"), true);
+  assert.equal(isValidIsoDate("2026-02-29"), false); // 2026 is not a leap year
+  assert.equal(isValidIsoDate("2024-02-29"), true); // 2024 is a leap year
+  assert.equal(isValidIsoDate("2026-13-01"), false);
+  assert.equal(isValidIsoDate("not-a-date"), false);
+  assert.equal(normalizeIsoDate("2026-12-06", "2026-12-06"), "2026-12-06");
+  assert.equal(normalizeIsoDate("2026-12-07", "2026-12-06"), null);
+  assert.equal(normalizeIsoDate("2026-02-31", "2026-12-06"), null);
 });

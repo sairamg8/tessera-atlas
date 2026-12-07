@@ -41,10 +41,10 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
   padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 8px;
   background: var(--surface-1);
   border-bottom: 1px solid var(--border-subtle);
-  z-index: 40;
   flex-shrink: 0;
 }
 .app-root:not(.is-android-ui) .top-chrome {
+  z-index: 75;
   backdrop-filter: blur(16px);
 }
 
@@ -143,9 +143,13 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
 }
 .theme-choice:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
 
-.cmd-btn:hover, .pill-btn:hover, .icon-btn:hover {
+.cmd-btn:hover:not(:disabled), .pill-btn:hover:not(:disabled), .icon-btn:hover:not(:disabled) {
   border-color: var(--border-strong);
   color: var(--text-primary);
+}
+.cmd-btn:disabled, .pill-btn:disabled, .icon-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
 }
 .autostart-toggle-pill {
   white-space: nowrap;

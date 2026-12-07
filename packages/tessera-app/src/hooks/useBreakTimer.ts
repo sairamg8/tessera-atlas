@@ -85,7 +85,7 @@ export function useBreakTimer(
           toneSettings.alarmVolume ?? 85,
           toneSettings.preset ?? "chime"
         );
-      } else {
+      } else if (!breakCompleted) {
         syncAndroidBreakAlarm(null);
       }
       return;
@@ -166,11 +166,8 @@ export function useBreakTimer(
     }
     if (activeBreak.completed && !completedBeepedRef.current) {
       completedBeepedRef.current = true;
-      if (isAndroidNative()) {
-        if (typeof document !== "undefined" && document.visibilityState === "visible") {
-          void previewAndroidFocusAlarm(toneSettings.alarmVolume ?? 85, toneSettings.preset ?? "chime", true);
-        }
-      } else {
+      // On native Android, ACTION_BREAK_FIRED owns the break completion chime & notification
+      if (!isAndroidNative()) {
         AudioEngine.playCompletionTone(toneSettings);
       }
       const msg = "Break complete — ready for your next focus block";

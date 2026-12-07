@@ -43,8 +43,21 @@ export interface WorkspaceFocusStat {
   sharePercent: number;
 }
 
-function isQualifyingSession(s: FocusSession): boolean {
+export function isQualifyingSession(s: FocusSession): boolean {
   return !s.deletedAt && Number.isFinite(s.actualMinutes) && s.actualMinutes > 0;
+}
+
+/** Returns the canonical positive epoch timestamp for a qualifying focus session, or null if invalid/non-qualifying. */
+export function getQualifyingSessionTimestamp(s: FocusSession): number | null {
+  if (!isQualifyingSession(s)) return null;
+  const ts = Number.isFinite(s.endTime) && s.endTime > 0 ? s.endTime : s.startTime;
+  return Number.isFinite(ts) && ts > 0 ? ts : null;
+}
+
+/** Returns the local YYYY-MM-DD calendar date for a qualifying focus session, matching FocusHeatmap aggregation. */
+export function getQualifyingSessionIsoDate(s: FocusSession): string | null {
+  const ts = getQualifyingSessionTimestamp(s);
+  return ts === null ? null : toLocalIsoDate(ts);
 }
 
 export function formatHourLabel(hour24: number): string {
@@ -63,10 +76,8 @@ export function filterRollingSessions(
   const safeDays = Math.max(1, Math.trunc(days));
   const cutoffIso = shiftLocalIsoDate(nowTs, -(safeDays - 1));
   return sessions.filter((s) => {
-    if (!isQualifyingSession(s)) return false;
-    const ts = Number.isFinite(s.endTime) && s.endTime > 0 ? s.endTime : s.startTime;
-    if (!Number.isFinite(ts) || ts <= 0) return false;
-    return toLocalIsoDate(ts) >= cutoffIso;
+    const iso = getQualifyingSessionIsoDate(s);
+    return iso !== null && iso >= cutoffIso;
   });
 }
 
@@ -200,10 +211,8 @@ export function buildFocusHeatmap(
 
   const dayMap = new Map<string, { minutes: number; sessions: number }>();
   for (const s of sessions) {
-    if (!isQualifyingSession(s)) continue;
-    const ts = Number.isFinite(s.endTime) && s.endTime > 0 ? s.endTime : s.startTime;
-    if (!Number.isFinite(ts) || ts <= 0) continue;
-    const iso = toLocalIsoDate(ts);
+    const iso = getQualifyingSessionIsoDate(s);
+    if (!iso) continue;
     const cur = dayMap.get(iso) ?? { minutes: 0, sessions: 0 };
     cur.minutes += s.actualMinutes;
     cur.sessions += 1;

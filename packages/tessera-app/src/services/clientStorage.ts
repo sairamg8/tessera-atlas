@@ -1,21 +1,23 @@
 import {
   ALL_WORKSPACES_ID,
-  ActiveFocusState,
-  AppPreferences,
+  type ActiveFocusState,
+  type AppPreferences,
   DEFAULT_MEDIA_SETTINGS,
-  DriveSyncMeta,
-  MediaSettings,
-  PersistedSyncState,
-  TesseraSnapshot,
+  type DriveSyncMeta,
+  type MediaSettings,
+  type PersistedSyncState,
+  type TesseraSnapshot,
   WORKFLOW_STATUSES,
   createBlankSnapshot,
+  normalizeIsoDate,
   normalizeMediaSettings,
   sanitizeMediaFolderName,
   tickActiveFocus,
+  toLocalIsoDate,
   sanitizeSnapshot
 } from "@tessera/core";
 export { DEFAULT_MEDIA_SETTINGS, normalizeMediaSettings, sanitizeMediaFolderName };
-import { idbGet, idbSet } from "./idbStore";
+import { idbGet, idbSet } from "./idbStore.ts";
 
 export const SNAPSHOT_STORAGE_KEY = "tessera_flow_snapshot_v1";
 export const SYNC_STATE_STORAGE_KEY = "tessera_flow_sync_state_v1";
@@ -187,7 +189,10 @@ function defaultPreferences(): AppPreferences {
   };
 }
 
-function normalizePreferences(parsed: Partial<AppPreferences> | null | undefined): AppPreferences {
+export function normalizePreferences(
+  parsed: Partial<AppPreferences> | null | undefined,
+  opts?: { preserveSelectedDate?: boolean; todayIso?: string }
+): AppPreferences {
   const defaults = defaultPreferences();
   const mergedTone = { ...defaults.toneSettings!, ...(parsed?.toneSettings ?? {}) };
   const rawVolume = mergedTone.alarmVolume;
@@ -213,9 +218,14 @@ function normalizePreferences(parsed: Partial<AppPreferences> | null | undefined
   } catch {
     // Ignore
   }
+  const todayIso = opts?.todayIso ?? toLocalIsoDate(Date.now());
+  const selectedDateIso = opts?.preserveSelectedDate
+    ? normalizeIsoDate(parsed?.selectedDateIso, todayIso)
+    : null;
   return {
     ...defaults,
     ...(parsed ?? {}),
+    selectedDateIso,
     theme: unifiedTheme === "obsidian" ? "obsidian" : "warm",
     view,
     uiDensity,
@@ -255,9 +265,11 @@ export function loadPreferencesUpdatedAt(): number {
 
 export function savePreferences(prefs: AppPreferences): void {
   const updatedAt = Date.now();
-  void idbSet(PREFS_KEY, { prefs, updatedAt });
+  // selectedDateIso is an ephemeral Focus Activity drill-down and must not persist across restarts
+  const persisted: AppPreferences = { ...prefs, selectedDateIso: null };
+  void idbSet(PREFS_KEY, { prefs: persisted, updatedAt });
   try {
-    localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+    localStorage.setItem(PREFS_KEY, JSON.stringify(persisted));
     localStorage.setItem(PREFS_UPDATED_AT_KEY, String(updatedAt));
   } catch {
     // IndexedDB retains larger preference payloads such as uploaded custom tones.

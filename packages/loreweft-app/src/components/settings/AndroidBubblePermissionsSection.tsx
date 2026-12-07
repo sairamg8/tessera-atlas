@@ -1,10 +1,10 @@
 import { CheckCircle2, ShieldAlert, Smartphone } from "lucide-react";
 
 export interface AndroidPermissionSnapshot {
-  overlay: boolean;
-  notif: boolean;
-  exactAlarm: boolean;
-  batteryExempt: boolean;
+  overlay: boolean | null;
+  notif: boolean | null;
+  exactAlarm: boolean | null;
+  batteryExempt: boolean | null;
 }
 
 interface AndroidBubblePermissionsSectionProps {
@@ -137,25 +137,25 @@ export function AndroidBubblePermissionsSection({
                 fontWeight: 600,
                 padding: "3px 8px",
                 borderRadius: 999,
-                border: `1px solid ${perm.granted ? "var(--status-ok)" : "var(--status-warn)"}`,
-                color: perm.granted ? "var(--status-ok)" : "var(--status-warn)",
+                border: `1px solid ${perm.granted === true ? "var(--status-ok)" : perm.granted === null ? "var(--border-subtle)" : "var(--status-warn)"}`,
+                color: perm.granted === true ? "var(--status-ok)" : perm.granted === null ? "var(--text-muted)" : "var(--status-warn)",
               }}
             >
-              {perm.granted ? <CheckCircle2 size={12} /> : <ShieldAlert size={12} />}
-              {perm.granted ? "Granted" : "Not Granted"}
+              {perm.granted === true ? <CheckCircle2 size={12} /> : <ShieldAlert size={12} />}
+              {perm.granted === true ? "Granted" : perm.granted === null ? "Checking…" : "Not Granted"}
             </span>
             <button
               type="button"
-              className={perm.granted ? "icon-btn bordered" : "lw-primary-btn"}
+              className={perm.granted === false ? "lw-primary-btn" : "icon-btn bordered"}
               style={{ height: 30, padding: "0 10px", fontSize: "var(--text-micro)" }}
               onClick={() => {
-                if (!perm.granted) {
+                if (perm.granted === false) {
                   perm.onRequest();
                 }
                 window.setTimeout(onRefreshPerms, 250);
               }}
             >
-              {perm.granted ? "Recheck" : perm.actionLabel}
+              {perm.granted === false ? perm.actionLabel : "Recheck"}
             </button>
           </div>
         </div>

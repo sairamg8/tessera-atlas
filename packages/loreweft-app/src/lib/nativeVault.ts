@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import { sanitizeFilename } from "./markdown";
+import { sanitizeFilename } from "./markdown.ts";
 import type {
   CanvasBoard,
   CanvasEdge,
@@ -11,7 +11,7 @@ import type {
   VaultAttachment,
   VaultNote,
   WorkspaceRecord,
-} from "../types/vault";
+} from "../types/vault.ts";
 
 export interface DiskNoteDto {
   id: string;
@@ -47,11 +47,12 @@ export function isDesktopRuntime(): boolean {
 }
 
 export function isAndroidTauriRuntime(): boolean {
-  return (
-    isDesktopRuntime() &&
-    typeof navigator !== "undefined" &&
-    /android/i.test(navigator.userAgent)
-  );
+  if (!isDesktopRuntime()) return false;
+  if (typeof window !== "undefined") {
+    const w = window as unknown as { TesseraAndroid?: unknown; LoreweftAndroid?: unknown };
+    if (w.TesseraAndroid || w.LoreweftAndroid) return true;
+  }
+  return typeof navigator !== "undefined" && /android/i.test(navigator.userAgent);
 }
 
 export async function createSandboxWorkspacePath(id: string): Promise<string> {
@@ -298,6 +299,25 @@ export async function listDiskAttachments(
 
 export async function deleteDiskAttachment(vaultPath: string, relPath: string): Promise<void> {
   await invoke("vault_delete_attachment", { vaultPath, relPath });
+}
+
+export async function saveDiskAttachmentsMeta(
+  vaultPath: string,
+  attachments: VaultAttachment[]
+): Promise<void> {
+  const meta: Record<string, { pinned: boolean; pinUpdatedAt?: number }> = {};
+  for (const att of attachments) {
+    if (att.pinned || typeof att.pinUpdatedAt === "number") {
+      meta[att.relPath] = {
+        pinned: Boolean(att.pinned),
+        ...(typeof att.pinUpdatedAt === "number" ? { pinUpdatedAt: att.pinUpdatedAt } : {}),
+      };
+    }
+  }
+  await invoke("vault_save_attachments_meta", {
+    vaultPath,
+    attachmentsJson: JSON.stringify(meta, null, 2),
+  });
 }
 
 export async function openDiskAttachmentExternal(

@@ -76,9 +76,14 @@ export function SidebarPinnedSection({
                 {n.icon ? `${n.icon} ` : ""}
                 {n.title || "Untitled Note"}
               </button>
-              <span className="lw-note-actions" onClick={(e) => e.stopPropagation()}>
+              <span
+                className="lw-note-actions"
+                onClick={(e) => e.stopPropagation()}
+                onPointerDown={(e) => e.stopPropagation()}
+              >
                 <button
                   type="button"
+                  className="lw-note-more"
                   onClick={(e) => {
                     e.stopPropagation();
                     onOpenNoteActions(n);
@@ -90,8 +95,6 @@ export function SidebarPinnedSection({
                     border: "none",
                     color: "var(--text-muted)",
                     cursor: "pointer",
-                    padding: 3,
-                    display: "inline-flex",
                   }}
                 >
                   <MoreVertical size={13} />
@@ -127,9 +130,14 @@ export function SidebarPinnedSection({
                 {att.fileName}
               </span>
             </button>
-            <span className="lw-note-actions" onClick={(e) => e.stopPropagation()}>
+            <span
+              className="lw-note-actions"
+              onClick={(e) => e.stopPropagation()}
+              onPointerDown={(e) => e.stopPropagation()}
+            >
               <button
                 type="button"
+                className="lw-note-more"
                 onClick={(e) => {
                   e.stopPropagation();
                   onUnpinAttachment(att.relPath);
@@ -141,8 +149,6 @@ export function SidebarPinnedSection({
                   border: "none",
                   color: "var(--accent)",
                   cursor: "pointer",
-                  padding: 3,
-                  display: "inline-flex",
                 }}
               >
                 <Pin size={12} />

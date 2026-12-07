@@ -35,7 +35,7 @@ public class TesseraAlarmReceiver extends BroadcastReceiver {
             if (nm != null) {
                 nm.cancel(FocusNotificationFactory.COMPLETION_NOTIFICATION_ID);
             }
-            if (!TesseraFocusService.isAlarmRinging() && !TesseraFocusService.isTimerActive()) {
+            if (!FocusServiceLogic.shouldDispatchDismissAlarm(TesseraFocusService.isAlarmRinging())) {
                 return;
             }
             Intent svc = new Intent(context, TesseraFocusService.class);

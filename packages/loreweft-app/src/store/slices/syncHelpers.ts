@@ -1,6 +1,6 @@
-import { getDesktopGoogleAccessToken, isDesktopRuntime } from "../../lib/nativeVault";
-import type { SyncState } from "../../types/vault";
-import type { VaultGet, VaultSet } from "../vaultTypes";
+import { getDesktopGoogleAccessToken, isDesktopRuntime } from "../../lib/nativeVault.ts";
+import type { SyncState } from "../../types/vault.ts";
+import type { VaultGet, VaultSet } from "../vaultTypes.ts";
 
 let lastPushedPassphraseValue: string | null = null;
 let autoPushTimer: ReturnType<typeof setTimeout> | null = null;

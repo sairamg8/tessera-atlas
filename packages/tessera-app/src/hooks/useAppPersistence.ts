@@ -263,7 +263,10 @@ export function useAppPersistence(deps: AppPersistenceDependencies) {
       if (e.key === PREFS_STORAGE_KEY && e.newValue) {
         const nextPrefs = loadPreferences();
         lastRemotePrefsRef.current = nextPrefs;
-        setPrefs(nextPrefs);
+        setPrefs((prev) => ({
+          ...nextPrefs,
+          selectedDateIso: prev.timeFilter !== nextPrefs.timeFilter ? null : prev.selectedDateIso
+        }));
         return;
       }
       if (e.key === DRIVE_STORAGE_KEY && e.newValue) {

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { isAndroidNative } from "../services/nativeBridge.ts";
+import { hasOpenForeignTesseraOverlay } from "./appShortcutPolicy.ts";
 
 export function detectAndroidUi(): boolean {
   if (isAndroidNative()) return true;
@@ -19,7 +20,7 @@ export function detectAndroidUi(): boolean {
   }
 }
 
-export function useAndroidUi(hasActiveFocus: boolean, hasZenEditor: boolean) {
+export function useAndroidUi(hasActiveFocus: boolean, hasZenEditor: boolean, isActive = true) {
   const [androidUi] = useState<boolean>(() => detectAndroidUi());
   const [moreSheetOpen, setMoreSheetOpenRaw] = useState(false);
   const [focusSheetOpen, setFocusSheetOpenRaw] = useState(false);
@@ -57,9 +58,10 @@ export function useAndroidUi(hasActiveFocus: boolean, hasZenEditor: boolean) {
 
   // Allow Escape key to dismiss Android sheets (for hardware keyboards & ?android-ui=1 preview)
   useEffect(() => {
-    if (!androidUi || (!moreSheetOpen && !focusSheetOpen)) return;
+    if (!isActive || !androidUi || (!moreSheetOpen && !focusSheetOpen)) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
+      if (hasOpenForeignTesseraOverlay()) return;
       if (focusSheetOpen) {
         e.stopPropagation();
         setFocusSheetOpenRaw(false);
@@ -70,7 +72,7 @@ export function useAndroidUi(hasActiveFocus: boolean, hasZenEditor: boolean) {
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [androidUi, moreSheetOpen, focusSheetOpen]);
+  }, [isActive, androidUi, moreSheetOpen, focusSheetOpen]);
 
   // Trigger a resize event when active focus banner appears/disappears so Excalidraw & canvases refit
   useEffect(() => {

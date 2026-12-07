@@ -1,6 +1,7 @@
 import { Calendar, ChevronLeft, ChevronRight, X } from "lucide-react";
 import type { FocusSession } from "@tessera/core";
-import { shiftLocalIsoDate, toLocalIsoDate } from "@tessera/core";
+import { getQualifyingSessionIsoDate, getQualifyingSessionTimestamp, shiftLocalIsoDate } from "@tessera/core";
+import { useLocalDayKey } from "../hooks/useLocalDayKey";
 
 interface FocusDateViewBarProps {
   selectedDateIso: string;
@@ -36,16 +37,17 @@ export function FocusDateViewBar({
   onSelectItem,
   liveItemIds,
 }: FocusDateViewBarProps) {
+  const todayIso = useLocalDayKey();
   const daySessions = sessions
-    .filter((s) => !s.deletedAt && toLocalIsoDate(s.endTime || s.startTime) === selectedDateIso)
-    .sort((a, b) => (b.endTime || b.startTime) - (a.endTime || a.startTime));
+    .filter((s) => getQualifyingSessionIsoDate(s) === selectedDateIso)
+    .sort((a, b) => (getQualifyingSessionTimestamp(b) ?? 0) - (getQualifyingSessionTimestamp(a) ?? 0));
 
-  const totalMin = daySessions.reduce((acc, s) => acc + Math.max(0, s.actualMinutes), 0);
+  const totalMin = daySessions.reduce((acc, s) => acc + s.actualMinutes, 0);
   const avgFqs = daySessions.length
     ? Math.round(daySessions.reduce((acc, s) => acc + s.fqs, 0) / daySessions.length)
     : null;
-  const todayIso = toLocalIsoDate(Date.now());
   const isToday = selectedDateIso === todayIso;
+  const canGoNext = selectedDateIso < todayIso;
 
   return (
     <div className="river-date-view-bar" role="region" aria-label={`Focus Date View for ${selectedDateIso}`}>
@@ -73,8 +75,11 @@ export function FocusDateViewBar({
             type="button"
             className="pill-btn"
             aria-label="Next day"
-            title="Next day"
-            onClick={() => onSelectDate(shiftLocalIsoDate(selectedDateIso, 1))}
+            title={canGoNext ? "Next day" : "Cannot navigate past today"}
+            disabled={!canGoNext}
+            onClick={() => {
+              if (canGoNext) onSelectDate(shiftLocalIsoDate(selectedDateIso, 1));
+            }}
           >
             <ChevronRight size={14} />
           </button>

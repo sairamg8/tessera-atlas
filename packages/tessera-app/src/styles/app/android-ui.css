@@ -54,10 +54,10 @@
 }
 
 /* 48dp Touch Ergonomics: Native <select> and primary actions >= 48px, compact pills expand hit area */
-.app-root.is-android-ui button,
+.app-root.is-android-ui button:not(.river-heatmap-cell),
 .app-root.is-android-ui select,
 .app-root.is-android-ui input:not([type="checkbox"]):not([type="radio"]),
-.app-root.is-android-ui [role="button"] {
+.app-root.is-android-ui [role="button"]:not(.river-heatmap-cell) {
   min-height: 44px;
 }
 
@@ -68,7 +68,7 @@
   line-height: 1.45;
 }
 
-.app-root.is-android-ui button:not(.excalidraw button):not(.toast-undo-btn):not(.android-fab) {
+.app-root.is-android-ui button:not(.excalidraw button):not(.toast-undo-btn):not(.android-fab):not(.river-heatmap-cell) {
   position: relative;
 }
 
@@ -76,6 +76,7 @@
   .icon-btn,
   .cmd-btn,
   .ws-switch-btn,
+  .ws-date-clear-btn,
   .wip-indicator-btn,
   .focus-btn,
   .android-focus-mini-btn,
@@ -95,6 +96,7 @@
   .icon-btn,
   .cmd-btn,
   .ws-switch-btn,
+  .ws-date-clear-btn,
   .wip-indicator-btn,
   .status-select,
   .select-pill,
@@ -111,8 +113,8 @@
 }
 
 /* GPU-composited M3 press feedback */
-.app-root.is-android-ui button:not(.excalidraw button),
-.app-root.is-android-ui [role="button"]:not(.excalidraw [role="button"]) {
+.app-root.is-android-ui button:not(.excalidraw button):not(.river-heatmap-cell),
+.app-root.is-android-ui [role="button"]:not(.excalidraw [role="button"]):not(.river-heatmap-cell) {
   transition:
     transform 150ms var(--ease-fast-effects),
     background-color 150ms var(--ease-fast-effects),
@@ -120,8 +122,8 @@
     opacity 150ms var(--ease-fast-effects);
 }
 
-.app-root.is-android-ui button:not(.excalidraw button):active:not(:disabled),
-.app-root.is-android-ui [role="button"]:not(.excalidraw [role="button"]):active {
+.app-root.is-android-ui button:not(.excalidraw button):not(.river-heatmap-cell):active:not(:disabled),
+.app-root.is-android-ui [role="button"]:not(.excalidraw [role="button"]):not(.river-heatmap-cell):active {
   transform: scale(0.97);
 }
 
@@ -187,9 +189,10 @@
 .app-root.is-android-ui .workspace-tabs-row {
   flex-wrap: nowrap;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 
+.app-root.is-android-ui .workspace-tabs-row .count-badge,
 .app-root.is-android-ui .workspace-tabs-row .count-short {
   display: none;
 }
@@ -200,7 +203,7 @@
   flex: 1 1 0;
   min-width: 0;
   flex-wrap: nowrap;
-  gap: 6px;
+  gap: 5px;
 }
 
 .app-root.is-android-ui .ws-controls-left > .ws-switcher-wrap:first-child {
@@ -210,13 +213,15 @@
 }
 
 .app-root.is-android-ui .ws-controls-left > .ws-switcher-wrap:not(:first-child) {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-width: 0;
 }
 
 .app-root.is-android-ui .ws-switch-btn,
+.app-root.is-android-ui .ws-date-clear-btn,
 .app-root.is-android-ui .wip-indicator-btn {
   min-height: 36px;
-  padding: 4px 10px;
+  padding: 4px 8px;
   gap: 4px;
   font-size: var(--text-meta);
   white-space: nowrap;
@@ -224,6 +229,16 @@
   background: var(--surface-2);
   border: 1px solid transparent;
   box-shadow: none;
+}
+
+.app-root.is-android-ui .ws-date-clear-btn {
+  min-width: 32px;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.app-root.is-android-ui .ws-date-clear-label {
+  display: none;
 }
 
 .app-root.is-android-ui .wip-indicator-btn.active {
@@ -1280,6 +1295,10 @@
 }
 
 /* 11. Viewport-Clamped Popover Menus (Workspace, Timeframe, Board Tabs, Desk Filters) */
+.app-root.is-android-ui .desk-top-overlay:has(.popover-menu),
+.app-root.is-android-ui .desk-tabs-bar:has(.popover-menu) {
+  z-index: 105;
+}
 .app-root.is-android-ui .popover-menu {
   position: fixed;
   left: 12px;

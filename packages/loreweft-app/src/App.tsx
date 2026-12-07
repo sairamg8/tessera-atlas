@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FileText, GitFork, LayoutGrid, Network, Paperclip } from "lucide-react";
 import { AttachmentsView } from "./components/AttachmentsView";
 import { CollectionsView } from "./components/CollectionsView";
@@ -17,6 +17,8 @@ import {
   syncAndroidSystemBarTheme,
   triggerAndroidHaptic,
 } from "./lib/nativeVault";
+import { LoreweftPaneActiveContext } from "./lib/paneActiveContext";
+import { resolveLoreweftAppShortcutAction } from "./lib/paneShortcutGuards";
 import { FONT_PRESET_MAP, selectLiveNotes, useVaultStore } from "./store/useVaultStore";
 import type { UiScaleMode, WorkspaceMode } from "./types/vault";
 
@@ -49,7 +51,8 @@ const MOBILE_TABS: Array<{ id: WorkspaceMode; label: string; icon: typeof FileTe
   { id: "attachments", label: "Files", icon: Paperclip },
 ];
 
-export function App() {
+export function App({ isActive = true }: { isActive?: boolean } = {}) {
+  const appShellRef = useRef<HTMLDivElement>(null);
   const {
     theme,
     typography,
@@ -102,16 +105,13 @@ export function App() {
     };
   }, [setInspectorOpen, setSidebarOpen]);
 
-  // Keep mobile drawers mutually exclusive & skip empty Canvas on narrow screens
+  // Keep mobile/tablet drawers mutually exclusive without locking tablets or explicit shortcuts out of Canvas
   useEffect(() => {
     if (!isNarrow) return;
     if (sidebarOpen && inspectorOpen) {
       setInspectorOpen(false);
     }
-    if (!hasMobileCanvasBoards && activeMode === "canvas") {
-      setMode("page");
-    }
-  }, [isNarrow, sidebarOpen, inspectorOpen, setInspectorOpen, hasMobileCanvasBoards, activeMode, setMode]);
+  }, [isNarrow, sidebarOpen, inspectorOpen, setInspectorOpen]);
 
   // Auto-initialize multi-workspace registry (Desktop local vaults OR Web IndexedDB)
   useEffect(() => {
@@ -349,7 +349,9 @@ export function App() {
       let startX = 0;
       let startY = 0;
       let startTime = 0;
+      let activePointerId: number | null = null;
       let dragging = false;
+      let cancelled = false;
       let currentDx = 0;
       let crossedThreshold = false;
       let timerId: number | null = null;
@@ -359,22 +361,55 @@ export function App() {
         el.style.transform = "";
       };
 
+      const isInteractiveSwipeTarget = (target: EventTarget | null) => {
+        if (!(target instanceof Element)) return false;
+        return Boolean(
+          target.closest(
+            'button, a, input, select, textarea, [role="button"], [contenteditable="true"], .lw-note-actions, .lw-folder-actions, .lw-note-more, .lw-folder-more'
+          )
+        );
+      };
+
       const onPointerDown = (e: PointerEvent) => {
-        if (e.pointerType === "mouse") return;
+        if (e.pointerType === "mouse" || !e.isPrimary) return;
+        if (isInteractiveSwipeTarget(e.target)) {
+          activePointerId = null;
+          startTime = 0;
+          dragging = false;
+          cancelled = false;
+          return;
+        }
+        activePointerId = e.pointerId;
         startX = e.clientX;
         startY = e.clientY;
         startTime = performance.now();
         dragging = false;
+        cancelled = false;
         currentDx = 0;
         crossedThreshold = false;
       };
 
       const onPointerMove = (e: PointerEvent) => {
-        if (e.pointerType === "mouse" || startTime === 0) return;
+        if (
+          e.pointerType === "mouse" ||
+          e.pointerId !== activePointerId ||
+          startTime === 0 ||
+          cancelled
+        ) {
+          return;
+        }
         const dx = e.clientX - startX;
         const dy = e.clientY - startY;
         if (!dragging) {
-          if (Math.abs(dx) < 10 || Math.abs(dx) <= Math.abs(dy)) return;
+          // Cancel swipe tracking if user starts scrolling vertically
+          if (Math.abs(dy) > 16 && Math.abs(dy) > Math.abs(dx)) {
+            cancelled = true;
+            activePointerId = null;
+            startTime = 0;
+            return;
+          }
+          // Require deliberate horizontal swipe intent in the dismiss direction
+          if (Math.abs(dx) < 24 || Math.abs(dx) <= Math.abs(dy) * 1.5) return;
           if (dx * direction <= 0) return;
           dragging = true;
           el.style.transition = "none";
@@ -393,7 +428,11 @@ export function App() {
         }
       };
 
-      const onPointerEnd = () => {
+      const onPointerEnd = (e: PointerEvent) => {
+        if (activePointerId !== null && e.pointerId !== activePointerId) return;
+        const wasCancelled = e.type === "pointercancel" || cancelled;
+        activePointerId = null;
+        cancelled = false;
         if (startTime === 0) return;
         const elapsed = Math.max(1, performance.now() - startTime);
         const velocity = Math.abs(currentDx) / elapsed;
@@ -402,7 +441,7 @@ export function App() {
         dragging = false;
 
         const width = el.offsetWidth || 260;
-        if (Math.abs(currentDx) >= width * 0.35 || velocity > 0.35) {
+        if (!wasCancelled && (Math.abs(currentDx) >= width * 0.35 || (Math.abs(currentDx) >= 48 && velocity > 0.45))) {
           el.style.transition = "transform var(--ease-exit)";
           el.style.transform = `translate3d(${direction * width}px, 0, 0)`;
           timerId = window.setTimeout(() => {
@@ -449,28 +488,32 @@ export function App() {
 
   // Desktop keyboard shortcuts
   useEffect(() => {
+    if (!isActive) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      const action = resolveLoreweftAppShortcutAction(
+        isActive,
+        e,
+        activeMode,
+        document.activeElement,
+        appShellRef.current
+      );
+      if (action === "escape") {
         setPaletteOpen(false);
-        return;
-      }
-      if (!(e.metaKey || e.ctrlKey)) return;
-
-      const key = e.key.toLowerCase();
-      if (key === "k" || key === "o") {
+      } else if (action === "toggle_palette") {
         e.preventDefault();
         setPaletteOpen((v) => !v);
-      } else if (key === "d" && activeMode !== "canvas") {
+      } else if (action === "open_daily_note") {
         e.preventDefault();
         openDailyNote();
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [openDailyNote, activeMode]);
+  }, [isActive, openDailyNote, activeMode]);
 
   return (
-    <div className="app-shell">
+    <LoreweftPaneActiveContext.Provider value={isActive}>
+      <div ref={appShellRef} className="app-shell">
       <TopBar onOpenPalette={() => setPaletteOpen(true)} />
 
       <div className="workspace-body">
@@ -501,7 +544,7 @@ export function App() {
 
       {/* Android / Mobile Bottom Navigation Bar (shown on <= 768px) */}
       <nav className="mobile-bottom-nav" aria-label="Mobile Navigation">
-        {MOBILE_TABS.filter((t) => t.id !== "canvas" || hasMobileCanvasBoards).map((t) => {
+        {MOBILE_TABS.filter((t) => t.id !== "canvas" || hasMobileCanvasBoards || activeMode === "canvas").map((t) => {
           const Icon = t.icon;
           const active = activeMode === t.id;
           return (
@@ -528,6 +571,7 @@ export function App() {
         onOpenSync={() => window.dispatchEvent(new CustomEvent("atlas:open-sync"))}
         onOpenSettings={() => window.dispatchEvent(new CustomEvent("atlas:open-global-settings"))}
       />
-    </div>
+      </div>
+    </LoreweftPaneActiveContext.Provider>
   );
 }

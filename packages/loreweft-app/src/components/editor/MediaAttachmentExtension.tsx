@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Node, mergeAttributes } from "@tiptap/core";
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
 import {
@@ -17,6 +18,7 @@ import {
   resolveAssetUrlSync,
 } from "../../lib/assetResolver";
 import { isAndroidTauriRuntime } from "../../lib/nativeVault";
+import { getLoreweftPortalTarget } from "../../lib/portalHost";
 import { useVaultStore } from "../../store/useVaultStore";
 
 function isSafeMediaSrc(raw: string): boolean {
@@ -57,6 +59,26 @@ function MediaAttachmentView({ node, updateAttributes, deleteNode, selected }: N
     resolveAssetUrlSync(src, activeWorkspaceId, isLocalDisk)
   );
   const [lightboxOpen, setLightboxOpen] = useState(false);
+
+  useEffect(() => {
+    if (!lightboxOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setLightboxOpen(false);
+      }
+    };
+    const onBack = (e: Event) => {
+      e.preventDefault();
+      setLightboxOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("loreweft:back", onBack);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("loreweft:back", onBack);
+    };
+  }, [lightboxOpen]);
 
   useEffect(() => {
     let alive = true;
@@ -323,94 +345,98 @@ function MediaAttachmentView({ node, updateAttributes, deleteNode, selected }: N
       )}
 
       {/* Fullscreen Lightbox for Images & PDFs */}
-      {lightboxOpen && resolvedUrl && (
-        <div
-          onClick={() => setLightboxOpen(false)}
-          style={{
-            position: "fixed",
-            inset: 0,
-            zIndex: 200,
-            background: "rgba(0,0,0,0.78)",
-            backdropFilter: "blur(6px)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: 24,
-          }}
-        >
+      {lightboxOpen &&
+        resolvedUrl &&
+        typeof document !== "undefined" &&
+        createPortal(
           <div
-            onClick={(e) => e.stopPropagation()}
+            onClick={() => setLightboxOpen(false)}
             style={{
-              position: "relative",
-              maxWidth: "92vw",
-              maxHeight: "90vh",
-              width: kind === "pdf" ? "min(960px, 92vw)" : "auto",
-              height: kind === "pdf" ? "88vh" : "auto",
-              borderRadius: 12,
-              overflow: "hidden",
-              background: "var(--bg-elevated)",
-              border: "1px solid var(--border-subtle)",
-              boxShadow: "var(--shadow-lg)",
+              position: "fixed",
+              inset: 0,
+              zIndex: 200,
+              background: "rgba(0,0,0,0.78)",
+              backdropFilter: "blur(6px)",
               display: "flex",
-              flexDirection: "column",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: 24,
             }}
           >
             <div
+              onClick={(e) => e.stopPropagation()}
               style={{
-                padding: "8px 14px",
-                borderBottom: "1px solid var(--border-subtle)",
+                position: "relative",
+                maxWidth: "92vw",
+                maxHeight: "90vh",
+                width: kind === "pdf" ? "min(960px, 92vw)" : "auto",
+                height: kind === "pdf" ? "88vh" : "auto",
+                borderRadius: 12,
+                overflow: "hidden",
+                background: "var(--bg-elevated)",
+                border: "1px solid var(--border-subtle)",
+                boxShadow: "var(--shadow-lg)",
                 display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                gap: 12,
-                fontSize: "var(--text-secondary)",
+                flexDirection: "column",
               }}
             >
-              <span style={{ fontWeight: 500 }}>{fileName}</span>
-              <button
-                type="button"
-                className="icon-btn"
-                onClick={() => setLightboxOpen(false)}
+              <div
+                style={{
+                  padding: "8px 14px",
+                  borderBottom: "1px solid var(--border-subtle)",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: 12,
+                  fontSize: "var(--text-secondary)",
+                }}
               >
-                <X size={15} />
-              </button>
-            </div>
-            {kind === "pdf" ? (
-              isAndroidTauriRuntime() || !isSafePdfIframeUrl(resolvedUrl) ? (
-                <div style={{ padding: 28, display: "grid", gap: 12, placeItems: "center", textAlign: "center" }}>
-                  <FileText size={32} style={{ color: "var(--accent)" }} />
-                  <div style={{ fontSize: "var(--text-secondary)", color: "var(--text-secondary)" }}>
-                    {isAndroidTauriRuntime()
-                      ? "Android WebView opens PDFs in your device PDF viewer."
-                      : "External or untrusted PDF URL — open externally to view."}
+                <span style={{ fontWeight: 500 }}>{fileName}</span>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  onClick={() => setLightboxOpen(false)}
+                >
+                  <X size={15} />
+                </button>
+              </div>
+              {kind === "pdf" ? (
+                isAndroidTauriRuntime() || !isSafePdfIframeUrl(resolvedUrl) ? (
+                  <div style={{ padding: 28, display: "grid", gap: 12, placeItems: "center", textAlign: "center" }}>
+                    <FileText size={32} style={{ color: "var(--accent)" }} />
+                    <div style={{ fontSize: "var(--text-secondary)", color: "var(--text-secondary)" }}>
+                      {isAndroidTauriRuntime()
+                        ? "Android WebView opens PDFs in your device PDF viewer."
+                        : "External or untrusted PDF URL — open externally to view."}
+                    </div>
+                    <button
+                      type="button"
+                      className="icon-btn bordered active"
+                      onClick={() => void openAttachmentExternal(src)}
+                      style={{ padding: "0 16px" }}
+                    >
+                      <ExternalLink size={14} /> Open PDF
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    className="icon-btn bordered active"
-                    onClick={() => void openAttachmentExternal(src)}
-                    style={{ padding: "0 16px" }}
-                  >
-                    <ExternalLink size={14} /> Open PDF
-                  </button>
-                </div>
+                ) : (
+                  <iframe
+                    src={resolvedUrl ?? undefined}
+                    title={fileName}
+                    sandbox=""
+                    style={{ width: "100%", flex: 1, border: "none", background: "#fff" }}
+                  />
+                )
               ) : (
-                <iframe
-                  src={resolvedUrl ?? undefined}
-                  title={fileName}
-                  sandbox=""
-                  style={{ width: "100%", flex: 1, border: "none", background: "#fff" }}
+                <img
+                  src={resolvedUrl}
+                  alt={fileName}
+                  style={{ maxWidth: "90vw", maxHeight: "82vh", objectFit: "contain", display: "block" }}
                 />
-              )
-            ) : (
-              <img
-                src={resolvedUrl}
-                alt={fileName}
-                style={{ maxWidth: "90vw", maxHeight: "82vh", objectFit: "contain", display: "block" }}
-              />
-            )}
-          </div>
-        </div>
-      )}
+              )}
+            </div>
+          </div>,
+          getLoreweftPortalTarget()
+        )}
     </NodeViewWrapper>
   );
 }

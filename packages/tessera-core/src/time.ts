@@ -13,6 +13,22 @@ export interface TimeBounds {
   todayIso: string;
 }
 
+/** Returns true when value is a valid YYYY-MM-DD local calendar date (optionally bounded by maxIso inclusive). */
+export function isValidIsoDate(value: unknown, maxIso?: string): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [y, m, day] = value.split("-").map(Number);
+  if (!y || !m || !day) return false;
+  const dt = new Date(y, m - 1, day);
+  if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== day) return false;
+  if (maxIso && /^\d{4}-\d{2}-\d{2}$/.test(maxIso) && value > maxIso) return false;
+  return true;
+}
+
+/** Normalizes a candidate YYYY-MM-DD string (optionally clamped <= maxIso), returning null when invalid. */
+export function normalizeIsoDate(value: unknown, maxIso?: string): string | null {
+  return isValidIsoDate(value, maxIso) ? value : null;
+}
+
 /** Formats local YYYY-MM-DD for execution-anchored due dates. */
 export function toLocalIsoDate(ts: number): string {
   const d = new Date(Number.isFinite(ts) ? ts : Date.now());
@@ -25,7 +41,7 @@ export function toLocalIsoDate(ts: number): string {
 /** Shifts a local timestamp or YYYY-MM-DD string by whole calendar days. */
 export function shiftLocalIsoDate(base: string | number, days: number): string {
   let d: Date;
-  if (typeof base === "string" && /^\d{4}-\d{2}-\d{2}$/.test(base)) {
+  if (isValidIsoDate(base)) {
     const [y, m, day] = base.split("-").map(Number);
     d = new Date(y!, (m! - 1), day!);
   } else {
@@ -159,7 +175,7 @@ export function matchesIsoDate(
   isoDate: string,
   sessionItemIds?: ReadonlySet<string>
 ): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return true;
+  if (!isValidIsoDate(isoDate)) return true;
   if (sessionItemIds?.has(item.id)) return true;
   if (item.dueDate === isoDate) return true;
   const ts =

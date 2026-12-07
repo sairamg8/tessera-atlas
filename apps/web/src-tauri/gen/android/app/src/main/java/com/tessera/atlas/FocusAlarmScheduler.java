@@ -101,13 +101,31 @@ final class FocusAlarmScheduler {
         }
     }
 
+    static void cancelPendingBroadcast(Context ctx, String action, int rc) {
+        if (ctx == null || action == null) return;
+        AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
+        Intent intent = new Intent(ctx, TesseraAlarmReceiver.class);
+        intent.setAction(action);
+        int flags = PendingIntent.FLAG_NO_CREATE;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            flags |= PendingIntent.FLAG_IMMUTABLE;
+        }
+        PendingIntent pi = PendingIntent.getBroadcast(ctx, rc, intent, flags);
+        if (pi != null) {
+            if (am != null) {
+                am.cancel(pi);
+            }
+            pi.cancel();
+        }
+    }
+
     void cancelCompletionAlarm(String title, int alarmSec, int alarmVolume, String preset) {
         cancelLocalCallbacks();
-        AlarmManager am = (AlarmManager) service.getSystemService(Context.ALARM_SERVICE);
-        if (am != null) {
-            PendingIntent pi = buildAlarmPendingIntent(title, alarmSec, alarmVolume, preset);
-            am.cancel(pi);
-        }
+        cancelCompletionAlarm(service);
+    }
+
+    static void cancelCompletionAlarm(Context ctx) {
+        cancelPendingBroadcast(ctx, TesseraFocusService.ACTION_ALARM_FIRED, ALARM_PENDING_INTENT_RC);
     }
 
     void scheduleBreakAlarm(long endsAtMs, String label, int alarmVolume, String preset) {
@@ -129,18 +147,7 @@ final class FocusAlarmScheduler {
     }
 
     static void cancelBreakAlarm(Context ctx) {
-        AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
-        if (am != null) {
-            PendingIntent pi = buildSimplePendingIntent(
-                ctx,
-                TesseraFocusService.ACTION_BREAK_FIRED,
-                BREAK_ALARM_RC,
-                "Recharge Break",
-                TesseraFocusService.DEFAULT_ALARM_VOLUME,
-                "chime"
-            );
-            am.cancel(pi);
-        }
+        cancelPendingBroadcast(ctx, TesseraFocusService.ACTION_BREAK_FIRED, BREAK_ALARM_RC);
     }
 
     void scheduleOvertimeNudge(long triggerAtMs, String title, int alarmVolume, String preset) {
@@ -158,16 +165,10 @@ final class FocusAlarmScheduler {
     }
 
     void cancelOvertimeNudge() {
-        AlarmManager am = (AlarmManager) service.getSystemService(Context.ALARM_SERVICE);
-        if (am != null) {
-            PendingIntent pi = buildSimplePendingIntent(
-                TesseraFocusService.ACTION_OVERTIME_NUDGE_FIRED,
-                OVERTIME_NUDGE_RC,
-                "Deep Focus",
-                TesseraFocusService.DEFAULT_ALARM_VOLUME,
-                "chime"
-            );
-            am.cancel(pi);
-        }
+        cancelOvertimeNudge(service);
+    }
+
+    static void cancelOvertimeNudge(Context ctx) {
+        cancelPendingBroadcast(ctx, TesseraFocusService.ACTION_OVERTIME_NUDGE_FIRED, OVERTIME_NUDGE_RC);
     }
 }

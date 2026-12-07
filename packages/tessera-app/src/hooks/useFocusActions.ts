@@ -12,7 +12,7 @@ import {
 } from "@tessera/core";
 import { AudioEngine } from "../services/audio";
 import { createLocalId } from "../services/createLocalId";
-import { checkAndroidNotificationPermission, checkAndroidOverlayPermission, isAndroidNative, requestAndroidNotificationPermission, requestAndroidOverlayPermission } from "../services/storage";
+import { checkAndroidNotificationPermission, checkAndroidOverlayPermission, isAndroidFloatingBubbleEnabled, isAndroidNative, requestAndroidNotificationPermission, requestAndroidOverlayPermission } from "../services/storage";
 import type { DialogConfig, DialogResult } from "../components/modalTypes";
 
 interface FocusActionDependencies {
@@ -130,6 +130,7 @@ export function useFocusActions({
             void requestAndroidNotificationPermission();
             return;
           }
+          if (!isAndroidFloatingBubbleEnabled()) return;
           void checkAndroidOverlayPermission().then((overlayGranted) => {
             if (!overlayGranted) {
               showToast("Enable 'Display over other apps' for the floating timer bubble");

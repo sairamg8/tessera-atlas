@@ -28,9 +28,10 @@ import { AndroidBottomNav } from "./components/AndroidBottomNav";
 import { AndroidFab } from "./components/AndroidFab";
 import { ConflictOverlay } from "./components/ConflictOverlay";
 import { FocusCompleteModal } from "./components/FocusCompleteModal";
-import { AttachmentPreviewModal, CommandPaletteModal, NewBoardWizardModal, ToneSettingsModal } from "./components/Modals";
+import { AppDialogModal, AttachmentPreviewModal, CommandPaletteModal, NewBoardWizardModal, ToneSettingsModal } from "./components/Modals";
 
-export function App() {
+export function App({ isActive = true }: { isActive?: boolean } = {}) {
+  const appRootRef = useRef<HTMLDivElement | null>(null);
   const {
     snapshot, setRawSnapshot, syncState, setSyncState, prefs, setPrefs,
     activeFocus, setActiveFocus, driveMeta, setDriveMeta, ambientPlaying, setAmbientPlaying,
@@ -83,6 +84,7 @@ export function App() {
   }, [completionKey, stopAllAlarms]);
 
   const attemptCloseZen = useAppShortcuts({
+    isActive, appRootRef,
     zenDirtyRef, zenTarget, setZenTarget, setSaveSignal, setCmdOpen, setSyncOpen,
     setTonesOpen, setBoardWizardOpen, setPendingConflicts, setPreviewAttachment,
     setPrefs, dialogConfig, closeDialog, askDialog, cmdOpen, syncOpen, tonesOpen,
@@ -229,7 +231,7 @@ export function App() {
     setMoreSheetOpen,
     focusSheetOpen,
     setFocusSheetOpen
-  } = useAndroidUi(hasFloatingFocusBar, Boolean(zenTarget));
+  } = useAndroidUi(hasFloatingFocusBar, Boolean(zenTarget), isActive);
 
   useAndroidBackHandler({
     dialogConfig, closeDialog, previewAttachment, setPreviewAttachment, pendingConflicts,
@@ -447,7 +449,7 @@ export function App() {
   }, [commitNewItem, openItemInZen, setPrefs, showToast, snapshotRef]);
 
   return (
-    <div className={`app-root ${androidUi ? "is-android-ui" : ""} ${prefs.controlsHidden ? "has-hidden-controls" : ""} ${hasFloatingFocusBar ? "has-active-focus" : ""} ${zenTarget ? "has-zen-editor" : ""}`}>
+    <div ref={appRootRef} className={`app-root ${androidUi ? "is-android-ui" : ""} ${prefs.controlsHidden ? "has-hidden-controls" : ""} ${hasFloatingFocusBar ? "has-active-focus" : ""} ${zenTarget ? "has-zen-editor" : ""}`}>
       <AppChrome
         prefs={prefs}
         setPrefs={setPrefs}
@@ -525,8 +527,6 @@ export function App() {
       )}
 
       <SyncOverlays
-        dialogConfig={dialogConfig}
-        closeDialog={closeDialog}
         syncOpen={syncOpen}
         setSyncOpen={setSyncOpen}
         driveMeta={driveMeta}
@@ -643,6 +643,8 @@ export function App() {
         onOpenTones={() => setTonesOpen(true)}
         onOpenGlobalSettings={() => window.dispatchEvent(new CustomEvent("atlas:open-global-settings"))}
       />
+
+      <AppDialogModal config={dialogConfig} onClose={() => closeDialog(null)} onConfirm={(r) => closeDialog(r)} />
 
       {toast && (
         <div className="toast-pill" role="status" aria-live="polite">

@@ -17,7 +17,13 @@ function readBubbleEnabled(): boolean {
   }).TesseraAndroid;
   if (bridge?.isFloatingBubbleEnabled) {
     try {
-      return Boolean(bridge.isFloatingBubbleEnabled());
+      const nativeEnabled = Boolean(bridge.isFloatingBubbleEnabled());
+      try {
+        localStorage.setItem(BUBBLE_ENABLED_STORAGE_KEY, nativeEnabled ? "true" : "false");
+      } catch {
+        // Ignore storage sync errors
+      }
+      return nativeEnabled;
     } catch {
       // Fall through to localStorage
     }
@@ -63,10 +69,10 @@ export function GlobalSettingsModal({
   const isAndroidRuntime = isAndroidTauriRuntime();
   const [bubbleEnabled, setBubbleEnabled] = useState<boolean>(() => readBubbleEnabled());
   const [androidPerms, setAndroidPerms] = useState<AndroidPermissionSnapshot>({
-    overlay: false,
-    notif: false,
-    exactAlarm: true,
-    batteryExempt: true,
+    overlay: null,
+    notif: null,
+    exactAlarm: null,
+    batteryExempt: null,
   });
 
   const refreshAndroidPerms = useCallback(() => {
@@ -82,15 +88,21 @@ export function GlobalSettingsModal({
     }).TesseraAndroid;
     if (!bridge) return;
     setAndroidPerms({
-      overlay: Boolean(bridge.hasOverlayPermission?.()),
-      notif: Boolean(bridge.hasNotificationPermission?.()),
+      overlay: bridge.hasOverlayPermission ? Boolean(bridge.hasOverlayPermission()) : false,
+      notif: bridge.hasNotificationPermission ? Boolean(bridge.hasNotificationPermission()) : false,
       exactAlarm: bridge.hasExactAlarmPermission ? Boolean(bridge.hasExactAlarmPermission()) : true,
       batteryExempt: bridge.isIgnoringBatteryOptimizations
         ? Boolean(bridge.isIgnoringBatteryOptimizations())
         : true,
     });
     if (bridge.isFloatingBubbleEnabled) {
-      setBubbleEnabled(Boolean(bridge.isFloatingBubbleEnabled()));
+      const nextBubble = Boolean(bridge.isFloatingBubbleEnabled());
+      setBubbleEnabled(nextBubble);
+      try {
+        localStorage.setItem(BUBBLE_ENABLED_STORAGE_KEY, nextBubble ? "true" : "false");
+      } catch {
+        // Ignore storage sync errors
+      }
     }
   }, [isAndroidRuntime]);
 
@@ -158,8 +170,17 @@ export function GlobalSettingsModal({
     if (!open) {
       setConfirmReset(false);
       setFeedback(null);
+      return;
     }
-  }, [open]);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
 
   const activeWs = workspaces.find((w) => w.id === activeWorkspaceId) ?? workspaces[0];
   const liveNotes = useMemo(() => selectLiveNotes(notes), [notes]);
@@ -321,7 +342,7 @@ export function GlobalSettingsModal({
               onClick={() => void handleSyncNow()}
               style={{ width: "100%", height: 38 }}
             >
-              <RefreshCw size={15} className={syncBusy ? "spin" : ""} /> {syncBusy ? "Syncing…" : "Sync Now"}
+              <RefreshCw size={15} className={syncBusy ? "atlas-spin" : ""} /> {syncBusy ? "Syncing…" : "Sync Now"}
             </button>
           ) : (
             <button

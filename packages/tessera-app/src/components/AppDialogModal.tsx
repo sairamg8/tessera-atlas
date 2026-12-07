@@ -97,7 +97,7 @@ export function AppDialogModal({
   };
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop app-dialog-backdrop" onClick={onClose}>
       <div
         ref={cardRef}
         className="modal-card"

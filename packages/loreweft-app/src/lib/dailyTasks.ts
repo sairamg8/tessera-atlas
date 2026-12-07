@@ -7,7 +7,7 @@
  * - Computes 3-tier blush-pink → rose → deep-crimson urgency levels for subconscious motivation.
  */
 
-import type { VaultNote } from "../types/vault";
+import type { VaultNote } from "../types/vault.ts";
 
 export type UrgencyTier = 0 | 1 | 2 | 3;
 

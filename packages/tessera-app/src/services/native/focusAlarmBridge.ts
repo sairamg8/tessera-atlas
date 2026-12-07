@@ -12,7 +12,15 @@ export function isAndroidFloatingBubbleEnabled(): boolean {
   const raw = getTauriAndroidRaw();
   if (raw?.isFloatingBubbleEnabled) {
     try {
-      return Boolean(raw.isFloatingBubbleEnabled());
+      const nativeEnabled = Boolean(raw.isFloatingBubbleEnabled());
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.setItem(BUBBLE_ENABLED_STORAGE_KEY, nativeEnabled ? "true" : "false");
+        } catch {
+          // Ignore storage sync errors
+        }
+      }
+      return nativeEnabled;
     } catch {
       // Fall back to localStorage
     }

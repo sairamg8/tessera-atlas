@@ -1,6 +1,7 @@
 import type { Dispatch, SetStateAction } from "react";
-import { buildStatusOptions, type ActiveFocusState, type AppPreferences, type BoardTab, type FocusSession, type TaskStatus, type TesseraItem, type TesseraSnapshot, type VitalityState } from "@tessera/core";
+import { buildStatusOptions, normalizeIsoDate, type ActiveFocusState, type AppPreferences, type BoardTab, type FocusSession, type TaskStatus, type TesseraItem, type TesseraSnapshot, type VitalityState } from "@tessera/core";
 import { BoardView } from "../components/BoardView";
+import { useLocalDayKey } from "../hooks/useLocalDayKey";
 import { createLocalId } from "../services/createLocalId";
 import type { DialogConfig, DialogResult } from "../components/modalTypes";
 import type { ItemDraftInput } from "../hooks/useItemCreation";
@@ -30,20 +31,23 @@ export function BoardPanel({
   setSnapshot, applyItemUpdateWithWip, openItemInZen, handleStartFocus, openNewDraftInZen, handleRollOverOverdue,
   onActiveAndroidColChange
 }: BoardPanelProps) {
+  const dayKey = useLocalDayKey();
+  const activeDateIso = normalizeIsoDate(prefs.selectedDateIso, dayKey);
   return (
     <>
         {prefs.view === "board" && (
           <BoardView
             items={filteredItems}
+            allItems={snapshot.items}
             sessions={workspaceSessions}
             overdueItems={overdueItems}
-            showOverdueBanner={prefs.timeFilter === "today" && overdueItems.length > 0}
+            showOverdueBanner={!activeDateIso && prefs.timeFilter === "today" && overdueItems.length > 0}
             onRollOverOverdue={handleRollOverOverdue}
-            onShowAllTime={() => setPrefs((p) => ({ ...p, timeFilter: "all" }))}
+            onShowAllTime={() => setPrefs((p) => ({ ...p, timeFilter: "all", selectedDateIso: null }))}
             workspaces={snapshot.workspaces}
             boardTabs={boardTabs}
             activeBoardTabId={prefs.activeBoardTabId ?? boardTabs[0]?.id ?? "workflow"}
-            selectedDateIso={prefs.selectedDateIso ?? null}
+            selectedDateIso={activeDateIso}
             onSelectDate={(iso) => setPrefs((p) => ({ ...p, selectedDateIso: iso }))}
             activeFocus={activeFocus}
             androidUi={androidUi}

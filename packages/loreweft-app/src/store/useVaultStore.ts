@@ -51,6 +51,7 @@ export const useVaultStore = create<VaultStore>()(
 
       notes: [],
       deletedNotes: {},
+      resetAt: null,
       folders: ["Inbox"],
       checkpoints: [],
       attachments: [],

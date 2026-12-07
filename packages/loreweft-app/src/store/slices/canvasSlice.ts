@@ -1,7 +1,7 @@
-import type { CanvasBoard, CanvasEdge, CanvasNode } from "../../types/vault";
-import { uid } from "../vaultHelpers";
-import { persistActiveWorkspaceSnapshot, scheduleDiskBoardsSave } from "../vaultPersistence";
-import type { VaultGet, VaultSet, VaultStore } from "../vaultTypes";
+import type { CanvasBoard, CanvasEdge, CanvasNode } from "../../types/vault.ts";
+import { nextPostResetTimestamp, uid } from "../vaultHelpers.ts";
+import { persistActiveWorkspaceSnapshot, scheduleDiskBoardsSave } from "../vaultPersistence.ts";
+import type { VaultGet, VaultSet, VaultStore } from "../vaultTypes.ts";
 
 export function createCanvasSlice(
   set: VaultSet,
@@ -55,7 +55,12 @@ export function createCanvasSlice(
       set((s) => {
         const nextBoards = s.canvasBoards.map((b) =>
           b.id === activeCanvasBoardId
-            ? { ...b, nodes: previous.nodes, edges: previous.edges, updatedAt: Date.now() }
+            ? {
+                ...b,
+                nodes: previous.nodes,
+                edges: previous.edges,
+                updatedAt: nextPostResetTimestamp(s.resetAt, (b.updatedAt ?? 0) + 1),
+              }
             : b
         );
         scheduleDiskBoardsSave(diskVaultPath, nextBoards, activeCanvasBoardId);
@@ -81,7 +86,12 @@ export function createCanvasSlice(
       set((s) => {
         const nextBoards = s.canvasBoards.map((b) =>
           b.id === activeCanvasBoardId
-            ? { ...b, nodes: next.nodes, edges: next.edges, updatedAt: Date.now() }
+            ? {
+                ...b,
+                nodes: next.nodes,
+                edges: next.edges,
+                updatedAt: nextPostResetTimestamp(s.resetAt, (b.updatedAt ?? 0) + 1),
+              }
             : b
         );
         scheduleDiskBoardsSave(diskVaultPath, nextBoards, activeCanvasBoardId);
@@ -106,7 +116,13 @@ export function createCanvasSlice(
         return {
           canvasNodes: nextNodes,
           canvasBoards: s.canvasBoards.map((b) =>
-            b.id === s.activeCanvasBoardId ? { ...b, nodes: nextNodes, updatedAt: Date.now() } : b
+            b.id === s.activeCanvasBoardId
+              ? {
+                  ...b,
+                  nodes: nextNodes,
+                  updatedAt: nextPostResetTimestamp(s.resetAt, (b.updatedAt ?? 0) + 1),
+                }
+              : b
           ),
         };
       });
@@ -124,7 +140,13 @@ export function createCanvasSlice(
       set((s) => {
         const nextNodes = [...s.canvasNodes, created];
         const nextBoards = s.canvasBoards.map((b) =>
-          b.id === s.activeCanvasBoardId ? { ...b, nodes: nextNodes, updatedAt: Date.now() } : b
+          b.id === s.activeCanvasBoardId
+            ? {
+                ...b,
+                nodes: nextNodes,
+                updatedAt: nextPostResetTimestamp(s.resetAt, (b.updatedAt ?? 0) + 1),
+              }
+            : b
         );
         scheduleDiskBoardsSave(s.diskVaultPath, nextBoards, s.activeCanvasBoardId);
         return {
@@ -142,7 +164,13 @@ export function createCanvasSlice(
       set((s) => {
         const nextNodes = updater(s.canvasNodes);
         const nextBoards = s.canvasBoards.map((b) =>
-          b.id === s.activeCanvasBoardId ? { ...b, nodes: nextNodes, updatedAt: Date.now() } : b
+          b.id === s.activeCanvasBoardId
+            ? {
+                ...b,
+                nodes: nextNodes,
+                updatedAt: nextPostResetTimestamp(s.resetAt, (b.updatedAt ?? 0) + 1),
+              }
+            : b
         );
         if (persistNow) {
           scheduleDiskBoardsSave(s.diskVaultPath, nextBoards, s.activeCanvasBoardId);
@@ -163,7 +191,13 @@ export function createCanvasSlice(
       set((s) => {
         const nextEdges = updater(s.canvasEdges);
         const nextBoards = s.canvasBoards.map((b) =>
-          b.id === s.activeCanvasBoardId ? { ...b, edges: nextEdges, updatedAt: Date.now() } : b
+          b.id === s.activeCanvasBoardId
+            ? {
+                ...b,
+                edges: nextEdges,
+                updatedAt: nextPostResetTimestamp(s.resetAt, (b.updatedAt ?? 0) + 1),
+              }
+            : b
         );
         scheduleDiskBoardsSave(s.diskVaultPath, nextBoards, s.activeCanvasBoardId);
         return {
@@ -225,7 +259,12 @@ export function createCanvasSlice(
         );
         const nextBoards = s.canvasBoards.map((b) =>
           b.id === s.activeCanvasBoardId
-            ? { ...b, nodes: nextNodes, edges: nextEdges, updatedAt: Date.now() }
+            ? {
+                ...b,
+                nodes: nextNodes,
+                edges: nextEdges,
+                updatedAt: nextPostResetTimestamp(s.resetAt, (b.updatedAt ?? 0) + 1),
+              }
             : b
         );
         scheduleDiskBoardsSave(s.diskVaultPath, nextBoards, s.activeCanvasBoardId);
@@ -263,7 +302,12 @@ export function createCanvasSlice(
         const nextEdges = [...s.canvasEdges, ...edgeCopies];
         const nextBoards = s.canvasBoards.map((b) =>
           b.id === s.activeCanvasBoardId
-            ? { ...b, nodes: nextNodes, edges: nextEdges, updatedAt: Date.now() }
+            ? {
+                ...b,
+                nodes: nextNodes,
+                edges: nextEdges,
+                updatedAt: nextPostResetTimestamp(s.resetAt, (b.updatedAt ?? 0) + 1),
+              }
             : b
         );
         scheduleDiskBoardsSave(s.diskVaultPath, nextBoards, s.activeCanvasBoardId);
@@ -312,7 +356,13 @@ export function createCanvasSlice(
       set((s) => {
         const nextEdges = [...s.canvasEdges, edge];
         const nextBoards = s.canvasBoards.map((b) =>
-          b.id === s.activeCanvasBoardId ? { ...b, edges: nextEdges, updatedAt: Date.now() } : b
+          b.id === s.activeCanvasBoardId
+            ? {
+                ...b,
+                edges: nextEdges,
+                updatedAt: nextPostResetTimestamp(s.resetAt, (b.updatedAt ?? 0) + 1),
+              }
+            : b
         );
         scheduleDiskBoardsSave(s.diskVaultPath, nextBoards, s.activeCanvasBoardId);
         return {
@@ -332,7 +382,7 @@ export function createCanvasSlice(
         name: name.trim() || `Canvas ${get().canvasBoards.length + 1}`,
         nodes: [],
         edges: [],
-        updatedAt: Date.now(),
+        updatedAt: nextPostResetTimestamp(get().resetAt),
       };
       set((s) => {
         const nextBoards = [...s.canvasBoards, board];
@@ -367,7 +417,13 @@ export function createCanvasSlice(
     renameCanvasBoard: (boardId, name) => {
       set((s) => {
         const nextBoards = s.canvasBoards.map((b) =>
-          b.id === boardId ? { ...b, name: name.trim() || b.name, updatedAt: Date.now() } : b
+          b.id === boardId
+            ? {
+                ...b,
+                name: name.trim() || b.name,
+                updatedAt: nextPostResetTimestamp(s.resetAt, (b.updatedAt ?? 0) + 1),
+              }
+            : b
         );
         scheduleDiskBoardsSave(s.diskVaultPath, nextBoards, s.activeCanvasBoardId);
         return { canvasBoards: nextBoards };

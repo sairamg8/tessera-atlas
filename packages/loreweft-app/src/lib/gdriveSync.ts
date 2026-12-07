@@ -8,8 +8,8 @@
  * - Safe 3-way note merging with conflict copy preservation (never blindly overwrites offline edits).
  */
 
-import { base64ToBytes, bytesToBase64 } from "./nativeVault";
-import type { VaultNote } from "../types/vault";
+import { base64ToBytes, bytesToBase64 } from "./nativeVault.ts";
+import type { VaultNote } from "../types/vault.ts";
 
 const DRIVE_FILES_API = "https://www.googleapis.com/drive/v3/files";
 const DRIVE_UPLOAD_API = "https://www.googleapis.com/upload/drive/v3/files";
@@ -516,11 +516,13 @@ export function mergeNotesSafely(
   localNotes: VaultNote[],
   remoteNotes: VaultNote[],
   lastSyncedAt: number | null,
-  deletedTombstones: Record<string, number> = {}
+  deletedTombstones: Record<string, number> = {},
+  resetAt: number | null = null
 ): { merged: VaultNote[]; conflictCount: number } {
   const byId = new Map<string, VaultNote>();
   const conflicts: VaultNote[] = [];
   const syncCutoff = lastSyncedAt ?? 0;
+  const resetCutoff = resetAt ?? 0;
 
   for (const ln of localNotes) {
     byId.set(ln.id, ln);
@@ -530,7 +532,7 @@ export function mergeNotesSafely(
     const deletedAt = deletedTombstones[rn.id];
     const ln = byId.get(rn.id);
     if (!ln) {
-      if (deletedAt && rn.updatedAt <= deletedAt) {
+      if ((deletedAt && rn.updatedAt <= deletedAt) || (resetCutoff > 0 && rn.updatedAt <= resetCutoff)) {
         continue;
       }
       byId.set(rn.id, rn);
@@ -544,6 +546,7 @@ export function mergeNotesSafely(
       ln.status === rn.status &&
       (ln.icon ?? "") === (rn.icon ?? "") &&
       Boolean(ln.favorite) === Boolean(rn.favorite) &&
+      Boolean(ln.pinned) === Boolean(rn.pinned) &&
       JSON.stringify(ln.tags) === JSON.stringify(rn.tags) &&
       JSON.stringify(ln.properties ?? {}) === JSON.stringify(rn.properties ?? {}) &&
       Boolean(ln.trashedAt) === Boolean(rn.trashedAt);
@@ -566,7 +569,7 @@ export function mergeNotesSafely(
         id: `${loser.id}_CONFLICT_${Date.now().toString(36).toUpperCase()}`,
         title: `${loser.title} (Conflict ${stamp})`,
         tags: Array.from(new Set([...loser.tags, "sync-conflict"])),
-        updatedAt: Date.now(),
+        updatedAt: Math.max(Date.now(), resetCutoff > 0 ? resetCutoff + 1 : 0),
       });
     } else if (rn.updatedAt >= ln.updatedAt) {
       byId.set(rn.id, rn);

@@ -4,8 +4,8 @@
  * and Web/PWA (ref-managed IndexedDB Object URLs).
  */
 
-import { idbGetAttachmentBlob } from "./indexedDbStorage";
-import { isDesktopRuntime } from "./nativeVault";
+import { idbGetAttachmentBlob } from "./indexedDbStorage.ts";
+import { isDesktopRuntime } from "./nativeVault.ts";
 
 const objectUrlCache = new Map<string, string>();
 const inFlightResolves = new Map<string, Promise<string | null>>();

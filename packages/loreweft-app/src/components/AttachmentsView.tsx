@@ -27,6 +27,7 @@ import {
 } from "../lib/assetResolver";
 import { formatRelativeTime } from "../lib/markdown";
 import { copyTextWithNativeFallback, isAndroidTauriRuntime, isDesktopRuntime } from "../lib/nativeVault";
+import { useLoreweftPaneActive } from "../lib/paneActiveContext";
 import { getLoreweftPortalTarget } from "../lib/portalHost";
 import { selectLiveNotes, useVaultStore } from "../store/useVaultStore";
 import type { VaultAttachment } from "../types/vault";
@@ -201,6 +202,7 @@ function AttachmentThumbnail({
 }
 
 export function AttachmentsView() {
+  const isPaneActive = useLoreweftPaneActive();
   const {
     workspaces,
     activeWorkspaceId,
@@ -263,13 +265,17 @@ export function AttachmentsView() {
       setConfirmCleanOrphans(false);
       setPreviewActionEntry(null);
     };
-    window.addEventListener("keydown", onKey);
+    if (isPaneActive) {
+      window.addEventListener("keydown", onKey);
+    }
     window.addEventListener("loreweft:back", onBack);
     return () => {
-      window.removeEventListener("keydown", onKey);
+      if (isPaneActive) {
+        window.removeEventListener("keydown", onKey);
+      }
       window.removeEventListener("loreweft:back", onBack);
     };
-  }, [confirmDelete, confirmCleanOrphans, previewActionEntry]);
+  }, [isPaneActive, confirmDelete, confirmCleanOrphans, previewActionEntry]);
 
   // Compute usage backlinks across all notes (including Trash so trashed-note media isn't treated as orphan) + all canvas boards
   const usageMap = useMemo(() => {
@@ -1007,6 +1013,7 @@ export function AttachmentsView() {
               style={{ maxWidth: 640 }}
               onClick={(e) => e.stopPropagation()}
             >
+              <div className="lw-sheet-handle" aria-hidden="true" />
               <div className="lw-modal-header">
                 <div style={{ minWidth: 0 }}>
                   <div style={{ fontWeight: 650, fontSize: "var(--text-body)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
@@ -1078,6 +1085,7 @@ export function AttachmentsView() {
             >
               {confirmDelete ? (
                 <>
+                  <div className="lw-sheet-handle" aria-hidden="true" />
                   {(() => {
                     const refUsage = usageMap.get(confirmDelete.relPath);
                     const noteCount = refUsage?.noteRefs.length ?? 0;
@@ -1115,6 +1123,7 @@ export function AttachmentsView() {
                 </>
               ) : (
                 <>
+                  <div className="lw-sheet-handle" aria-hidden="true" />
                   <div className="lw-modal-title">Clean Orphaned Attachments?</div>
                   <p className="lw-modal-copy">
                     Delete {orphanList.length} unreferenced attachment(s) from "{activeWs?.name}"? This cannot be undone.

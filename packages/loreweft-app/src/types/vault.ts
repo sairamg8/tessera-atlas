@@ -21,6 +21,7 @@ export interface WorkspaceRecord {
   lastOpenedAt: number;
   lastSyncedAt?: number | null;
   deletedNotes?: Record<string, number>;
+  resetAt?: number | null;
 }
 
 export interface VaultAttachment {
@@ -31,6 +32,7 @@ export interface VaultAttachment {
   sizeBytes: number;
   createdAt: number;
   pinned?: boolean;
+  pinUpdatedAt?: number;
 }
 
 export interface VaultNote {
@@ -156,6 +158,7 @@ export interface WorkspaceSnapshotData {
   attachments: VaultAttachment[];
   lastSyncedAt?: number | null;
   deletedNotes?: Record<string, number>;
+  resetAt?: number | null;
   updatedAt: number;
 }
 

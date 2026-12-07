@@ -1,4 +1,4 @@
-import type { EncryptedEnvelope } from "../lib/gdriveSync";
+import type { EncryptedEnvelope } from "../lib/gdriveSync.ts";
 import type {
   CanvasBoard,
   CanvasEdge,
@@ -16,13 +16,14 @@ import type {
   WorkspaceMode,
   WorkspaceRecord,
   WorkspaceStorageKind,
-} from "../types/vault";
+} from "../types/vault.ts";
 
 export interface SyncPayload {
   workspaceId?: string;
   notes: VaultNote[];
   folders?: string[];
   deletedNotes?: Record<string, number>;
+  resetAt?: number | null;
   canvasBoards?: CanvasBoard[];
   activeCanvasBoardId?: string;
   canvasNodes: CanvasNode[];
@@ -61,6 +62,7 @@ export interface VaultStore {
   // Active workspace data
   notes: VaultNote[];
   deletedNotes: Record<string, number>;
+  resetAt: number | null;
   folders: string[];
   checkpoints: NoteCheckpoint[];
   attachments: VaultAttachment[];

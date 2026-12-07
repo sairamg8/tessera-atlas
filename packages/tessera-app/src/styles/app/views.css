@@ -150,6 +150,8 @@
   flex: 1;
   position: relative;
   min-height: 0;
+  isolation: isolate;
+  z-index: 0;
 }
 
 /* Active Single-Task Focus Pill */
@@ -210,7 +212,7 @@
   position: absolute;
   top: calc(12px + env(safe-area-inset-top, 0px));
   right: 16px;
-  z-index: 65;
+  z-index: 75;
   display: inline-flex;
   align-items: center;
   gap: 7px;

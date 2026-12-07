@@ -6,12 +6,9 @@ import {
   isAndroidNative, isDesktopNative, openExternalUrl,
   saveLocalOAuthConfig, startDeviceCodeSignIn
 } from "../services/storage";
-import { AppDialogModal, DriveSyncModal } from "./Modals";
-import type { DialogConfig, DialogResult } from "./modalTypes";
+import { DriveSyncModal } from "./Modals";
 
 interface SyncOverlaysProps {
-  dialogConfig: DialogConfig | null;
-  closeDialog: (result: DialogResult | null) => void;
   syncOpen: boolean;
   setSyncOpen: Dispatch<SetStateAction<boolean>>;
   driveMeta: DriveSyncMeta;
@@ -30,15 +27,13 @@ interface SyncOverlaysProps {
 }
 
 export function SyncOverlays({
-  dialogConfig, closeDialog, syncOpen, setSyncOpen, driveMeta, setDriveMeta,
+  syncOpen, setSyncOpen, driveMeta, setDriveMeta,
   snapshot, syncing, localOAuthConfigured, setLocalOAuthConfigured, devicePrompt,
   oauthTokenRef, setPendingDeviceAuth, pollDeviceOnceRef, setPendingConflicts,
   handleSyncNow, showToast
 }: SyncOverlaysProps) {
   return (
     <>
-      <AppDialogModal config={dialogConfig} onClose={() => closeDialog(null)} onConfirm={(r) => closeDialog(r)} />
-
       <DriveSyncModal
         open={syncOpen}
         meta={driveMeta}

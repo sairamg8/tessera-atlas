@@ -1,8 +1,11 @@
-import { useCallback, useEffect, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import { useCallback, useEffect, type Dispatch, type MutableRefObject, type RefObject, type SetStateAction } from "react";
 import type { AppPreferences, Attachment, SyncConflict, TesseraItem } from "@tessera/core";
 import type { DialogConfig, DialogResult } from "../components/modalTypes";
+import { hasOpenForeignTesseraOverlay, resolveTesseraShortcutAction } from "./appShortcutPolicy.ts";
 
 interface AppShortcutDependencies {
+  isActive?: boolean;
+  appRootRef?: RefObject<HTMLDivElement | null>;
   zenDirtyRef: MutableRefObject<boolean>;
   zenTarget: { item: TesseraItem; isNew: boolean } | null;
   setZenTarget: Dispatch<SetStateAction<{ item: TesseraItem; isNew: boolean } | null>>;
@@ -29,6 +32,7 @@ interface AppShortcutDependencies {
 }
 
 export function useAppShortcuts({
+  isActive = true, appRootRef,
   zenDirtyRef, zenTarget, setZenTarget, setSaveSignal, setCmdOpen, setSyncOpen,
   setTonesOpen, setBoardWizardOpen, setPendingConflicts, setPreviewAttachment,
   setPrefs, dialogConfig, closeDialog, askDialog, cmdOpen, syncOpen, tonesOpen,
@@ -62,32 +66,30 @@ export function useAppShortcuts({
 
   const anyModalOpen = cmdOpen || otherModalOpen;
 
-  // Global keyboard shortcuts (isolated from open modals)
+  // Global keyboard shortcuts (isolated from open modals and inactive panes)
   useEffect(() => {
+    if (!isActive) return;
     const onKey = (e: KeyboardEvent) => {
-      if (
-        (e.metaKey || e.ctrlKey) &&
-        e.key.toLowerCase() === "k" &&
-        !otherModalOpen &&
-        !(document.activeElement as HTMLElement | null)?.closest?.(".excalidraw")
-      ) {
+      const activeEl = document.activeElement as HTMLElement | null;
+      const action = resolveTesseraShortcutAction(e, {
+        isActive,
+        otherModalOpen,
+        anyModalOpen,
+        hasZenTarget: Boolean(zenTarget),
+        activeElement: activeEl,
+        appRootElement: appRootRef?.current ?? null,
+        foreignOverlayOpen: hasOpenForeignTesseraOverlay()
+      });
+
+      if (action === "toggle_command_palette") {
         e.preventDefault();
         setCmdOpen((o) => !o);
-      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s" && zenTarget && !anyModalOpen) {
+      } else if (action === "save_zen") {
         e.preventDefault();
         setSaveSignal((s) => s + 1);
-      } else if (
-        e.key.toLowerCase() === "h" &&
-        !e.metaKey &&
-        !e.ctrlKey &&
-        !e.altKey &&
-        !anyModalOpen &&
-        !["INPUT", "TEXTAREA", "SELECT"].includes((document.activeElement as HTMLElement | null)?.tagName || "") &&
-        !(document.activeElement as HTMLElement | null)?.isContentEditable &&
-        !(document.activeElement as HTMLElement | null)?.closest?.(".excalidraw")
-      ) {
+      } else if (action === "toggle_controls") {
         setPrefs((p) => ({ ...p, controlsHidden: !p.controlsHidden }));
-      } else if (e.key === "Escape") {
+      } else if (action === "escape") {
         if (dialogConfig) {
           closeDialog(null);
         } else if (cmdOpen) {
@@ -112,7 +114,7 @@ export function useAppShortcuts({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [
-    zenTarget, anyModalOpen, otherModalOpen, dialogConfig, closeDialog, attemptCloseZen,
+    isActive, appRootRef, zenTarget, anyModalOpen, otherModalOpen, dialogConfig, closeDialog, attemptCloseZen,
     cmdOpen, boardWizardOpen, focusCompleteOpen, hasPreviewAttachment, tonesOpen,
     hasConflicts, syncOpen, deviceAuthLocked, onDismissFocusComplete
   ]);

@@ -12,6 +12,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { isAndroidTauriRuntime, isDesktopRuntime } from "../lib/nativeVault";
+import { useLoreweftPaneActive } from "../lib/paneActiveContext";
 import {
   selectLiveNotes,
   useVaultStore,
@@ -26,6 +27,7 @@ interface WorkspaceSwitcherProps {
 }
 
 export function WorkspaceSwitcher({ onSwitched }: WorkspaceSwitcherProps) {
+  const isPaneActive = useLoreweftPaneActive();
   const {
     workspaces,
     activeWorkspaceId,
@@ -87,14 +89,18 @@ export function WorkspaceSwitcher({ onSwitched }: WorkspaceSwitcherProps) {
       }
     };
     document.addEventListener("mousedown", onDocClick);
-    window.addEventListener("keydown", onKeyDown);
+    if (isPaneActive) {
+      window.addEventListener("keydown", onKeyDown);
+    }
     window.addEventListener("loreweft:back", onBack);
     return () => {
       document.removeEventListener("mousedown", onDocClick);
-      window.removeEventListener("keydown", onKeyDown);
+      if (isPaneActive) {
+        window.removeEventListener("keydown", onKeyDown);
+      }
       window.removeEventListener("loreweft:back", onBack);
     };
-  }, [deleteTarget, modalMode, open]);
+  }, [isPaneActive, deleteTarget, modalMode, open]);
 
   const openCreateModal = () => {
     setOpen(false);
@@ -232,7 +238,7 @@ export function WorkspaceSwitcher({ onSwitched }: WorkspaceSwitcherProps) {
             position: "absolute",
             top: "calc(100% + 6px)",
             left: 0,
-            width: 276,
+            width: "min(276px, calc(100vw - 24px))",
             zIndex: 90,
             borderRadius: 12,
             border: "1px solid var(--border-subtle)",

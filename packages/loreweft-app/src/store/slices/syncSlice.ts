@@ -1,3 +1,4 @@
+import { revokeAssetUrl } from "../../lib/assetResolver.ts";
 import {
   decryptVaultPayload,
   encryptVaultPayload,
@@ -10,39 +11,57 @@ import {
   pushBlobToDrive,
   pushVaultSnapshotToDrive,
   WrongPassphraseError,
-} from "../../lib/gdriveSync";
+} from "../../lib/gdriveSync.ts";
 import {
+  idbDeleteAttachment,
   idbGetAttachmentBlob,
   idbPutWorkspaceRecord,
   idbSaveAttachmentAtExactPath,
-} from "../../lib/indexedDbStorage";
+  idbSetAttachmentPin,
+} from "../../lib/indexedDbStorage.ts";
 import {
   computeNoteRelPath,
+  deleteDiskAttachment,
   deleteDiskNote,
   isDesktopRuntime,
   readDiskAttachmentBytes,
   saveDiskAttachmentAtRelPath,
   saveDiskAttachmentBytes,
+  saveDiskAttachmentsMeta,
   saveDiskBoards,
   saveDiskCollections,
   saveDiskNote,
   saveDiskWorkspaceMeta,
   upsertDesktopWorkspace,
-} from "../../lib/nativeVault";
+} from "../../lib/nativeVault.ts";
+import type {
+  CanvasBoard,
+  SavedCollection,
+  VaultAttachment,
+  VaultNote,
+} from "../../types/vault.ts";
+import { makeDefaultBoard, makeDefaultCollections } from "../vaultConstants.ts";
 import {
   dedupeCanvasBoards,
   expandFolderAncestors,
   mergeAttachmentPins,
   mergeCanvasBoardsSafely,
   mergeCollectionsSafely,
+  mergeDeletedNotesMaps,
+  resolveResetMergePolicy,
   selectLiveNotes,
-} from "../vaultHelpers";
+} from "../vaultHelpers.ts";
 import {
+  bumpWorkspaceGen,
   flushAllPendingWrites,
+  getWorkspaceGen,
   noteDiskPathMap,
   persistActiveWorkspaceSnapshot,
-} from "../vaultPersistence";
-import type { SyncPayload, VaultGet, VaultSet, VaultStore } from "../vaultTypes";
+  scheduleDiskBoardsSave,
+  scheduleDiskCollectionsSave,
+  scheduleDiskNoteSave,
+} from "../vaultPersistence.ts";
+import type { SyncPayload, VaultGet, VaultSet, VaultStore } from "../vaultTypes.ts";
 import {
   canAutoSync,
   cancelAutoPushTimer,
@@ -54,7 +73,156 @@ import {
   runSerializedSync,
   scheduleAutoPush,
   setLastPushedPassphraseValue,
-} from "./syncHelpers";
+} from "./syncHelpers.ts";
+
+async function persistMergedAttachmentPins(
+  workspaceId: string,
+  diskPath: string | null,
+  storageKind: string | undefined,
+  attachments: VaultAttachment[]
+): Promise<void> {
+  if (isDesktopRuntime() && diskPath && storageKind === "local-folder") {
+    await saveDiskAttachmentsMeta(diskPath, attachments).catch(() => {});
+  } else {
+    await Promise.all(
+      attachments
+        .filter((a) => a.pinned || typeof a.pinUpdatedAt === "number")
+        .map((a) =>
+          idbSetAttachmentPin(
+            workspaceId,
+            a.relPath,
+            Boolean(a.pinned),
+            a.pinUpdatedAt
+          )
+        )
+    ).catch(() => {});
+  }
+}
+
+async function prunePreResetAttachments(
+  workspaceId: string,
+  diskPath: string | null,
+  storageKind: string | undefined,
+  attachments: VaultAttachment[],
+  remoteResetAt: number,
+  localResetAt: number,
+  isStale?: () => boolean
+): Promise<VaultAttachment[]> {
+  if (!(remoteResetAt > localResetAt)) {
+    return attachments;
+  }
+  const preReset = attachments.filter((a) => a.createdAt <= remoteResetAt);
+  const kept = attachments.filter((a) => a.createdAt > remoteResetAt);
+  for (const oldAtt of preReset) {
+    if (isStale?.()) break;
+    if (isDesktopRuntime() && diskPath && storageKind === "local-folder") {
+      await deleteDiskAttachment(diskPath, oldAtt.relPath).catch(() => {});
+    } else {
+      await idbDeleteAttachment(workspaceId, oldAtt.relPath).catch(() => {});
+      revokeAssetUrl(workspaceId, oldAtt.relPath);
+    }
+  }
+  return kept;
+}
+
+function areNotesEqual(a: VaultNote, b: VaultNote): boolean {
+  return (
+    a === b ||
+    (a.updatedAt === b.updatedAt &&
+      a.title === b.title &&
+      a.body === b.body &&
+      a.folder === b.folder &&
+      a.status === b.status &&
+      (a.icon ?? "") === (b.icon ?? "") &&
+      Boolean(a.favorite) === Boolean(b.favorite) &&
+      Boolean(a.pinned) === Boolean(b.pinned) &&
+      (a.trashedAt ?? null) === (b.trashedAt ?? null) &&
+      JSON.stringify(a.tags) === JSON.stringify(b.tags) &&
+      JSON.stringify(a.properties ?? {}) === JSON.stringify(b.properties ?? {}))
+  );
+}
+
+function areBoardsEqual(a: CanvasBoard, b: CanvasBoard): boolean {
+  return (
+    a === b ||
+    ((a.updatedAt ?? 0) === (b.updatedAt ?? 0) &&
+      a.name === b.name &&
+      a.nodes === b.nodes &&
+      a.edges === b.edges)
+  );
+}
+
+function areCollectionsEqual(a: SavedCollection, b: SavedCollection): boolean {
+  return a === b || JSON.stringify(a) === JSON.stringify(b);
+}
+
+function reconcileConcurrentBoards(
+  mergedBoards: CanvasBoard[],
+  preDiskBoards: CanvasBoard[],
+  liveBoards: CanvasBoard[]
+): { boards: CanvasBoard[]; mutated: boolean } {
+  if (liveBoards === preDiskBoards) {
+    return { boards: mergedBoards, mutated: false };
+  }
+  const preMap = new Map(preDiskBoards.map((b) => [b.id, b]));
+  const liveMap = new Map(liveBoards.map((b) => [b.id, b]));
+  const byId = new Map(mergedBoards.map((b) => [b.id, b]));
+  let mutated = false;
+
+  for (const preBoard of preDiskBoards) {
+    if (!liveMap.has(preBoard.id) && byId.has(preBoard.id)) {
+      byId.delete(preBoard.id);
+      mutated = true;
+    }
+  }
+  for (const liveBoard of liveBoards) {
+    const preBoard = preMap.get(liveBoard.id);
+    if (!preBoard || !areBoardsEqual(preBoard, liveBoard)) {
+      byId.set(liveBoard.id, liveBoard);
+      mutated = true;
+    }
+  }
+  if (!mutated) {
+    return { boards: mergedBoards, mutated: false };
+  }
+  const result = dedupeCanvasBoards(Array.from(byId.values()));
+  return {
+    boards: result.length > 0 ? result : [makeDefaultBoard("board_main")],
+    mutated: true,
+  };
+}
+
+function reconcileConcurrentCollections(
+  mergedCollections: SavedCollection[],
+  preDiskCollections: SavedCollection[],
+  liveCollections: SavedCollection[]
+): { collections: SavedCollection[]; mutated: boolean } {
+  if (liveCollections === preDiskCollections) {
+    return { collections: mergedCollections, mutated: false };
+  }
+  const preMap = new Map(preDiskCollections.map((c) => [c.id, c]));
+  const liveMap = new Map(liveCollections.map((c) => [c.id, c]));
+  const byId = new Map(mergedCollections.map((c) => [c.id, c]));
+  let mutated = false;
+
+  for (const preCol of preDiskCollections) {
+    if (!liveMap.has(preCol.id) && byId.has(preCol.id)) {
+      byId.delete(preCol.id);
+      mutated = true;
+    }
+  }
+  for (const liveCol of liveCollections) {
+    const preCol = preMap.get(liveCol.id);
+    if (!preCol || !areCollectionsEqual(preCol, liveCol)) {
+      byId.set(liveCol.id, liveCol);
+      mutated = true;
+    }
+  }
+  return {
+    collections: mutated ? Array.from(byId.values()) : mergedCollections,
+    mutated,
+  };
+}
 
 export function createSyncSlice(
   set: VaultSet,
@@ -74,9 +242,46 @@ export function createSyncSlice(
   | "importEncryptedBackup"
   | "markDirty"
 > {
+  const isStaleSyncContext = (
+    expectedWsId: string,
+    startGen: number,
+    startResetAt: number
+  ): boolean => {
+    const cur = get();
+    return (
+      cur.activeWorkspaceId !== expectedWsId ||
+      getWorkspaceGen() !== startGen ||
+      (cur.resetAt ?? 0) !== startResetAt
+    );
+  };
+
+  const abortIfStale = (
+    expectedWsId: string,
+    startGen: number,
+    startResetAt: number,
+    message: string
+  ): { ok: false; message: string } | null => {
+    if (!isStaleSyncContext(expectedWsId, startGen, startResetAt)) {
+      return null;
+    }
+    set((s) =>
+      s.activeWorkspaceId === expectedWsId && s.sync.status === "syncing"
+        ? {
+            sync: {
+              ...s.sync,
+              status: s.sync.offline ? "offline" : "local",
+            },
+          }
+        : s
+    );
+    return { ok: false, message };
+  };
+
   async function executePushToGoogleDrive(): Promise<{ ok: boolean; message: string }> {
     const startState = get();
     const expectedWsId = startState.activeWorkspaceId;
+    const startGen = getWorkspaceGen();
+    const startResetAt = startState.resetAt ?? 0;
     const { workspaces, vaultPassphrase, sync } = startState;
     if (sync.offline) {
       return { ok: false, message: "Cannot push while in Offline mode." };
@@ -100,14 +305,37 @@ export function createSyncSlice(
       const remote = await runDriveOpWithRefresh(set, get, (tk) =>
         pullVaultFromDrive<SyncPayload>(tk, cleanPass, expectedWsId)
       );
-      if (get().activeWorkspaceId !== expectedWsId) {
-        set((s) => ({ sync: { ...s.sync, status: "local" } }));
-        return { ok: false, message: "Workspace changed during sync; aborted push." };
-      }
+      const staleAfterPull = abortIfStale(
+        expectedWsId,
+        startGen,
+        startResetAt,
+        "Workspace changed or reset during sync; aborted push."
+      );
+      if (staleAfterPull) return staleAfterPull;
 
       const latestState = get();
-      let pushNotes = latestState.notes;
-      let pushBoards = latestState.canvasBoards;
+      const snapshotDelta = latestState.sync.pendingDeltas;
+      const snapshotNoteIds = new Set(latestState.notes.map((n) => n.id));
+      const snapshotNoteUpdatedAt = new Map(
+        latestState.notes.map((n) => [n.id, n.updatedAt])
+      );
+      const snapshotDeletedKeys = { ...latestState.deletedNotes };
+      const prePackColIds = new Set(latestState.savedCollections.map((c) => c.id));
+      const prePackFolderSet = new Set(latestState.folders);
+      const {
+        localResetAt,
+        remoteResetAt,
+        effectiveResetAt,
+        remoteIsPreLocalReset,
+        remoteOverridesLocalReset,
+      } = resolveResetMergePolicy(latestState.resetAt, remote?.payload?.resetAt);
+
+      let pushNotes = remoteOverridesLocalReset
+        ? latestState.notes.filter((n) => n.updatedAt > remoteResetAt)
+        : latestState.notes;
+      let pushBoards = remoteOverridesLocalReset
+        ? latestState.canvasBoards.filter((lb) => (lb.updatedAt ?? 0) > remoteResetAt)
+        : latestState.canvasBoards;
       const pushActiveBoardId = latestState.activeCanvasBoardId;
       let pushCollections = latestState.savedCollections;
       let pushFolders = latestState.folders;
@@ -115,19 +343,26 @@ export function createSyncSlice(
       let mergedConflictCount = 0;
 
       if (remote?.payload && Array.isArray(remote.payload.notes)) {
-        if (remote.payload.deletedNotes) {
+        if (!remoteIsPreLocalReset && remote.payload.deletedNotes) {
           for (const [id, ts] of Object.entries(remote.payload.deletedNotes)) {
             pushDeleted[id] = Math.max(pushDeleted[id] ?? 0, ts);
           }
         }
+        const remoteNotesForMerge = remoteIsPreLocalReset ? [] : remote.payload.notes;
         const res = mergeNotesSafely(
-          latestState.notes,
-          remote.payload.notes,
+          pushNotes,
+          remoteNotesForMerge,
           latestState.sync.lastSyncedAt,
-          pushDeleted
+          pushDeleted,
+          effectiveResetAt > 0 ? effectiveResetAt : null
         );
         pushNotes = res.merged.filter((n) => {
-          const rDel = remote.payload.deletedNotes?.[n.id];
+          if (remoteOverridesLocalReset && n.updatedAt <= remoteResetAt) {
+            return false;
+          }
+          const rDel = remoteIsPreLocalReset
+            ? undefined
+            : remote.payload.deletedNotes?.[n.id];
           if (!rDel) return true;
           const localChangedAfterSync =
             (latestState.sync.lastSyncedAt ?? 0) > 0 &&
@@ -135,19 +370,40 @@ export function createSyncSlice(
           return localChangedAfterSync || n.updatedAt > rDel;
         });
         mergedConflictCount = res.conflictCount;
-        pushBoards = mergeCanvasBoardsSafely(
-          latestState.canvasBoards,
-          remote.payload.canvasBoards
-        );
-        pushCollections = mergeCollectionsSafely(
-          latestState.savedCollections,
-          remote.payload.savedCollections
-        );
-        pushFolders = expandFolderAncestors([
-          ...latestState.folders,
-          ...(remote.payload.folders ?? []),
-          ...pushNotes.map((n) => n.folder),
-        ]);
+
+        const eligibleRemoteBoards = remoteIsPreLocalReset
+          ? []
+          : (remote.payload.canvasBoards ?? []).filter(
+              (rb) => (rb.updatedAt ?? 0) > effectiveResetAt
+            );
+        pushBoards = mergeCanvasBoardsSafely(pushBoards, eligibleRemoteBoards);
+
+        if (remoteIsPreLocalReset) {
+          pushCollections = latestState.savedCollections;
+          pushFolders = expandFolderAncestors([
+            ...latestState.folders,
+            ...pushNotes.map((n) => n.folder),
+          ]);
+        } else if (remoteOverridesLocalReset) {
+          pushCollections =
+            remote.payload.savedCollections && remote.payload.savedCollections.length > 0
+              ? remote.payload.savedCollections
+              : makeDefaultCollections();
+          pushFolders = expandFolderAncestors([
+            ...(remote.payload.folders ?? ["Inbox"]),
+            ...pushNotes.map((n) => n.folder),
+          ]);
+        } else {
+          pushCollections = mergeCollectionsSafely(
+            latestState.savedCollections,
+            remote.payload.savedCollections
+          );
+          pushFolders = expandFolderAncestors([
+            ...latestState.folders,
+            ...(remote.payload.folders ?? []),
+            ...pushNotes.map((n) => n.folder),
+          ]);
+        }
       }
 
       const lastPushed = getLastPushedPassphraseValue();
@@ -157,7 +413,25 @@ export function createSyncSlice(
       let uploadedBlobs = 0;
       let failedBlobs = 0;
       const diskPath = latestState.diskVaultPath;
-      for (const att of latestState.attachments) {
+      const keptPushAttachments = await prunePreResetAttachments(
+        expectedWsId,
+        diskPath,
+        activeWs?.storageKind,
+        latestState.attachments,
+        remoteResetAt,
+        localResetAt,
+        () => isStaleSyncContext(expectedWsId, startGen, startResetAt)
+      );
+      const staleAfterPrune = abortIfStale(
+        expectedWsId,
+        startGen,
+        startResetAt,
+        "Workspace changed or reset during sync; aborted push."
+      );
+      if (staleAfterPrune) return staleAfterPrune;
+
+      for (const att of keptPushAttachments) {
+        if (isStaleSyncContext(expectedWsId, startGen, startResetAt)) break;
         try {
           let bytes: Uint8Array | null = null;
           if (isDesktopRuntime() && diskPath && activeWs?.storageKind === "local-folder") {
@@ -166,12 +440,14 @@ export function createSyncSlice(
             const blob = await idbGetAttachmentBlob(expectedWsId, att.relPath);
             if (blob) bytes = new Uint8Array(await blob.arrayBuffer());
           }
+          if (isStaleSyncContext(expectedWsId, startGen, startResetAt)) break;
           if (bytes) {
             const res = await runDriveOpWithRefresh(set, get, (tk) =>
               pushBlobToDrive(tk, att.hash, bytes!, cleanPass, {
                 forceOverwrite: encryptionModeChanged,
               })
             );
+            if (isStaleSyncContext(expectedWsId, startGen, startResetAt)) break;
             if (!res.skipped) uploadedBlobs++;
           }
         } catch {
@@ -179,16 +455,27 @@ export function createSyncSlice(
         }
       }
 
-      if (get().activeWorkspaceId !== expectedWsId) {
-        set((s) => ({ sync: { ...s.sync, status: "local" } }));
-        return { ok: false, message: "Workspace changed during sync; aborted push." };
-      }
+      const staleAfterBlobs = abortIfStale(
+        expectedWsId,
+        startGen,
+        startResetAt,
+        "Workspace changed or reset during sync; aborted push."
+      );
+      if (staleAfterBlobs) return staleAfterBlobs;
 
       const prePackState = get();
-      const snapshotDelta = prePackState.sync.pendingDeltas;
-      const snapshotNoteUpdatedAt = new Map(
-        prePackState.notes.map((n) => [n.id, n.updatedAt])
+      const prePackPolicy = resolveResetMergePolicy(
+        prePackState.resetAt,
+        remote?.payload?.resetAt
       );
+      const prePackResetAt = prePackPolicy.effectiveResetAt;
+      const prePackRemoteIsPreLocalReset = prePackPolicy.remoteIsPreLocalReset;
+      const prePackAttachments = prePackPolicy.remoteOverridesLocalReset
+        ? prePackState.attachments.filter((a) => a.createdAt > prePackPolicy.remoteResetAt)
+        : prePackState.attachments;
+      const mergedAttachments = prePackRemoteIsPreLocalReset
+        ? prePackAttachments
+        : mergeAttachmentPins(prePackAttachments, remote?.payload?.attachments);
 
       const activeBoard =
         pushBoards.find((b) => b.id === pushActiveBoardId) ?? pushBoards[0];
@@ -198,18 +485,35 @@ export function createSyncSlice(
         notes: pushNotes,
         folders: pushFolders,
         deletedNotes: pushDeleted,
+        resetAt: prePackResetAt > 0 ? prePackResetAt : null,
         canvasBoards: pushBoards,
         activeCanvasBoardId: activeBoard?.id ?? pushActiveBoardId,
         canvasNodes: activeBoard?.nodes ?? prePackState.canvasNodes,
         canvasEdges: activeBoard?.edges ?? prePackState.canvasEdges,
         savedCollections: pushCollections,
-        attachments: prePackState.attachments,
+        attachments: mergedAttachments,
         exportedAt: syncedAt,
       };
       const envelope = await packVaultEnvelope(payload, cleanPass);
+      const staleBeforeUpload = abortIfStale(
+        expectedWsId,
+        startGen,
+        startResetAt,
+        "Workspace changed or reset during sync; aborted push."
+      );
+      if (staleBeforeUpload) return staleBeforeUpload;
+
       const pushed = await runDriveOpWithRefresh(set, get, (tk) =>
         pushVaultSnapshotToDrive(tk, envelope, expectedWsId)
       );
+      const staleAfterUpload = abortIfStale(
+        expectedWsId,
+        startGen,
+        startResetAt,
+        "Workspace changed or reset during sync; aborted push."
+      );
+      if (staleAfterUpload) return staleAfterUpload;
+
       if (pushed.modifiedTime) {
         lastRemoteModifiedByWs.set(expectedWsId, pushed.modifiedTime);
       }
@@ -222,18 +526,41 @@ export function createSyncSlice(
         activeWs?.storageKind === "local-folder"
       ) {
         for (const note of pushNotes) {
+          if (isStaleSyncContext(expectedWsId, startGen, startResetAt)) break;
           const prevRel = noteDiskPathMap.get(note.id);
           const rel = await saveDiskNote(diskPath, note, prevRel);
-          noteDiskPathMap.set(note.id, rel);
+          if (!isStaleSyncContext(expectedWsId, startGen, startResetAt)) {
+            noteDiskPathMap.set(note.id, rel);
+          }
         }
+        const staleInDisk = abortIfStale(
+          expectedWsId,
+          startGen,
+          startResetAt,
+          "Workspace changed or reset during sync; aborted push."
+        );
+        if (staleInDisk) return staleInDisk;
         await saveDiskBoards(diskPath, pushBoards).catch(() => {});
         await saveDiskCollections(diskPath, pushCollections).catch(() => {});
       }
 
+      const staleBeforeMeta = abortIfStale(
+        expectedWsId,
+        startGen,
+        startResetAt,
+        "Workspace changed or reset during sync; aborted push."
+      );
+      if (staleBeforeMeta) return staleBeforeMeta;
+
       const updatedWsList = activeWs
         ? prePackState.workspaces.map((w) =>
             w.id === expectedWsId
-              ? { ...w, lastSyncedAt: syncedAt, deletedNotes: pushDeleted }
+              ? {
+                  ...w,
+                  lastSyncedAt: syncedAt,
+                  deletedNotes: pushDeleted,
+                  resetAt: prePackResetAt > 0 ? prePackResetAt : null,
+                }
               : w
           )
         : prePackState.workspaces;
@@ -247,12 +574,29 @@ export function createSyncSlice(
         }
       }
 
+      const staleBeforeCommit = abortIfStale(
+        expectedWsId,
+        startGen,
+        startResetAt,
+        "Workspace changed or reset during sync; aborted push."
+      );
+      if (staleBeforeCommit) return staleBeforeCommit;
+
       set((s) => {
         const remainingDeltas = Math.max(0, s.sync.pendingDeltas - snapshotDelta);
         let finalNotes = pushNotes;
         if (remainingDeltas > 0) {
+          const sNoteIds = new Set(s.notes.map((n) => n.id));
           const mergedById = new Map(pushNotes.map((n) => [n.id, n]));
+          for (const prevId of snapshotNoteIds) {
+            if (!sNoteIds.has(prevId) && (s.deletedNotes[prevId] ?? 0) >= (snapshotDeletedKeys[prevId] ?? 0)) {
+              mergedById.delete(prevId);
+            }
+          }
           for (const cur of s.notes) {
+            if (prePackPolicy.remoteOverridesLocalReset && cur.updatedAt <= prePackPolicy.remoteResetAt) {
+              continue;
+            }
             const snapTs = snapshotNoteUpdatedAt.get(cur.id);
             if (snapTs === undefined || cur.updatedAt > snapTs) {
               mergedById.set(cur.id, cur);
@@ -260,18 +604,43 @@ export function createSyncSlice(
           }
           finalNotes = Array.from(mergedById.values());
         }
+        const liveAttachments = prePackPolicy.remoteOverridesLocalReset
+          ? s.attachments.filter((a) => a.createdAt > prePackPolicy.remoteResetAt)
+          : s.attachments;
+        const finalAttachments = mergeAttachmentPins(liveAttachments, mergedAttachments);
+        const liveBoards = prePackPolicy.remoteOverridesLocalReset
+          ? s.canvasBoards.filter((b) => (b.updatedAt ?? 0) > prePackPolicy.remoteResetAt)
+          : s.canvasBoards;
+        const nextFolders =
+          remainingDeltas > 0
+            ? prePackPolicy.remoteOverridesLocalReset
+              ? expandFolderAncestors([
+                  ...pushFolders,
+                  ...s.folders.filter((f) => !prePackFolderSet.has(f)),
+                  ...finalNotes.map((n) => n.folder),
+                ])
+              : expandFolderAncestors([...pushFolders, ...s.folders])
+            : pushFolders;
+        const nextCollections =
+          remainingDeltas > 0
+            ? prePackPolicy.remoteOverridesLocalReset
+              ? mergeCollectionsSafely(
+                  pushCollections,
+                  s.savedCollections.filter((c) => !prePackColIds.has(c.id))
+                )
+              : mergeCollectionsSafely(pushCollections, s.savedCollections)
+            : pushCollections;
         return {
           workspaces: updatedWsList,
           notes: remainingDeltas > 0 ? finalNotes : pushNotes,
           deletedNotes:
             remainingDeltas > 0 ? { ...pushDeleted, ...s.deletedNotes } : pushDeleted,
-          folders:
-            remainingDeltas > 0
-              ? expandFolderAncestors([...pushFolders, ...s.folders])
-              : pushFolders,
+          resetAt: prePackResetAt > 0 ? prePackResetAt : null,
+          attachments: finalAttachments,
+          folders: nextFolders,
           canvasBoards:
             remainingDeltas > 0
-              ? mergeCanvasBoardsSafely(pushBoards, s.canvasBoards)
+              ? mergeCanvasBoardsSafely(pushBoards, liveBoards)
               : pushBoards,
           activeCanvasBoardId:
             remainingDeltas > 0
@@ -285,10 +654,7 @@ export function createSyncSlice(
             remainingDeltas > 0
               ? s.canvasEdges
               : activeBoard?.edges ?? s.canvasEdges,
-          savedCollections:
-            remainingDeltas > 0
-              ? mergeCollectionsSafely(pushCollections, s.savedCollections)
-              : pushCollections,
+          savedCollections: nextCollections,
           sync: {
             ...s.sync,
             status: remainingDeltas > 0 ? "local" : "synced",
@@ -302,6 +668,18 @@ export function createSyncSlice(
           },
         };
       });
+      await persistMergedAttachmentPins(
+        expectedWsId,
+        diskPath,
+        activeWs?.storageKind,
+        get().attachments
+      );
+      if (isStaleSyncContext(expectedWsId, startGen, prePackResetAt)) {
+        return {
+          ok: false,
+          message: "Workspace changed or reset during sync; aborted push.",
+        };
+      }
       persistActiveWorkspaceSnapshot(get());
 
       if (get().sync.pendingDeltas > 0 && canAutoSync(get())) {
@@ -323,6 +701,13 @@ export function createSyncSlice(
         }.`,
       };
     } catch (err) {
+      const staleOnErr = abortIfStale(
+        expectedWsId,
+        startGen,
+        startResetAt,
+        "Workspace changed or reset during sync; aborted push."
+      );
+      if (staleOnErr) return staleOnErr;
       const msg = err instanceof Error ? err.message : "Google Drive push failed";
       const isPassErr =
         err instanceof PassphraseRequiredError || err instanceof WrongPassphraseError;
@@ -342,6 +727,9 @@ export function createSyncSlice(
   async function executePullFromGoogleDrive(): Promise<{ ok: boolean; message: string }> {
     const startState = get();
     const expectedWsId = startState.activeWorkspaceId;
+    const startGen = getWorkspaceGen();
+    const startResetAt = startState.resetAt ?? 0;
+    const startPendingDeltas = startState.sync.pendingDeltas;
     const { vaultPassphrase, sync } = startState;
     if (sync.offline) {
       return { ok: false, message: "Cannot pull while in Offline mode." };
@@ -364,12 +752,16 @@ export function createSyncSlice(
       const remote = await runDriveOpWithRefresh(set, get, (tk) =>
         pullVaultFromDrive<SyncPayload>(tk, cleanPass, expectedWsId)
       );
-      if (get().activeWorkspaceId !== expectedWsId) {
-        set((s) => ({ sync: { ...s.sync, status: "local" } }));
-        return { ok: false, message: "Workspace changed during sync; aborted pull." };
-      }
+      const staleAfterPull = abortIfStale(
+        expectedWsId,
+        startGen,
+        startResetAt,
+        "Workspace changed or reset during sync; aborted pull."
+      );
+      if (staleAfterPull) return staleAfterPull;
+
       const payload = remote?.payload;
-      if (!remote || !payload || !Array.isArray(payload.notes) || payload.notes.length === 0) {
+      if (!remote || !payload || !Array.isArray(payload.notes)) {
         set((s) => ({
           sync: {
             ...s.sync,
@@ -387,100 +779,189 @@ export function createSyncSlice(
         };
       }
 
-      const preMergeState = get();
-      const localNotes = preMergeState.notes;
-      const localAttachments = preMergeState.attachments;
-      const diskPath = preMergeState.diskVaultPath;
-      const activeWs = preMergeState.workspaces.find((w) => w.id === expectedWsId);
+      const prePruneState = get();
+      const prePruneAttachments = prePruneState.attachments;
+      const prePruneAttPathSet = new Set(prePruneAttachments.map((a) => a.relPath));
+      const diskPath = prePruneState.diskVaultPath;
+      const activeWs = prePruneState.workspaces.find((w) => w.id === expectedWsId);
       const attachmentsDir = activeWs?.attachmentsDir || "Assets";
 
-      const mergedDeleted: Record<string, number> = { ...preMergeState.deletedNotes };
-      if (payload.deletedNotes) {
+      const {
+        localResetAt,
+        remoteResetAt,
+        effectiveResetAt,
+        remoteIsPreLocalReset,
+        remoteOverridesLocalReset,
+      } = resolveResetMergePolicy(prePruneState.resetAt, payload.resetAt);
+
+      const keptLocalAttachments = await prunePreResetAttachments(
+        expectedWsId,
+        diskPath,
+        activeWs?.storageKind,
+        prePruneAttachments,
+        remoteResetAt,
+        localResetAt,
+        () => isStaleSyncContext(expectedWsId, startGen, startResetAt)
+      );
+      const staleAfterPrune = abortIfStale(
+        expectedWsId,
+        startGen,
+        startResetAt,
+        "Workspace changed or reset during sync; aborted pull."
+      );
+      if (staleAfterPrune) return staleAfterPrune;
+
+      const existingHashes = new Set([
+        ...keptLocalAttachments.map((a) => a.hash),
+        ...get().attachments.map((a) => a.hash),
+      ]);
+      const downloadedRemoteAttachments: VaultAttachment[] = [];
+      let pulledBlobs = 0;
+      let failedBlobs = 0;
+
+      if (!remoteIsPreLocalReset) {
+        for (const remoteAtt of payload.attachments ?? []) {
+          if (isStaleSyncContext(expectedWsId, startGen, startResetAt)) break;
+          if (effectiveResetAt > 0 && remoteAtt.createdAt <= effectiveResetAt) continue;
+          if (existingHashes.has(remoteAtt.hash) || get().attachments.some((a) => a.hash === remoteAtt.hash)) {
+            continue;
+          }
+          try {
+            const bytes = await runDriveOpWithRefresh(set, get, (tk) =>
+              pullBlobFromDrive(tk, remoteAtt.hash, cleanPass)
+            );
+            const staleInBlob = abortIfStale(
+              expectedWsId,
+              startGen,
+              startResetAt,
+              "Workspace changed or reset during sync; aborted pull."
+            );
+            if (staleInBlob) return staleInBlob;
+            if (!bytes) continue;
+            if (isDesktopRuntime() && diskPath && activeWs?.storageKind === "local-folder") {
+              const saved = remoteAtt.relPath
+                ? await saveDiskAttachmentAtRelPath(diskPath, remoteAtt.relPath, bytes)
+                : await saveDiskAttachmentBytes(
+                    diskPath,
+                    attachmentsDir,
+                    remoteAtt.fileName,
+                    bytes
+                  );
+              downloadedRemoteAttachments.unshift({
+                ...saved,
+                ...(remoteAtt.pinned !== undefined ? { pinned: remoteAtt.pinned } : {}),
+                ...(remoteAtt.pinUpdatedAt !== undefined
+                  ? { pinUpdatedAt: remoteAtt.pinUpdatedAt }
+                  : {}),
+              });
+            } else {
+              await idbSaveAttachmentAtExactPath(expectedWsId, remoteAtt, bytes);
+              downloadedRemoteAttachments.unshift(remoteAtt);
+            }
+            const staleAfterBlobSave = abortIfStale(
+              expectedWsId,
+              startGen,
+              startResetAt,
+              "Workspace changed or reset during sync; aborted pull."
+            );
+            if (staleAfterBlobSave) return staleAfterBlobSave;
+            existingHashes.add(remoteAtt.hash);
+            pulledBlobs++;
+          } catch {
+            failedBlobs++;
+          }
+        }
+      }
+
+      const staleAfterBlobs = abortIfStale(
+        expectedWsId,
+        startGen,
+        startResetAt,
+        "Workspace changed or reset during sync; aborted pull."
+      );
+      if (staleAfterBlobs) return staleAfterBlobs;
+
+      const preDiskState = get();
+      const preDiskNoteById = new Map(preDiskState.notes.map((n) => [n.id, n]));
+      const preDiskDeleted = { ...preDiskState.deletedNotes };
+      const preDiskBoards = preDiskState.canvasBoards;
+      const preDiskCollections = preDiskState.savedCollections;
+      const preDiskFolderSet = new Set(preDiskState.folders);
+      const preDiskActiveBoardId = preDiskState.activeCanvasBoardId;
+
+      const latestResetAt = Math.max(preDiskState.resetAt ?? 0, remoteResetAt);
+      const mergedDeleted: Record<string, number> = { ...preDiskState.deletedNotes };
+      if (!remoteIsPreLocalReset && payload.deletedNotes) {
         for (const [id, ts] of Object.entries(payload.deletedNotes)) {
           mergedDeleted[id] = Math.max(mergedDeleted[id] ?? 0, ts);
         }
       }
 
+      const localNotesForMerge = remoteOverridesLocalReset
+        ? preDiskState.notes.filter((n) => n.updatedAt > remoteResetAt)
+        : preDiskState.notes;
+      const remoteNotesForMerge = remoteIsPreLocalReset ? [] : payload.notes;
+      const remoteNoteById = new Map(remoteNotesForMerge.map((n) => [n.id, n]));
+
       const { merged: rawMerged, conflictCount } = mergeNotesSafely(
-        localNotes,
-        payload.notes,
-        preMergeState.sync.lastSyncedAt,
-        mergedDeleted
+        localNotesForMerge,
+        remoteNotesForMerge,
+        preDiskState.sync.lastSyncedAt,
+        mergedDeleted,
+        effectiveResetAt > 0 ? effectiveResetAt : null
       );
       const merged = rawMerged.filter((n) => {
-        const rDel = payload.deletedNotes?.[n.id];
+        if (remoteOverridesLocalReset && n.updatedAt <= remoteResetAt) {
+          return false;
+        }
+        const rDel = remoteIsPreLocalReset ? undefined : payload.deletedNotes?.[n.id];
         if (!rDel) return true;
         const localChangedAfterSync =
-          (preMergeState.sync.lastSyncedAt ?? 0) > 0 &&
-          n.updatedAt > (preMergeState.sync.lastSyncedAt ?? 0);
+          (preDiskState.sync.lastSyncedAt ?? 0) > 0 &&
+          n.updatedAt > (preDiskState.sync.lastSyncedAt ?? 0);
         return localChangedAfterSync || n.updatedAt > rDel;
       });
 
-      const existingHashes = new Set(localAttachments.map((a) => a.hash));
-      const mergedAttachments = mergeAttachmentPins([...localAttachments], payload.attachments);
-      let pulledBlobs = 0;
-      let failedBlobs = 0;
-
-      for (const remoteAtt of payload.attachments ?? []) {
-        if (existingHashes.has(remoteAtt.hash)) continue;
-        try {
-          const bytes = await runDriveOpWithRefresh(set, get, (tk) =>
-            pullBlobFromDrive(tk, remoteAtt.hash, cleanPass)
-          );
-          if (get().activeWorkspaceId !== expectedWsId) {
-            set((s) => ({ sync: { ...s.sync, status: "local" } }));
-            return { ok: false, message: "Workspace changed during sync; aborted pull." };
-          }
-          if (!bytes) continue;
-          if (isDesktopRuntime() && diskPath && activeWs?.storageKind === "local-folder") {
-            const saved = remoteAtt.relPath
-              ? await saveDiskAttachmentAtRelPath(diskPath, remoteAtt.relPath, bytes)
-              : await saveDiskAttachmentBytes(
-                  diskPath,
-                  attachmentsDir,
-                  remoteAtt.fileName,
-                  bytes
-                );
-            mergedAttachments.unshift({ ...saved, pinned: remoteAtt.pinned });
-          } else {
-            await idbSaveAttachmentAtExactPath(expectedWsId, remoteAtt, bytes);
-            mergedAttachments.unshift(remoteAtt);
-          }
-          existingHashes.add(remoteAtt.hash);
-          pulledBlobs++;
-        } catch {
-          failedBlobs++;
-        }
-      }
-
-      if (get().activeWorkspaceId !== expectedWsId) {
-        set((s) => ({ sync: { ...s.sync, status: "local" } }));
-        return { ok: false, message: "Workspace changed during sync; aborted pull." };
-      }
-
-      const latestState = get();
-      const nextBoards = mergeCanvasBoardsSafely(
-        latestState.canvasBoards,
-        payload.canvasBoards
-      );
-      const preferredBoardId = nextBoards.some((b) => b.id === latestState.activeCanvasBoardId)
-        ? latestState.activeCanvasBoardId
+      const eligibleLocalBoards = remoteOverridesLocalReset
+        ? preDiskState.canvasBoards.filter((lb) => (lb.updatedAt ?? 0) > remoteResetAt)
+        : preDiskState.canvasBoards;
+      const eligibleRemoteBoards = remoteIsPreLocalReset
+        ? []
+        : (payload.canvasBoards ?? []).filter((rb) => (rb.updatedAt ?? 0) > latestResetAt);
+      const rawNextBoards = mergeCanvasBoardsSafely(eligibleLocalBoards, eligibleRemoteBoards);
+      const nextBoards =
+        rawNextBoards.length > 0 ? rawNextBoards : [makeDefaultBoard("board_main")];
+      const preferredBoardId = nextBoards.some((b) => b.id === preDiskState.activeCanvasBoardId)
+        ? preDiskState.activeCanvasBoardId
+        : remoteIsPreLocalReset
+        ? nextBoards[0]?.id
         : payload.activeCanvasBoardId ?? nextBoards[0]?.id;
       const activeBoard =
         nextBoards.find((b) => b.id === preferredBoardId) ?? nextBoards[0];
-      const nextCollections = mergeCollectionsSafely(
-        latestState.savedCollections,
-        payload.savedCollections
-      );
-      const nextFolders = expandFolderAncestors([
-        ...latestState.folders,
-        ...(payload.folders ?? []),
-        ...merged.map((n) => n.folder),
-      ]);
+      const nextCollections = remoteIsPreLocalReset
+        ? preDiskState.savedCollections
+        : remoteOverridesLocalReset
+        ? payload.savedCollections && payload.savedCollections.length > 0
+          ? payload.savedCollections
+          : makeDefaultCollections()
+        : mergeCollectionsSafely(preDiskState.savedCollections, payload.savedCollections);
+      const nextFolders = remoteIsPreLocalReset
+        ? expandFolderAncestors([...preDiskState.folders, ...merged.map((n) => n.folder)])
+        : remoteOverridesLocalReset
+        ? expandFolderAncestors([
+            ...(payload.folders ?? ["Inbox"]),
+            ...merged.map((n) => n.folder),
+          ])
+        : expandFolderAncestors([
+            ...preDiskState.folders,
+            ...(payload.folders ?? []),
+            ...merged.map((n) => n.folder),
+          ]);
 
       if (diskPath && isDesktopRuntime() && activeWs?.storageKind === "local-folder") {
         const mergedIds = new Set(merged.map((n) => n.id));
-        for (const oldNote of localNotes) {
+        for (const oldNote of preDiskState.notes) {
+          if (isStaleSyncContext(expectedWsId, startGen, startResetAt)) break;
           if (!mergedIds.has(oldNote.id)) {
             const rel =
               noteDiskPathMap.get(oldNote.id) ??
@@ -490,56 +971,235 @@ export function createSyncSlice(
           }
         }
         for (const note of merged) {
+          if (isStaleSyncContext(expectedWsId, startGen, startResetAt)) break;
           const prevRel = noteDiskPathMap.get(note.id);
           const rel = await saveDiskNote(diskPath, note, prevRel);
-          noteDiskPathMap.set(note.id, rel);
+          if (!isStaleSyncContext(expectedWsId, startGen, startResetAt)) {
+            noteDiskPathMap.set(note.id, rel);
+          }
         }
+        const staleInDisk = abortIfStale(
+          expectedWsId,
+          startGen,
+          startResetAt,
+          "Workspace changed or reset during sync; aborted pull."
+        );
+        if (staleInDisk) return staleInDisk;
         await saveDiskBoards(diskPath, nextBoards).catch(() => {});
         await saveDiskCollections(diskPath, nextCollections).catch(() => {});
       }
+
+      const staleBeforeMeta = abortIfStale(
+        expectedWsId,
+        startGen,
+        startResetAt,
+        "Workspace changed or reset during sync; aborted pull."
+      );
+      if (staleBeforeMeta) return staleBeforeMeta;
 
       if (remote.modifiedTime) {
         lastRemoteModifiedByWs.set(expectedWsId, remote.modifiedTime);
       }
 
       const syncedAt = Date.now();
-      const updatedWsList = latestState.workspaces.map((w) =>
+      const updatedWsList = preDiskState.workspaces.map((w) =>
         w.id === expectedWsId
-          ? { ...w, lastSyncedAt: syncedAt, deletedNotes: mergedDeleted }
+          ? {
+              ...w,
+              lastSyncedAt: syncedAt,
+              deletedNotes: mergedDeleted,
+              resetAt: latestResetAt > 0 ? latestResetAt : null,
+            }
           : w
       );
       const updatedWsRecord = updatedWsList.find((w) => w.id === expectedWsId);
       if (updatedWsRecord) {
         if (diskPath && isDesktopRuntime() && activeWs?.storageKind === "local-folder") {
           await saveDiskWorkspaceMeta(diskPath, updatedWsRecord).catch(() => {});
+          const staleAfterWsMeta = abortIfStale(
+            expectedWsId,
+            startGen,
+            startResetAt,
+            "Workspace changed or reset during sync; aborted pull."
+          );
+          if (staleAfterWsMeta) return staleAfterWsMeta;
           await upsertDesktopWorkspace(updatedWsRecord).catch(() => {});
         } else {
           await idbPutWorkspaceRecord(updatedWsRecord).catch(() => {});
         }
       }
 
-      const liveMerged = selectLiveNotes(merged);
+      const staleBeforeCommit = abortIfStale(
+        expectedWsId,
+        startGen,
+        startResetAt,
+        "Workspace changed or reset during sync; aborted pull."
+      );
+      if (staleBeforeCommit) return staleBeforeCommit;
+
+      let committedNotesCount = merged.length;
       set((s) => {
-        const keepActiveNote = liveMerged.some((n) => n.id === s.activeNoteId);
+        const finalDeleted = mergeDeletedNotesMaps(mergedDeleted, s.deletedNotes);
+        const sNoteById = new Map(s.notes.map((n) => [n.id, n]));
+        const mergedById = new Map(merged.map((n) => [n.id, n]));
+        let phaseCMutation = false;
+
+        for (const [id] of preDiskNoteById.entries()) {
+          if (!sNoteById.has(id)) {
+            mergedById.delete(id);
+            phaseCMutation = true;
+          }
+        }
+        for (const [id, delTs] of Object.entries(s.deletedNotes)) {
+          if (!sNoteById.has(id) && delTs > (preDiskDeleted[id] ?? 0)) {
+            mergedById.delete(id);
+            phaseCMutation = true;
+          }
+        }
+        for (const cur of s.notes) {
+          const snap = preDiskNoteById.get(cur.id);
+          if (!snap || !areNotesEqual(snap, cur)) {
+            phaseCMutation = true;
+            const preCommitMerged = mergedById.get(cur.id);
+            const remoteNote = remoteNoteById.get(cur.id);
+            if (
+              preCommitMerged &&
+              snap &&
+              remoteNote &&
+              !areNotesEqual(preCommitMerged, snap) &&
+              !areNotesEqual(preCommitMerged, cur)
+            ) {
+              const remerged = mergeNotesSafely(
+                [cur],
+                [remoteNote],
+                preDiskState.sync.lastSyncedAt,
+                finalDeleted,
+                latestResetAt > 0 ? latestResetAt : null
+              );
+              for (const rn of remerged.merged) {
+                mergedById.set(rn.id, rn);
+              }
+            } else {
+              mergedById.set(cur.id, cur);
+            }
+            if (diskPath && isDesktopRuntime() && activeWs?.storageKind === "local-folder") {
+              scheduleDiskNoteSave(diskPath, cur, {
+                workspaceId: expectedWsId,
+                getContext: get,
+              });
+            }
+          }
+        }
+        const finalNotes = Array.from(mergedById.values());
+        committedNotesCount = finalNotes.length;
+
+        const boardRec = reconcileConcurrentBoards(nextBoards, preDiskBoards, s.canvasBoards);
+        if (boardRec.mutated) {
+          phaseCMutation = true;
+          if (diskPath && isDesktopRuntime() && activeWs?.storageKind === "local-folder") {
+            scheduleDiskBoardsSave(
+              diskPath,
+              boardRec.boards,
+              s.activeCanvasBoardId,
+              { workspaceId: expectedWsId, getContext: get }
+            );
+          }
+        }
+        const finalActiveBoardId =
+          s.activeCanvasBoardId !== preDiskActiveBoardId &&
+          boardRec.boards.some((b) => b.id === s.activeCanvasBoardId)
+            ? s.activeCanvasBoardId
+            : boardRec.boards.some((b) => b.id === activeBoard?.id)
+            ? activeBoard!.id
+            : boardRec.boards[0]?.id ?? s.activeCanvasBoardId;
+        const finalActiveBoard =
+          boardRec.boards.find((b) => b.id === finalActiveBoardId) ?? boardRec.boards[0];
+
+        const colRec = reconcileConcurrentCollections(
+          nextCollections,
+          preDiskCollections,
+          s.savedCollections
+        );
+        if (colRec.mutated) {
+          phaseCMutation = true;
+          if (diskPath && isDesktopRuntime() && activeWs?.storageKind === "local-folder") {
+            scheduleDiskCollectionsSave(diskPath, colRec.collections, {
+              workspaceId: expectedWsId,
+              getContext: get,
+            });
+          }
+        }
+
+        const sFolderSet = new Set(s.folders);
+        const addedPhaseCFolders = s.folders.filter((f) => !preDiskFolderSet.has(f));
+        const removedPhaseCFolders = new Set(
+          preDiskState.folders.filter((f) => !sFolderSet.has(f))
+        );
+        if (addedPhaseCFolders.length > 0 || removedPhaseCFolders.size > 0) {
+          phaseCMutation = true;
+        }
+        const finalFolders = expandFolderAncestors([
+          ...nextFolders.filter((f) => !removedPhaseCFolders.has(f)),
+          ...addedPhaseCFolders,
+          ...finalNotes.map((n) => n.folder),
+        ]);
+
+        const liveLocalAttachments = remoteOverridesLocalReset
+          ? s.attachments.filter((a) => a.createdAt > remoteResetAt)
+          : s.attachments;
+        const livePaths = new Set(liveLocalAttachments.map((a) => a.relPath));
+        const liveHashes = new Set(liveLocalAttachments.map((a) => a.hash));
+        const combinedAttachments = [...liveLocalAttachments];
+        for (const dlAtt of downloadedRemoteAttachments) {
+          if (
+            !livePaths.has(dlAtt.relPath) &&
+            !liveHashes.has(dlAtt.hash) &&
+            !prePruneAttPathSet.has(dlAtt.relPath)
+          ) {
+            combinedAttachments.unshift(dlAtt);
+            livePaths.add(dlAtt.relPath);
+            liveHashes.add(dlAtt.hash);
+          }
+        }
+        const finalAttachments = remoteIsPreLocalReset
+          ? combinedAttachments
+          : mergeAttachmentPins(combinedAttachments, payload.attachments);
+
+        const concurrentDeltas = Math.max(0, s.sync.pendingDeltas - startPendingDeltas);
+        const hasConcurrentLocalEdits = concurrentDeltas > 0 || phaseCMutation;
+        const remainingDeltas = hasConcurrentLocalEdits ? Math.max(1, concurrentDeltas) : 0;
+
+        const liveFinal = selectLiveNotes(finalNotes);
+        const keepActiveNote = liveFinal.some((n) => n.id === s.activeNoteId);
         const nextActiveNoteId = keepActiveNote
           ? s.activeNoteId
-          : liveMerged[0]?.id ?? merged[0]?.id ?? "";
+          : liveFinal[0]?.id ?? finalNotes[0]?.id ?? "";
+
+        const nextWsList = updatedWsList.map((w) =>
+          w.id === expectedWsId ? { ...w, deletedNotes: finalDeleted } : w
+        );
+
         return {
-          workspaces: updatedWsList,
-          notes: merged,
-          deletedNotes: mergedDeleted,
-          folders: nextFolders,
-          attachments: mergedAttachments,
-          canvasBoards: nextBoards,
-          activeCanvasBoardId: activeBoard?.id ?? s.activeCanvasBoardId,
-          canvasNodes: activeBoard?.nodes ?? payload.canvasNodes ?? s.canvasNodes,
-          canvasEdges: activeBoard?.edges ?? payload.canvasEdges ?? s.canvasEdges,
-          savedCollections: nextCollections,
+          workspaces: nextWsList,
+          notes: finalNotes,
+          deletedNotes: finalDeleted,
+          resetAt: latestResetAt > 0 ? latestResetAt : null,
+          folders: finalFolders,
+          attachments: finalAttachments,
+          canvasBoards: boardRec.boards,
+          activeCanvasBoardId: finalActiveBoardId,
+          canvasNodes:
+            finalActiveBoard?.nodes ??
+            (remoteIsPreLocalReset ? s.canvasNodes : payload.canvasNodes ?? s.canvasNodes),
+          canvasEdges:
+            finalActiveBoard?.edges ??
+            (remoteIsPreLocalReset ? s.canvasEdges : payload.canvasEdges ?? s.canvasEdges),
+          savedCollections: colRec.collections,
           activeNoteId: nextActiveNoteId,
           sync: {
             ...s.sync,
-            status: "synced",
-            pendingDeltas: 0,
+            status: remainingDeltas > 0 ? "local" : "synced",
+            pendingDeltas: remainingDeltas,
             lastSyncedAt: syncedAt,
             googleConnected: true,
             passphraseConfigured: hasPass,
@@ -549,7 +1209,22 @@ export function createSyncSlice(
           },
         };
       });
+      await persistMergedAttachmentPins(
+        expectedWsId,
+        diskPath,
+        activeWs?.storageKind,
+        get().attachments
+      );
+      if (isStaleSyncContext(expectedWsId, startGen, latestResetAt)) {
+        return {
+          ok: false,
+          message: "Workspace changed or reset during sync; aborted pull.",
+        };
+      }
       persistActiveWorkspaceSnapshot(get());
+      if (get().sync.pendingDeltas > 0 && canAutoSync(get())) {
+        scheduleAutoPush(get, 1500);
+      }
 
       const extras = [
         pulledBlobs > 0 ? `${pulledBlobs} media file(s)` : "",
@@ -560,9 +1235,16 @@ export function createSyncSlice(
         .join(", ");
       return {
         ok: true,
-        message: `Merged ${merged.length} notes from Google Drive${extras ? ` (${extras})` : ""}.`,
+        message: `Merged ${committedNotesCount} notes from Google Drive${extras ? ` (${extras})` : ""}.`,
       };
     } catch (err) {
+      const staleOnErr = abortIfStale(
+        expectedWsId,
+        startGen,
+        startResetAt,
+        "Workspace changed or reset during sync; aborted pull."
+      );
+      if (staleOnErr) return staleOnErr;
       const msg = err instanceof Error ? err.message : "Decryption or Drive pull failed";
       const isPassErr =
         err instanceof PassphraseRequiredError || err instanceof WrongPassphraseError;
@@ -675,64 +1357,131 @@ export function createSyncSlice(
           message: "Unlock with your current vault password first before removing it.",
         };
       }
+      const entryWsId = start.activeWorkspaceId;
+      const entryGen = getWorkspaceGen();
       return runSerializedSync("manual", get, async () => {
-        const expectedWsId = get().activeWorkspaceId;
+        const startState = get();
+        if (startState.activeWorkspaceId !== entryWsId || getWorkspaceGen() !== entryGen) {
+          return { ok: false, message: "Workspace changed or reset during sync; aborted." };
+        }
+        const expectedWsId = startState.activeWorkspaceId;
+        const startGen = getWorkspaceGen();
+        const startResetAt = startState.resetAt ?? 0;
         set((s) => ({ sync: { ...s.sync, status: "syncing", lastError: undefined } }));
         try {
           const activeWs = get().workspaces.find((w) => w.id === expectedWsId);
           const remote = await runDriveOpWithRefresh(set, get, (tk) =>
             pullVaultFromDrive<SyncPayload>(tk, currentPass, expectedWsId)
           );
-          if (get().activeWorkspaceId !== expectedWsId) {
-            set((s) => ({ sync: { ...s.sync, status: "local" } }));
-            return { ok: false, message: "Workspace changed during sync; aborted." };
-          }
+          const staleAfterPull = abortIfStale(
+            expectedWsId,
+            startGen,
+            startResetAt,
+            "Workspace changed or reset during sync; aborted."
+          );
+          if (staleAfterPull) return staleAfterPull;
 
           const latestState = get();
-          let pushNotes = latestState.notes;
-          let pushBoards = latestState.canvasBoards;
+          const {
+            localResetAt,
+            remoteResetAt,
+            effectiveResetAt,
+            remoteIsPreLocalReset,
+            remoteOverridesLocalReset,
+          } = resolveResetMergePolicy(latestState.resetAt, remote?.payload?.resetAt);
+
+          let pushNotes = remoteOverridesLocalReset
+            ? latestState.notes.filter((n) => n.updatedAt > remoteResetAt)
+            : latestState.notes;
+          let pushBoards = remoteOverridesLocalReset
+            ? latestState.canvasBoards.filter((lb) => (lb.updatedAt ?? 0) > remoteResetAt)
+            : latestState.canvasBoards;
           const pushActiveBoardId = latestState.activeCanvasBoardId;
           let pushCollections = latestState.savedCollections;
           let pushFolders = latestState.folders;
           const pushDeleted: Record<string, number> = { ...latestState.deletedNotes };
 
           if (remote?.payload && Array.isArray(remote.payload.notes)) {
-            if (remote.payload.deletedNotes) {
+            if (!remoteIsPreLocalReset && remote.payload.deletedNotes) {
               for (const [id, ts] of Object.entries(remote.payload.deletedNotes)) {
                 pushDeleted[id] = Math.max(pushDeleted[id] ?? 0, ts);
               }
             }
+            const remoteNotesForMerge = remoteIsPreLocalReset ? [] : remote.payload.notes;
             const res = mergeNotesSafely(
-              latestState.notes,
-              remote.payload.notes,
+              pushNotes,
+              remoteNotesForMerge,
               latestState.sync.lastSyncedAt,
-              pushDeleted
+              pushDeleted,
+              effectiveResetAt > 0 ? effectiveResetAt : null
             );
             pushNotes = res.merged.filter((n) => {
-              const rDel = remote.payload.deletedNotes?.[n.id];
+              if (remoteOverridesLocalReset && n.updatedAt <= remoteResetAt) {
+                return false;
+              }
+              const rDel = remoteIsPreLocalReset
+                ? undefined
+                : remote.payload.deletedNotes?.[n.id];
               if (!rDel) return true;
               const localChangedAfterSync =
                 (latestState.sync.lastSyncedAt ?? 0) > 0 &&
                 n.updatedAt > (latestState.sync.lastSyncedAt ?? 0);
               return localChangedAfterSync || n.updatedAt > rDel;
             });
-            pushBoards = mergeCanvasBoardsSafely(
-              latestState.canvasBoards,
-              remote.payload.canvasBoards
-            );
-            pushCollections = mergeCollectionsSafely(
-              latestState.savedCollections,
-              remote.payload.savedCollections
-            );
-            pushFolders = expandFolderAncestors([
-              ...latestState.folders,
-              ...(remote.payload.folders ?? []),
-              ...pushNotes.map((n) => n.folder),
-            ]);
+            const eligibleRemoteBoards = remoteIsPreLocalReset
+              ? []
+              : (remote.payload.canvasBoards ?? []).filter(
+                  (rb) => (rb.updatedAt ?? 0) > effectiveResetAt
+                );
+            pushBoards = mergeCanvasBoardsSafely(pushBoards, eligibleRemoteBoards);
+            if (remoteIsPreLocalReset) {
+              pushCollections = latestState.savedCollections;
+              pushFolders = expandFolderAncestors([
+                ...latestState.folders,
+                ...pushNotes.map((n) => n.folder),
+              ]);
+            } else if (remoteOverridesLocalReset) {
+              pushCollections =
+                remote.payload.savedCollections && remote.payload.savedCollections.length > 0
+                  ? remote.payload.savedCollections
+                  : makeDefaultCollections();
+              pushFolders = expandFolderAncestors([
+                ...(remote.payload.folders ?? ["Inbox"]),
+                ...pushNotes.map((n) => n.folder),
+              ]);
+            } else {
+              pushCollections = mergeCollectionsSafely(
+                latestState.savedCollections,
+                remote.payload.savedCollections
+              );
+              pushFolders = expandFolderAncestors([
+                ...latestState.folders,
+                ...(remote.payload.folders ?? []),
+                ...pushNotes.map((n) => n.folder),
+              ]);
+            }
           }
 
           const diskPath = latestState.diskVaultPath;
-          for (const att of latestState.attachments) {
+          const keptAttachments = await prunePreResetAttachments(
+            expectedWsId,
+            diskPath,
+            activeWs?.storageKind,
+            latestState.attachments,
+            remoteResetAt,
+            localResetAt,
+            () => isStaleSyncContext(expectedWsId, startGen, startResetAt)
+          );
+          const staleAfterPrune = abortIfStale(
+            expectedWsId,
+            startGen,
+            startResetAt,
+            "Workspace changed or reset during sync; aborted."
+          );
+          if (staleAfterPrune) return staleAfterPrune;
+
+          for (const att of keptAttachments) {
+            if (isStaleSyncContext(expectedWsId, startGen, startResetAt)) break;
             let bytes: Uint8Array | null = null;
             if (isDesktopRuntime() && diskPath && activeWs?.storageKind === "local-folder") {
               bytes = await readDiskAttachmentBytes(diskPath, att.relPath).catch(() => null);
@@ -740,12 +1489,26 @@ export function createSyncSlice(
               const blob = await idbGetAttachmentBlob(expectedWsId, att.relPath).catch(() => null);
               if (blob) bytes = new Uint8Array(await blob.arrayBuffer());
             }
+            if (isStaleSyncContext(expectedWsId, startGen, startResetAt)) break;
             if (bytes) {
               await runDriveOpWithRefresh(set, get, (tk) =>
                 pushBlobToDrive(tk, att.hash, bytes!, "", { forceOverwrite: true })
               );
+              if (isStaleSyncContext(expectedWsId, startGen, startResetAt)) break;
             }
           }
+
+          const staleAfterBlobs = abortIfStale(
+            expectedWsId,
+            startGen,
+            startResetAt,
+            "Workspace changed or reset during sync; aborted."
+          );
+          if (staleAfterBlobs) return staleAfterBlobs;
+
+          const mergedAttachments = remoteIsPreLocalReset
+            ? keptAttachments
+            : mergeAttachmentPins(keptAttachments, remote?.payload?.attachments);
 
           const activeBoard =
             pushBoards.find((b) => b.id === pushActiveBoardId) ?? pushBoards[0];
@@ -755,18 +1518,35 @@ export function createSyncSlice(
             notes: pushNotes,
             folders: pushFolders,
             deletedNotes: pushDeleted,
+            resetAt: effectiveResetAt > 0 ? effectiveResetAt : null,
             canvasBoards: pushBoards,
             activeCanvasBoardId: activeBoard?.id ?? pushActiveBoardId,
             canvasNodes: activeBoard?.nodes ?? latestState.canvasNodes,
             canvasEdges: activeBoard?.edges ?? latestState.canvasEdges,
             savedCollections: pushCollections,
-            attachments: latestState.attachments,
+            attachments: mergedAttachments,
             exportedAt: syncedAt,
           };
           const envelope = await packVaultEnvelope(payload, "");
+          const staleBeforeUpload = abortIfStale(
+            expectedWsId,
+            startGen,
+            startResetAt,
+            "Workspace changed or reset during sync; aborted."
+          );
+          if (staleBeforeUpload) return staleBeforeUpload;
+
           const pushed = await runDriveOpWithRefresh(set, get, (tk) =>
             pushVaultSnapshotToDrive(tk, envelope, expectedWsId)
           );
+          const staleAfterUpload = abortIfStale(
+            expectedWsId,
+            startGen,
+            startResetAt,
+            "Workspace changed or reset during sync; aborted."
+          );
+          if (staleAfterUpload) return staleAfterUpload;
+
           if (pushed.modifiedTime) {
             lastRemoteModifiedByWs.set(expectedWsId, pushed.modifiedTime);
           }
@@ -775,7 +1555,12 @@ export function createSyncSlice(
           const updatedWsList = activeWs
             ? latestState.workspaces.map((w) =>
                 w.id === expectedWsId
-                  ? { ...w, lastSyncedAt: syncedAt, deletedNotes: pushDeleted }
+                  ? {
+                      ...w,
+                      lastSyncedAt: syncedAt,
+                      deletedNotes: pushDeleted,
+                      resetAt: effectiveResetAt > 0 ? effectiveResetAt : null,
+                    }
                   : w
               )
             : latestState.workspaces;
@@ -783,16 +1568,38 @@ export function createSyncSlice(
           if (updatedWsRecord) {
             if (isDesktopRuntime() && diskPath && activeWs?.storageKind === "local-folder") {
               await saveDiskWorkspaceMeta(diskPath, updatedWsRecord).catch(() => {});
+              const staleAfterMetaSave = abortIfStale(
+                expectedWsId,
+                startGen,
+                startResetAt,
+                "Workspace changed or reset during sync; aborted."
+              );
+              if (staleAfterMetaSave) return staleAfterMetaSave;
               await upsertDesktopWorkspace(updatedWsRecord).catch(() => {});
             } else {
               await idbPutWorkspaceRecord(updatedWsRecord).catch(() => {});
             }
           }
 
+          const staleBeforeCommit = abortIfStale(
+            expectedWsId,
+            startGen,
+            startResetAt,
+            "Workspace changed or reset during sync; aborted."
+          );
+          if (staleBeforeCommit) return staleBeforeCommit;
+
           set((s) => ({
             workspaces: updatedWsList,
             notes: pushNotes,
             deletedNotes: pushDeleted,
+            resetAt: effectiveResetAt > 0 ? effectiveResetAt : null,
+            attachments: mergeAttachmentPins(
+              remoteOverridesLocalReset
+                ? s.attachments.filter((a) => a.createdAt > remoteResetAt)
+                : s.attachments,
+              mergedAttachments
+            ),
             folders: pushFolders,
             canvasBoards: pushBoards,
             activeCanvasBoardId: activeBoard?.id ?? s.activeCanvasBoardId,
@@ -812,12 +1619,28 @@ export function createSyncSlice(
               lastError: undefined,
             },
           }));
+          await persistMergedAttachmentPins(
+            expectedWsId,
+            diskPath,
+            activeWs?.storageKind,
+            get().attachments
+          );
+          if (isStaleSyncContext(expectedWsId, startGen, effectiveResetAt)) {
+            return { ok: false, message: "Workspace changed or reset during sync; aborted." };
+          }
           persistActiveWorkspaceSnapshot(get());
           return {
             ok: true,
             message: "Password removed. Automatic Google Drive sync is active.",
           };
         } catch (err) {
+          const staleOnErr = abortIfStale(
+            expectedWsId,
+            startGen,
+            startResetAt,
+            "Workspace changed or reset during sync; aborted."
+          );
+          if (staleOnErr) return staleOnErr;
           const msg = err instanceof Error ? err.message : "Failed to remove sync password";
           const isPassErr =
             err instanceof PassphraseRequiredError || err instanceof WrongPassphraseError;
@@ -890,6 +1713,8 @@ export function createSyncSlice(
           return { ok: false, message: "Offline mode is enabled.", skipped: true };
         }
         const wsId = cur.activeWorkspaceId;
+        const startGen = getWorkspaceGen();
+        const startResetAt = cur.resetAt ?? 0;
         if (cur.sync.pendingDeltas > 0) {
           return executePushToGoogleDrive();
         }
@@ -899,8 +1724,8 @@ export function createSyncSlice(
           const meta = await runDriveOpWithRefresh(set, get, (tk) =>
             getRemoteWorkspaceSyncMeta(tk, wsId)
           );
-          if (get().activeWorkspaceId !== wsId) {
-            return { ok: false, message: "Workspace changed during sync.", skipped: true };
+          if (isStaleSyncContext(wsId, startGen, startResetAt)) {
+            return { ok: false, message: "Workspace changed or reset during sync.", skipped: true };
           }
           if (!meta.fileId) {
             return executePushToGoogleDrive();
@@ -922,6 +1747,9 @@ export function createSyncSlice(
           }
           return executePullFromGoogleDrive();
         } catch (err) {
+          if (isStaleSyncContext(wsId, startGen, startResetAt)) {
+            return { ok: false, message: "Workspace changed or reset during sync.", skipped: true };
+          }
           const msg = err instanceof Error ? err.message : "Google Drive sync check failed";
           set((s) => ({ sync: { ...s.sync, status: "error", lastError: msg } }));
           return { ok: false, message: msg };
@@ -943,6 +1771,7 @@ export function createSyncSlice(
         notes,
         folders,
         deletedNotes,
+        resetAt,
         canvasBoards,
         activeCanvasBoardId,
         canvasNodes,
@@ -955,6 +1784,7 @@ export function createSyncSlice(
         notes,
         folders,
         deletedNotes,
+        resetAt,
         canvasBoards,
         activeCanvasBoardId,
         canvasNodes,
@@ -971,9 +1801,14 @@ export function createSyncSlice(
       if (!payload || !Array.isArray(payload.notes) || payload.notes.length === 0) {
         throw new Error("Decrypted backup contains no valid notes.");
       }
+      cancelAutoPushTimer();
+      clearAutoPushQueued();
       await flushAllPendingWrites();
+      bumpWorkspaceGen();
       const state = get();
-      const activeWs = state.workspaces.find((w) => w.id === state.activeWorkspaceId);
+      const expectedWsId = state.activeWorkspaceId;
+      const expectedGen = getWorkspaceGen();
+      const activeWs = state.workspaces.find((w) => w.id === expectedWsId);
       const nextBoards = dedupeCanvasBoards(
         payload.canvasBoards && payload.canvasBoards.length > 0
           ? payload.canvasBoards
@@ -987,24 +1822,46 @@ export function createSyncSlice(
         ...payload.notes.map((n) => n.folder),
       ]);
 
+      const backupByPath = new Map((payload.attachments ?? []).map((a) => [a.relPath, a]));
+      const backupByHash = new Map((payload.attachments ?? []).map((a) => [a.hash, a]));
+      const restoreTs = Date.now();
+      const nextAttachments = state.attachments.map((att) => {
+        const b = backupByPath.get(att.relPath) ?? (att.hash ? backupByHash.get(att.hash) : undefined);
+        if (!b) return att;
+        return {
+          ...att,
+          pinned: Boolean(b.pinned),
+          pinUpdatedAt:
+            typeof b.pinUpdatedAt === "number" && Number.isFinite(b.pinUpdatedAt)
+              ? Math.max(b.pinUpdatedAt, restoreTs)
+              : restoreTs,
+        };
+      });
+
       if (state.diskVaultPath && isDesktopRuntime() && activeWs?.storageKind === "local-folder") {
         for (const oldNote of state.notes) {
+          if (get().activeWorkspaceId !== expectedWsId || getWorkspaceGen() !== expectedGen) return;
           const rel = noteDiskPathMap.get(oldNote.id) ?? computeNoteRelPath(oldNote.folder, oldNote.title);
           noteDiskPathMap.delete(oldNote.id);
           await deleteDiskNote(state.diskVaultPath, rel).catch(() => {});
         }
         for (const importedNote of payload.notes) {
+          if (get().activeWorkspaceId !== expectedWsId || getWorkspaceGen() !== expectedGen) return;
           const rel = await saveDiskNote(state.diskVaultPath, importedNote);
           noteDiskPathMap.set(importedNote.id, rel);
         }
+        if (get().activeWorkspaceId !== expectedWsId || getWorkspaceGen() !== expectedGen) return;
         await saveDiskBoards(state.diskVaultPath, nextBoards).catch(() => {});
         await saveDiskCollections(state.diskVaultPath, nextCollections).catch(() => {});
       }
 
+      if (get().activeWorkspaceId !== expectedWsId || getWorkspaceGen() !== expectedGen) return;
       set((s) => ({
         notes: payload.notes,
         deletedNotes: payload.deletedNotes ?? {},
+        resetAt: payload.resetAt ?? null,
         folders: nextFolders,
+        attachments: nextAttachments,
         canvasBoards: nextBoards,
         activeCanvasBoardId: activeBoard?.id ?? s.activeCanvasBoardId,
         canvasNodes: activeBoard?.nodes ?? payload.canvasNodes ?? s.canvasNodes,
@@ -1012,6 +1869,13 @@ export function createSyncSlice(
         savedCollections: nextCollections,
         activeNoteId: selectLiveNotes(payload.notes)[0]?.id ?? payload.notes[0].id,
       }));
+      await persistMergedAttachmentPins(
+        expectedWsId,
+        state.diskVaultPath,
+        activeWs?.storageKind,
+        nextAttachments
+      );
+      if (get().activeWorkspaceId !== expectedWsId || getWorkspaceGen() !== expectedGen) return;
       persistActiveWorkspaceSnapshot(get());
       get().markDirty();
     },

@@ -13,11 +13,13 @@ import {
   X,
 } from "lucide-react";
 import { extractWikilinks } from "../lib/markdown";
+import { useLoreweftPaneActive } from "../lib/paneActiveContext";
 import { getLoreweftPortalTarget } from "../lib/portalHost";
 import { STATUS_ORDER, useVaultStore } from "../store/useVaultStore";
 import type { NoteStatus, SavedCollection } from "../types/vault";
 
 export function CollectionsView() {
+  const isPaneActive = useLoreweftPaneActive();
   const {
     notes,
     folders,
@@ -68,13 +70,17 @@ export function CollectionsView() {
       setConfirmDeleteCol(null);
       setRenamingColId(null);
     };
-    window.addEventListener("keydown", onKey);
+    if (isPaneActive) {
+      window.addEventListener("keydown", onKey);
+    }
     window.addEventListener("loreweft:back", onBack);
     return () => {
-      window.removeEventListener("keydown", onKey);
+      if (isPaneActive) {
+        window.removeEventListener("keydown", onKey);
+      }
       window.removeEventListener("loreweft:back", onBack);
     };
-  }, [confirmDeleteCol, renamingColId]);
+  }, [isPaneActive, confirmDeleteCol, renamingColId]);
 
   const statusLabel: Record<NoteStatus, string> = {
     backlog: "Backlog",
@@ -606,6 +612,7 @@ export function CollectionsView() {
         createPortal(
           <div className="lw-modal-backdrop" onClick={() => setConfirmDeleteCol(null)}>
             <div className="lw-modal-card" style={{ maxWidth: 400 }} onClick={(e) => e.stopPropagation()}>
+              <div className="lw-sheet-handle" aria-hidden="true" />
               <div className="lw-modal-title">Remove Saved Collection?</div>
               <p className="lw-modal-copy">
                 Delete saved view <strong>{confirmDeleteCol.name}</strong>? Your underlying notes will not be modified.

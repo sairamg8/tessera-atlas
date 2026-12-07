@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { TesseraItem, TimeFilter, Workspace } from "@tessera/core";
-import { ALL_WORKSPACES_ID, matchesTimeFilter } from "@tessera/core";
+import { ALL_WORKSPACES_ID, matchesTimeFilter, normalizeIsoDate } from "@tessera/core";
 import { Calendar, ChevronDown, Layers } from "lucide-react";
+import { useLocalDayKey } from "../hooks/useLocalDayKey";
 
 interface WorkspaceTabsProps {
   workspaces: Workspace[];
@@ -77,8 +78,10 @@ export function WorkspaceTabs({
             : { id: ALL_WORKSPACES_ID, icon: "🌐", name: "All Workspaces", count: activeItems.length };
         })();
 
-  const currentTimeLabel = selectedDateIso
-    ? selectedDateIso
+  const dayKey = useLocalDayKey();
+  const activeDateIso = normalizeIsoDate(selectedDateIso, dayKey);
+  const currentTimeLabel = activeDateIso
+    ? activeDateIso
     : (TIME_OPTIONS.find((t) => t.key === timeFilter)?.label ?? "Today");
   const scopedItems =
     activeWorkspaceId === ALL_WORKSPACES_ID
@@ -179,18 +182,19 @@ export function WorkspaceTabs({
                 </div>
                 {TIME_OPTIONS.map((opt) => {
                   const optCount = scopedItems.filter((i) => matchesTimeFilter(i, opt.key)).length;
+                  const isActiveOption = !activeDateIso && timeFilter === opt.key;
                   return (
                     <button
                       key={opt.key}
                       type="button"
-                      className={`ws-switch-item ${timeFilter === opt.key ? "active" : ""}`}
+                      className={`ws-switch-item ${isActiveOption ? "active" : ""}`}
                       onClick={() => {
                         onSelectTimeFilter(opt.key);
                         setTimeOpen(false);
                       }}
                     >
                       <span>{opt.label}</span>
-                      <span className="ws-count">{optCount}{timeFilter === opt.key ? " ✓" : ""}</span>
+                      <span className="ws-count">{optCount}{isActiveOption ? " ✓" : ""}</span>
                     </button>
                   );
                 })}
@@ -199,14 +203,16 @@ export function WorkspaceTabs({
           </div>
         )}
 
-        {showTimeRibbon && selectedDateIso && onClearDateFilter && (
+        {showTimeRibbon && activeDateIso && onClearDateFilter && (
           <button
             type="button"
-            className="ws-tab"
+            className="ws-tab ws-date-clear-btn"
             onClick={onClearDateFilter}
-            title="Clear selected Focus Activity date filter"
+            aria-label={`Clear date filter ${activeDateIso}`}
+            title={`Clear selected Focus Activity date (${activeDateIso})`}
           >
-            <span>Date: {selectedDateIso} ×</span>
+            <span className="ws-date-clear-label">Clear</span>
+            <span aria-hidden="true">×</span>
           </button>
         )}
 

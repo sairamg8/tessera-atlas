@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Flame } from "lucide-react";
 import type { FocusSession } from "@tessera/core";
-import { buildFocusHeatmap } from "@tessera/core";
+import { buildFocusHeatmap, normalizeIsoDate } from "@tessera/core";
 import { useLocalDayKey } from "../hooks/useLocalDayKey";
 import { FocusDateViewBar } from "./FocusDateViewBar";
 
@@ -37,10 +37,11 @@ export function FocusHeatmapCard({
   const scrollRef = useRef<HTMLDivElement>(null);
   const [uncontrolledDateIso, setUncontrolledDateIso] = useState<string | null>(null);
   const isControlled = selectedDateIso !== undefined;
-  const activeDateIso = isControlled ? selectedDateIso : uncontrolledDateIso;
+  const activeDateIso = normalizeIsoDate(isControlled ? selectedDateIso : uncontrolledDateIso, dayKey);
   const setDateIso = (next: string | null) => {
-    if (!isControlled) setUncontrolledDateIso(next);
-    onSelectDate?.(next);
+    const normalized = next === null ? null : normalizeIsoDate(next, dayKey);
+    if (!isControlled) setUncontrolledDateIso(normalized);
+    onSelectDate?.(normalized);
   };
   const grid = useMemo(() => buildFocusHeatmap(sessions, { weeks: HEATMAP_WEEKS }), [sessions, dayKey]);
   const todayMin = grid.days[grid.days.length - 1]?.minutes ?? 0;

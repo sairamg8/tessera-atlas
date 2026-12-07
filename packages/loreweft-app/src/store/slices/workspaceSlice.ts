@@ -1,4 +1,4 @@
-import { revokeWorkspaceObjectUrls } from "../../lib/assetResolver";
+import { revokeWorkspaceObjectUrls } from "../../lib/assetResolver.ts";
 import {
   idbDeleteAttachment,
   idbDeleteWorkspaceRecord,
@@ -7,7 +7,7 @@ import {
   idbListWorkspaceRecords,
   idbPutWorkspace,
   idbPutWorkspaceRecord,
-} from "../../lib/indexedDbStorage";
+} from "../../lib/indexedDbStorage.ts";
 import {
   computeNoteRelPath,
   createSandboxWorkspacePath,
@@ -24,6 +24,7 @@ import {
   pickVaultFolder,
   removeDesktopWorkspace,
   revealPathInOs,
+  saveDiskAttachmentsMeta,
   saveDiskBoards,
   saveDiskCanvas,
   saveDiskCheckpoints,
@@ -31,35 +32,47 @@ import {
   saveDiskNote,
   saveDiskWorkspaceMeta,
   upsertDesktopWorkspace,
-} from "../../lib/nativeVault";
-import type { NoteCheckpoint, VaultNote, WorkspaceRecord } from "../../types/vault";
+} from "../../lib/nativeVault.ts";
+import type { NoteCheckpoint, VaultNote, WorkspaceRecord } from "../../types/vault.ts";
 import {
   DEFAULT_WORKSPACE,
   DEMO_CANVAS_EDGE_IDS,
   DEMO_CANVAS_NODE_IDS,
   makeDefaultBoard,
   makeDefaultCollections,
-} from "../vaultConstants";
+} from "../vaultConstants.ts";
 import {
+  buildSnapshotFromState,
   dedupeCanvasBoards,
   expandFolderAncestors,
   isDemoNoteItem,
   makeBlankNote,
+  mergeAttachmentPins,
+  mergeDeletedNotesMaps,
+  mergeWorkspaceManifestRecord,
+  nextPostResetTimestamp,
   parseBoardsFromDisk,
   parseCollectionsFromDisk,
   selectLiveNotes,
   uid,
-} from "../vaultHelpers";
+} from "../vaultHelpers.ts";
 import {
   bumpWorkspaceGen,
   clearPendingIdbSnapshotForWorkspace,
   flushAllPendingWrites,
+  getWorkspaceGen,
   noteDiskPathMap,
   noteWriteChains,
   persistActiveWorkspaceSnapshot,
-} from "../vaultPersistence";
-import type { VaultGet, VaultSet, VaultStore } from "../vaultTypes";
-import { canAutoSync, cancelAutoPushTimer, clearAutoPushQueued } from "./syncHelpers";
+} from "../vaultPersistence.ts";
+import type { VaultGet, VaultSet, VaultStore } from "../vaultTypes.ts";
+import {
+  canAutoSync,
+  cancelAutoPushTimer,
+  clearAutoPushQueued,
+  lastRemoteModifiedByWs,
+  lastSyncCheckByWs,
+} from "./syncHelpers.ts";
 
 export function createWorkspaceSlice(
   set: VaultSet,
@@ -79,6 +92,8 @@ export function createWorkspaceSlice(
   | "resetActiveWorkspaceToBlank"
   | "factoryResetAllWorkspaces"
 > {
+  let switchWorkspaceSeq = 0;
+
   return {
     initWorkspaces: async () => {
       set((s) => ({
@@ -122,8 +137,12 @@ export function createWorkspaceSlice(
         }
         set({ workspacesReady: true });
         if (connected && canAutoSync(get())) {
+          const initWsId = get().activeWorkspaceId;
+          const initGen = getWorkspaceGen();
           setTimeout(() => {
-            void get().syncWithGoogleDrive("startup");
+            if (get().activeWorkspaceId === initWsId && getWorkspaceGen() === initGen) {
+              void get().syncWithGoogleDrive("startup");
+            }
           }, 800);
         }
         return;
@@ -314,6 +333,9 @@ export function createWorkspaceSlice(
                 pinned: Boolean(parsed.pinned),
                 createdAt: parsed.createdAt || Date.now(),
                 lastOpenedAt: Date.now(),
+                ...(parsed.lastSyncedAt !== undefined ? { lastSyncedAt: parsed.lastSyncedAt } : {}),
+                ...(parsed.deletedNotes ? { deletedNotes: parsed.deletedNotes } : {}),
+                ...(parsed.resetAt !== undefined ? { resetAt: parsed.resetAt } : {}),
               };
             }
           } catch {
@@ -359,11 +381,17 @@ export function createWorkspaceSlice(
         return { ok: false, message: "Workspace not found." };
       }
 
-      const prevWsId = get().activeWorkspaceId;
+      const seq = ++switchWorkspaceSeq;
       cancelAutoPushTimer();
       clearAutoPushQueued();
       await flushAllPendingWrites();
-      bumpWorkspaceGen();
+      if (seq !== switchWorkspaceSeq) {
+        return { ok: false, message: "Workspace switch superseded." };
+      }
+
+      const prevWsId = get().activeWorkspaceId;
+      const switchGen = bumpWorkspaceGen();
+      const isSuperseded = () => seq !== switchWorkspaceSeq || getWorkspaceGen() !== switchGen;
       if (prevWsId !== workspaceId) {
         revokeWorkspaceObjectUrls(prevWsId);
       }
@@ -378,6 +406,10 @@ export function createWorkspaceSlice(
       try {
         if (target.storageKind === "local-folder" && target.path && isDesktopRuntime()) {
           const snap = await openDiskVault(target.path, target.attachmentsDir || "Assets");
+          if (isSuperseded()) {
+            return { ok: false, message: "Workspace switch superseded." };
+          }
+          const mergedRecord = mergeWorkspaceManifestRecord(updatedRecord, snap.manifestJson);
 
           const loadedNotes: VaultNote[] = snap.notes.map((dto) => {
             noteDiskPathMap.set(dto.id, dto.relPath);
@@ -397,17 +429,24 @@ export function createWorkspaceSlice(
             }
           }
 
-          await saveDiskWorkspaceMeta(target.path, updatedRecord).catch(() => {});
-          const updatedReg = await upsertDesktopWorkspace(updatedRecord);
+          await saveDiskWorkspaceMeta(target.path, mergedRecord).catch(() => {});
+          if (isSuperseded()) {
+            return { ok: false, message: "Workspace switch superseded." };
+          }
+          const updatedReg = await upsertDesktopWorkspace(mergedRecord);
+          if (isSuperseded()) {
+            return { ok: false, message: "Workspace switch superseded." };
+          }
 
           const firstLive = selectLiveNotes(loadedNotes)[0];
 
           set((s) => ({
             workspaces: updatedReg,
-            activeWorkspaceId: updatedRecord.id,
+            activeWorkspaceId: mergedRecord.id,
             diskVaultPath: target.path,
             notes: loadedNotes,
-            deletedNotes: target.deletedNotes ?? {},
+            deletedNotes: mergedRecord.deletedNotes ?? {},
+            resetAt: mergedRecord.resetAt ?? null,
             folders: expandFolderAncestors([
               ...(snap.folders ?? []),
               ...loadedNotes.map((n) => n.folder),
@@ -426,7 +465,7 @@ export function createWorkspaceSlice(
             sync: {
               ...s.sync,
               pendingDeltas: 0,
-              lastSyncedAt: target.lastSyncedAt ?? null,
+              lastSyncedAt: mergedRecord.lastSyncedAt ?? null,
               status: s.sync.offline ? "offline" : "local",
               passphraseRequired: false,
               lastError: undefined,
@@ -435,16 +474,41 @@ export function createWorkspaceSlice(
 
           if (canAutoSync(get())) {
             setTimeout(() => {
-              void get().syncWithGoogleDrive("workspace-switch");
+              if (!isSuperseded() && get().activeWorkspaceId === mergedRecord.id && canAutoSync(get())) {
+                void get().syncWithGoogleDrive("workspace-switch");
+              }
             }, 500);
           }
-          return { ok: true, message: `Switched to workspace "${updatedRecord.name}"` };
+          return { ok: true, message: `Switched to workspace "${mergedRecord.name}"` };
         }
 
         const snap = await idbGetWorkspace(target.id);
-        const attachments = await idbListAttachments(target.id);
-        await idbPutWorkspaceRecord(updatedRecord);
+        if (isSuperseded()) {
+          return { ok: false, message: "Workspace switch superseded." };
+        }
+        const rawAttachments = await idbListAttachments(target.id);
+        if (isSuperseded()) {
+          return { ok: false, message: "Workspace switch superseded." };
+        }
+        const attachments = mergeAttachmentPins(rawAttachments, snap?.attachments);
+        const mergedDeleted = mergeDeletedNotesMaps(updatedRecord.deletedNotes, snap?.deletedNotes);
+        const mergedResetAt = Math.max(updatedRecord.resetAt ?? 0, snap?.resetAt ?? 0) || null;
+        const mergedLastSyncedAt =
+          Math.max(updatedRecord.lastSyncedAt ?? 0, snap?.lastSyncedAt ?? 0) || null;
+        const finalRecord: WorkspaceRecord = {
+          ...updatedRecord,
+          ...(Object.keys(mergedDeleted).length > 0 ? { deletedNotes: mergedDeleted } : {}),
+          ...(mergedResetAt ? { resetAt: mergedResetAt } : {}),
+          ...(mergedLastSyncedAt !== null ? { lastSyncedAt: mergedLastSyncedAt } : {}),
+        };
+        await idbPutWorkspaceRecord(finalRecord);
+        if (isSuperseded()) {
+          return { ok: false, message: "Workspace switch superseded." };
+        }
         const updatedReg = await idbListWorkspaceRecords();
+        if (isSuperseded()) {
+          return { ok: false, message: "Workspace switch superseded." };
+        }
 
         const loadedNotes = snap?.notes ?? [];
         const boards = dedupeCanvasBoards(
@@ -465,10 +529,11 @@ export function createWorkspaceSlice(
 
         set((s) => ({
           workspaces: updatedReg.length > 0 ? updatedReg : s.workspaces,
-          activeWorkspaceId: updatedRecord.id,
+          activeWorkspaceId: finalRecord.id,
           diskVaultPath: null,
           notes: loadedNotes,
-          deletedNotes: snap?.deletedNotes ?? updatedRecord.deletedNotes ?? {},
+          deletedNotes: mergedDeleted,
+          resetAt: mergedResetAt,
           folders: expandFolderAncestors([
             ...(snap?.folders ?? []),
             ...loadedNotes.map((n) => n.folder),
@@ -487,7 +552,7 @@ export function createWorkspaceSlice(
           sync: {
             ...s.sync,
             pendingDeltas: 0,
-            lastSyncedAt: snap?.lastSyncedAt ?? updatedRecord.lastSyncedAt ?? null,
+            lastSyncedAt: mergedLastSyncedAt,
             status: s.sync.offline ? "offline" : "local",
             passphraseRequired: false,
             lastError: undefined,
@@ -496,10 +561,12 @@ export function createWorkspaceSlice(
 
         if (canAutoSync(get())) {
           setTimeout(() => {
-            void get().syncWithGoogleDrive("workspace-switch");
+            if (!isSuperseded() && get().activeWorkspaceId === finalRecord.id && canAutoSync(get())) {
+              void get().syncWithGoogleDrive("workspace-switch");
+            }
           }, 500);
         }
-        return { ok: true, message: `Switched to workspace "${updatedRecord.name}"` };
+        return { ok: true, message: `Switched to workspace "${finalRecord.name}"` };
       } catch (err) {
         return {
           ok: false,
@@ -559,13 +626,27 @@ export function createWorkspaceSlice(
     },
 
     deleteAllDemoData: async () => {
+      cancelAutoPushTimer();
+      clearAutoPushQueued();
       await flushAllPendingWrites();
+      const opGen = bumpWorkspaceGen();
       const state = get();
+      const expectedWsId = state.activeWorkspaceId;
+      const activeWs = state.workspaces.find((w) => w.id === state.activeWorkspaceId);
       const demoNotes = state.notes.filter(isDemoNoteItem);
       const demoNoteIdSet = new Set(demoNotes.map((n) => n.id));
       const vaultPath = state.diskVaultPath;
+      const tombstoneTs = nextPostResetTimestamp(state.resetAt);
+      const nextDeleted: Record<string, number> = { ...state.deletedNotes };
+      for (const dn of demoNotes) {
+        nextDeleted[dn.id] = Math.max(
+          nextDeleted[dn.id] ?? 0,
+          dn.updatedAt ?? 0,
+          tombstoneTs
+        );
+      }
 
-      if (vaultPath && isDesktopRuntime()) {
+      if (vaultPath && isDesktopRuntime() && activeWs?.storageKind === "local-folder") {
         for (const dn of demoNotes) {
           const rel = noteDiskPathMap.get(dn.id) ?? computeNoteRelPath(dn.folder, dn.title);
           noteDiskPathMap.delete(dn.id);
@@ -575,9 +656,13 @@ export function createWorkspaceSlice(
 
       let remainingNotes = state.notes.filter((n) => !demoNoteIdSet.has(n.id));
       if (selectLiveNotes(remainingNotes).length === 0) {
-        const blank = makeBlankNote();
+        const blank = makeBlankNote(
+          "Quick Note",
+          "Inbox",
+          nextPostResetTimestamp(state.resetAt)
+        );
         remainingNotes = [blank, ...remainingNotes];
-        if (vaultPath && isDesktopRuntime()) {
+        if (vaultPath && isDesktopRuntime() && activeWs?.storageKind === "local-folder") {
           const rel = await saveDiskNote(vaultPath, blank).catch(() =>
             computeNoteRelPath(blank.folder, blank.title)
           );
@@ -604,7 +689,13 @@ export function createWorkspaceSlice(
           });
           const nextName =
             board.id === "board_arch" && nextNodes.length === 0 ? "Main Canvas" : board.name;
-          return { ...board, name: nextName, nodes: nextNodes, edges: nextEdges, updatedAt: Date.now() };
+          return {
+            ...board,
+            name: nextName,
+            nodes: nextNodes,
+            edges: nextEdges,
+            updatedAt: nextPostResetTimestamp(state.resetAt, (board.updatedAt ?? 0) + 1),
+          };
         })
       );
 
@@ -619,16 +710,33 @@ export function createWorkspaceSlice(
         selectLiveNotes(remainingNotes)[0] ??
         remainingNotes[0];
 
-      if (vaultPath && isDesktopRuntime()) {
+      let nextWorkspaces = state.workspaces.map((w) =>
+        w.id === state.activeWorkspaceId ? { ...w, deletedNotes: nextDeleted } : w
+      );
+      const updatedWsRecord = nextWorkspaces.find((w) => w.id === state.activeWorkspaceId);
+
+      if (vaultPath && isDesktopRuntime() && activeWs?.storageKind === "local-folder") {
         await saveDiskBoards(vaultPath, nextBoards).catch(() => {});
         if (activeBoard) {
           await saveDiskCanvas(vaultPath, activeBoard.nodes, activeBoard.edges).catch(() => {});
         }
+        if (updatedWsRecord) {
+          await saveDiskWorkspaceMeta(vaultPath, updatedWsRecord).catch(() => {});
+          const reg = await upsertDesktopWorkspace(updatedWsRecord).catch(() => nextWorkspaces);
+          if (reg.length > 0) nextWorkspaces = reg;
+        }
+      } else if (updatedWsRecord) {
+        await idbPutWorkspaceRecord(updatedWsRecord).catch(() => {});
       }
 
+      if (get().activeWorkspaceId !== expectedWsId || getWorkspaceGen() !== opGen) {
+        return { removedNotes: demoNotes.length, removedCanvasItems };
+      }
       set({
+        workspaces: nextWorkspaces,
         demoDataCleared: true,
         notes: remainingNotes,
+        deletedNotes: nextDeleted,
         folders: liveFolders,
         activeNoteId: nextActiveNote?.id ?? "",
         checkpoints: nextCheckpoints,
@@ -639,17 +747,44 @@ export function createWorkspaceSlice(
         canvasHistoryFuture: [],
         activeTagFilter: null,
       });
-      persistActiveWorkspaceSnapshot(get());
+      if (activeWs?.storageKind === "browser-local" || !isDesktopRuntime() || !vaultPath) {
+        clearPendingIdbSnapshotForWorkspace(state.activeWorkspaceId);
+        await idbPutWorkspace(buildSnapshotFromState(get())).catch(() => {});
+        if (get().activeWorkspaceId !== expectedWsId || getWorkspaceGen() !== opGen) {
+          return { removedNotes: demoNotes.length, removedCanvasItems };
+        }
+      } else {
+        persistActiveWorkspaceSnapshot(get());
+      }
       get().markDirty();
 
       return { removedNotes: demoNotes.length, removedCanvasItems };
     },
 
     resetActiveWorkspaceToBlank: async () => {
+      cancelAutoPushTimer();
+      clearAutoPushQueued();
       await flushAllPendingWrites();
+      const opGen = bumpWorkspaceGen();
       const state = get();
+      const expectedWsId = state.activeWorkspaceId;
       const vaultPath = state.diskVaultPath;
       const activeWs = state.workspaces.find((w) => w.id === state.activeWorkspaceId);
+
+      const maxNoteUpdatedAt = state.notes.reduce(
+        (max, n) => Math.max(max, n.updatedAt ?? 0),
+        0
+      );
+      const resetAt = Math.max(
+        Date.now(),
+        maxNoteUpdatedAt + 1,
+        (state.sync.lastSyncedAt ?? 0) + 1,
+        (state.resetAt ?? 0) + 1
+      );
+      const nextDeleted: Record<string, number> = { ...state.deletedNotes };
+      for (const n of state.notes) {
+        nextDeleted[n.id] = Math.max(nextDeleted[n.id] ?? 0, n.updatedAt ?? 0, resetAt);
+      }
 
       if (vaultPath && isDesktopRuntime() && activeWs?.storageKind === "local-folder") {
         for (const n of state.notes) {
@@ -669,24 +804,56 @@ export function createWorkspaceSlice(
       } else {
         for (const att of state.attachments) {
           await idbDeleteAttachment(state.activeWorkspaceId, att.relPath).catch(() => {});
-          revokeWorkspaceObjectUrls(state.activeWorkspaceId);
         }
+        revokeWorkspaceObjectUrls(state.activeWorkspaceId);
       }
 
       const cleanBoard = makeDefaultBoard("board_main");
+      cleanBoard.updatedAt = resetAt;
       const cleanCollections = makeDefaultCollections();
+      const effectiveLastSyncedAt = state.sync.lastSyncedAt ?? activeWs?.lastSyncedAt ?? null;
 
-      if (vaultPath && isDesktopRuntime()) {
+      lastRemoteModifiedByWs.delete(state.activeWorkspaceId);
+      lastSyncCheckByWs.delete(state.activeWorkspaceId);
+
+      let nextWorkspaces = state.workspaces.map((w) =>
+        w.id === state.activeWorkspaceId
+          ? {
+              ...w,
+              deletedNotes: nextDeleted,
+              resetAt,
+              lastSyncedAt: effectiveLastSyncedAt,
+            }
+          : w
+      );
+      const updatedWsRecord = nextWorkspaces.find((w) => w.id === state.activeWorkspaceId);
+
+      if (vaultPath && isDesktopRuntime() && activeWs?.storageKind === "local-folder") {
         await saveDiskBoards(vaultPath, [cleanBoard]).catch(() => {});
         await saveDiskCanvas(vaultPath, [], []).catch(() => {});
         await saveDiskCollections(vaultPath, cleanCollections).catch(() => {});
         await saveDiskCheckpoints(vaultPath, []).catch(() => {});
+        await saveDiskAttachmentsMeta(vaultPath, []).catch(() => {});
+        if (updatedWsRecord) {
+          await saveDiskWorkspaceMeta(vaultPath, updatedWsRecord).catch(() => {});
+          const reg = await upsertDesktopWorkspace(updatedWsRecord).catch(() => nextWorkspaces);
+          if (reg.length > 0) nextWorkspaces = reg;
+        }
+      } else if (updatedWsRecord) {
+        await idbPutWorkspaceRecord(updatedWsRecord).catch(() => {});
       }
 
-      set({
+      if (get().activeWorkspaceId !== expectedWsId || getWorkspaceGen() !== opGen) {
+        return;
+      }
+      noteDiskPathMap.clear();
+      noteWriteChains.clear();
+      set((s) => ({
+        workspaces: nextWorkspaces,
         demoDataCleared: true,
         notes: [],
-        deletedNotes: {},
+        deletedNotes: nextDeleted,
+        resetAt,
         folders: ["Inbox"],
         activeNoteId: "",
         checkpoints: [],
@@ -699,8 +866,23 @@ export function createWorkspaceSlice(
         canvasHistoryFuture: [],
         savedCollections: cleanCollections,
         activeTagFilter: null,
-      });
-      persistActiveWorkspaceSnapshot(get());
+        sync: {
+          ...s.sync,
+          pendingDeltas: 0,
+          status: s.sync.offline ? "offline" : "local",
+          lastError: undefined,
+        },
+      }));
+
+      if (activeWs?.storageKind === "browser-local" || !isDesktopRuntime() || !vaultPath) {
+        clearPendingIdbSnapshotForWorkspace(state.activeWorkspaceId);
+        await idbPutWorkspace(buildSnapshotFromState(get())).catch(() => {});
+        if (get().activeWorkspaceId !== expectedWsId || getWorkspaceGen() !== opGen) {
+          return;
+        }
+      } else {
+        persistActiveWorkspaceSnapshot(get());
+      }
       get().markDirty();
     },
 
@@ -708,8 +890,87 @@ export function createWorkspaceSlice(
       cancelAutoPushTimer();
       clearAutoPushQueued();
       await flushAllPendingWrites();
+      const opGen = bumpWorkspaceGen();
       const state = get();
       const activeWs = state.workspaces.find((w) => w.id === state.activeWorkspaceId);
+      const defaultWs = state.workspaces.find((w) => w.id === DEFAULT_WORKSPACE.id);
+
+      const collectedDefaultNotes: Array<{ id: string; updatedAt: number }> = [];
+      let collectedDefaultDeleted: Record<string, number> = {};
+      let collectedDefaultLastSyncedAt: number | null =
+        activeWs?.id === DEFAULT_WORKSPACE.id
+          ? state.sync.lastSyncedAt ?? defaultWs?.lastSyncedAt ?? null
+          : defaultWs?.lastSyncedAt ?? null;
+      let collectedDefaultResetAt =
+        activeWs?.id === DEFAULT_WORKSPACE.id
+          ? Math.max(state.resetAt ?? 0, defaultWs?.resetAt ?? 0)
+          : defaultWs?.resetAt ?? 0;
+
+      if (activeWs?.id === DEFAULT_WORKSPACE.id) {
+        for (const n of state.notes) {
+          collectedDefaultNotes.push({ id: n.id, updatedAt: n.updatedAt ?? 0 });
+        }
+        collectedDefaultDeleted = mergeDeletedNotesMaps(
+          defaultWs?.deletedNotes,
+          state.deletedNotes
+        );
+      } else {
+        collectedDefaultDeleted = { ...(defaultWs?.deletedNotes ?? {}) };
+        if (isDesktopRuntime() && defaultWs?.storageKind === "local-folder" && defaultWs.path) {
+          try {
+            const defaultSnap = await openDiskVault(
+              defaultWs.path,
+              defaultWs.attachmentsDir || "Assets"
+            );
+            for (const n of defaultSnap.notes) {
+              collectedDefaultNotes.push({ id: n.id, updatedAt: n.updatedAt ?? 0 });
+            }
+            const parsedDefaultWs = mergeWorkspaceManifestRecord(defaultWs, defaultSnap.manifestJson);
+            collectedDefaultDeleted = mergeDeletedNotesMaps(
+              collectedDefaultDeleted,
+              parsedDefaultWs.deletedNotes
+            );
+            collectedDefaultLastSyncedAt =
+              Math.max(collectedDefaultLastSyncedAt ?? 0, parsedDefaultWs.lastSyncedAt ?? 0) || null;
+            collectedDefaultResetAt = Math.max(
+              collectedDefaultResetAt,
+              parsedDefaultWs.resetAt ?? 0
+            );
+            for (const n of defaultSnap.notes) {
+              await deleteDiskNote(defaultWs.path, n.relPath).catch(() => {});
+            }
+            for (const att of defaultSnap.attachments) {
+              await deleteDiskAttachment(defaultWs.path, att.relPath).catch(() => {});
+            }
+            const defaultTopFolders = Array.from(
+              new Set(defaultSnap.folders.map((f) => f.split("/")[0]).filter(Boolean))
+            );
+            for (const top of defaultTopFolders) {
+              await deleteDiskFolder(defaultWs.path, top, true).catch(() => {});
+            }
+            await saveDiskAttachmentsMeta(defaultWs.path, []).catch(() => {});
+          } catch {
+            // Best-effort collection/cleanup before reset
+          }
+        } else {
+          const defaultIdbSnap = await idbGetWorkspace(DEFAULT_WORKSPACE.id).catch(() => null);
+          if (defaultIdbSnap) {
+            for (const n of defaultIdbSnap.notes) {
+              collectedDefaultNotes.push({ id: n.id, updatedAt: n.updatedAt ?? 0 });
+            }
+            collectedDefaultDeleted = mergeDeletedNotesMaps(
+              collectedDefaultDeleted,
+              defaultIdbSnap.deletedNotes
+            );
+            collectedDefaultLastSyncedAt =
+              Math.max(collectedDefaultLastSyncedAt ?? 0, defaultIdbSnap.lastSyncedAt ?? 0) || null;
+            collectedDefaultResetAt = Math.max(
+              collectedDefaultResetAt,
+              defaultIdbSnap.resetAt ?? 0
+            );
+          }
+        }
+      }
 
       if (state.diskVaultPath && isDesktopRuntime() && activeWs?.storageKind === "local-folder") {
         for (const n of state.notes) {
@@ -726,23 +987,99 @@ export function createWorkspaceSlice(
         for (const top of topFolders) {
           await deleteDiskFolder(state.diskVaultPath, top, true).catch(() => {});
         }
+        await saveDiskAttachmentsMeta(state.diskVaultPath, []).catch(() => {});
+      }
+
+      const defaultTargetPath = isDesktopRuntime()
+        ? defaultWs?.path ?? (await getDefaultVaultPath())
+        : null;
+
+      if (
+        isDesktopRuntime() &&
+        defaultTargetPath &&
+        defaultTargetPath !== state.diskVaultPath &&
+        defaultTargetPath !== defaultWs?.path
+      ) {
+        try {
+          const targetSnap = await openDiskVault(defaultTargetPath, DEFAULT_WORKSPACE.attachmentsDir);
+          const parsedTargetWs = mergeWorkspaceManifestRecord(
+            {
+              ...DEFAULT_WORKSPACE,
+              storageKind: "local-folder",
+              path: defaultTargetPath,
+            },
+            targetSnap.manifestJson
+          );
+          collectedDefaultDeleted = mergeDeletedNotesMaps(
+            collectedDefaultDeleted,
+            parsedTargetWs.deletedNotes
+          );
+          collectedDefaultLastSyncedAt =
+            Math.max(collectedDefaultLastSyncedAt ?? 0, parsedTargetWs.lastSyncedAt ?? 0) || null;
+          collectedDefaultResetAt = Math.max(
+            collectedDefaultResetAt,
+            parsedTargetWs.resetAt ?? 0
+          );
+          for (const n of targetSnap.notes) {
+            collectedDefaultNotes.push({ id: n.id, updatedAt: n.updatedAt ?? 0 });
+            await deleteDiskNote(defaultTargetPath, n.relPath).catch(() => {});
+          }
+          for (const att of targetSnap.attachments) {
+            await deleteDiskAttachment(defaultTargetPath, att.relPath).catch(() => {});
+          }
+          const targetTopFolders = Array.from(
+            new Set(targetSnap.folders.map((f) => f.split("/")[0]).filter(Boolean))
+          );
+          for (const top of targetTopFolders) {
+            await deleteDiskFolder(defaultTargetPath, top, true).catch(() => {});
+          }
+          await saveDiskAttachmentsMeta(defaultTargetPath, []).catch(() => {});
+        } catch {
+          // Ignore if target dir doesn't exist yet
+        }
+      }
+
+      const maxDefaultNoteUpdatedAt = collectedDefaultNotes.reduce(
+        (max, n) => Math.max(max, n.updatedAt ?? 0),
+        0
+      );
+      const resetAt = Math.max(
+        Date.now(),
+        maxDefaultNoteUpdatedAt + 1,
+        (collectedDefaultLastSyncedAt ?? 0) + 1,
+        collectedDefaultResetAt + 1
+      );
+      const nextDeleted: Record<string, number> = { ...collectedDefaultDeleted };
+      for (const n of collectedDefaultNotes) {
+        nextDeleted[n.id] = Math.max(nextDeleted[n.id] ?? 0, n.updatedAt ?? 0, resetAt);
       }
 
       for (const ws of state.workspaces) {
+        clearPendingIdbSnapshotForWorkspace(ws.id);
         revokeWorkspaceObjectUrls(ws.id);
         await idbDeleteWorkspaceRecord(ws.id).catch(() => {});
         if (isDesktopRuntime() && ws.id !== DEFAULT_WORKSPACE.id) {
           await removeDesktopWorkspace(ws.id).catch(() => {});
         }
       }
+      clearPendingIdbSnapshotForWorkspace(DEFAULT_WORKSPACE.id);
+      revokeWorkspaceObjectUrls(DEFAULT_WORKSPACE.id);
+      await idbDeleteWorkspaceRecord(DEFAULT_WORKSPACE.id).catch(() => {});
+
+      lastRemoteModifiedByWs.clear();
+      lastSyncCheckByWs.clear();
 
       const cleanBoard = makeDefaultBoard("board_main");
+      cleanBoard.updatedAt = resetAt;
       const cleanCollections = makeDefaultCollections();
       let nextWorkspace: WorkspaceRecord = {
         ...DEFAULT_WORKSPACE,
         storageKind: isDesktopRuntime() ? "local-folder" : "browser-local",
-        path: isDesktopRuntime() ? state.diskVaultPath ?? (await getDefaultVaultPath()) : null,
+        path: defaultTargetPath,
         lastOpenedAt: Date.now(),
+        lastSyncedAt: collectedDefaultLastSyncedAt,
+        deletedNotes: nextDeleted,
+        resetAt,
       };
 
       if (isDesktopRuntime() && nextWorkspace.path) {
@@ -751,6 +1088,7 @@ export function createWorkspaceSlice(
         await saveDiskCanvas(nextWorkspace.path, [], []).catch(() => {});
         await saveDiskCollections(nextWorkspace.path, cleanCollections).catch(() => {});
         await saveDiskCheckpoints(nextWorkspace.path, []).catch(() => {});
+        await saveDiskAttachmentsMeta(nextWorkspace.path, []).catch(() => {});
         const reg = await upsertDesktopWorkspace(nextWorkspace).catch(() => [nextWorkspace]);
         if (reg.length > 0) {
           nextWorkspace = reg.find((w) => w.id === nextWorkspace.id) ?? nextWorkspace;
@@ -766,19 +1104,26 @@ export function createWorkspaceSlice(
           activeCanvasBoardId: cleanBoard.id,
           savedCollections: cleanCollections,
           attachments: [],
+          lastSyncedAt: collectedDefaultLastSyncedAt,
+          deletedNotes: nextDeleted,
+          resetAt,
           updatedAt: Date.now(),
         }).catch(() => {});
       }
 
+      if (getWorkspaceGen() !== opGen) {
+        return;
+      }
       noteDiskPathMap.clear();
       noteWriteChains.clear();
-      set({
+      set((s) => ({
         workspaces: [nextWorkspace],
         activeWorkspaceId: nextWorkspace.id,
         diskVaultPath: nextWorkspace.path ?? null,
         demoDataCleared: true,
         notes: [],
-        deletedNotes: {},
+        deletedNotes: nextDeleted,
+        resetAt,
         folders: ["Inbox"],
         activeNoteId: "",
         checkpoints: [],
@@ -792,12 +1137,20 @@ export function createWorkspaceSlice(
         savedCollections: cleanCollections,
         activeTagFilter: null,
         activeMode: "page",
-      });
-      persistActiveWorkspaceSnapshot(get());
+        sync: {
+          ...s.sync,
+          lastSyncedAt: collectedDefaultLastSyncedAt,
+          pendingDeltas: 0,
+          status: s.sync.offline ? "offline" : "local",
+          lastError: undefined,
+        },
+      }));
       get().markDirty();
 
-      const w = window as unknown as { __atlasResetTessera?: () => void };
-      w.__atlasResetTessera?.();
+      if (typeof window !== "undefined") {
+        const w = window as unknown as { __atlasResetTessera?: () => void };
+        w.__atlasResetTessera?.();
+      }
     },
   };
 }

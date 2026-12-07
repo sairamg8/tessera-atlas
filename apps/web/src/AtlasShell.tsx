@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { BookOpen, Cloud, CloudOff, RefreshCw, Settings, Zap } from "lucide-react";
 import { App as TesseraApp } from "@tessera/module/App";
 import { App as LoreweftApp } from "@loreweft/module/App";
@@ -13,6 +13,7 @@ import {
 } from "./bridge/atlasBridge";
 import { AtlasCommandPalette } from "./bridge/AtlasCommandPalette";
 import { AtlasLogo } from "./components/AtlasLogo";
+import { resolveAtlasPaneActivity, type AtlasPaneId } from "./shellPanePolicy";
 
 const ATLAS_MODE_STORAGE_KEY = "tessera_atlas_active_mode_v1";
 
@@ -45,6 +46,10 @@ export function AtlasShell() {
   const [manualSyncing, setManualSyncing] = useState(false);
   const [isDark, setIsDark] = useState<boolean>(loadInitialIsDark);
   const [toast, setToast] = useState<string | null>(null);
+  const [activeSplitPane, setActiveSplitPane] = useState<AtlasPaneId>("action");
+  const actionPaneRef = useRef<HTMLElement | null>(null);
+  const knowledgePaneRef = useRef<HTMLElement | null>(null);
+  const knowledgeModalHostRef = useRef<HTMLDivElement | null>(null);
 
   const loreSync = useVaultStore((s) => s.sync);
   const loreToken = useVaultStore((s) => s.gdriveAccessToken);
@@ -74,6 +79,17 @@ export function AtlasShell() {
 
   const switchMode = useCallback((next: AtlasMode) => {
     const safeNext: AtlasMode = next === "knowledge" ? "knowledge" : "action";
+    const activeEl = typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
+    if (activeEl) {
+      if (safeNext === "knowledge" && actionPaneRef.current?.contains(activeEl)) {
+        activeEl.blur();
+      } else if (
+        safeNext === "action" &&
+        (knowledgePaneRef.current?.contains(activeEl) || knowledgeModalHostRef.current?.contains(activeEl))
+      ) {
+        activeEl.blur();
+      }
+    }
     setMode(safeNext);
     try {
       localStorage.setItem(ATLAS_MODE_STORAGE_KEY, safeNext);
@@ -82,6 +98,32 @@ export function AtlasShell() {
     }
     window.setTimeout(() => window.dispatchEvent(new Event("resize")), 40);
   }, []);
+
+  useEffect(() => {
+    const syncInert = (el: HTMLElement | null, isInert: boolean) => {
+      if (!el) return;
+      el.inert = isInert;
+      if (isInert) {
+        el.setAttribute("inert", "");
+      } else {
+        el.removeAttribute("inert");
+      }
+    };
+    syncInert(actionPaneRef.current, mode === "knowledge");
+    syncInert(knowledgePaneRef.current, mode === "action");
+    syncInert(knowledgeModalHostRef.current, mode === "action");
+
+    const activeEl = typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
+    if (!activeEl) return;
+    if (mode === "knowledge" && actionPaneRef.current?.contains(activeEl)) {
+      activeEl.blur();
+    } else if (
+      mode === "action" &&
+      (knowledgePaneRef.current?.contains(activeEl) || knowledgeModalHostRef.current?.contains(activeEl))
+    ) {
+      activeEl.blur();
+    }
+  }, [mode]);
 
   // Listen for cross-app mode switches & global modal open requests
   useEffect(() => {
@@ -125,20 +167,24 @@ export function AtlasShell() {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "k") {
         e.preventDefault();
+        e.stopPropagation();
         setPaletteOpen((v) => !v);
-      } else if ((e.metaKey || e.ctrlKey) && e.key === ",") {
+      } else if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key === ",") {
         e.preventDefault();
+        e.stopPropagation();
         setGlobalSettingsOpen((v) => !v);
-      } else if (e.altKey && !e.ctrlKey && !e.metaKey && e.key === "1") {
+      } else if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.key === "1") {
         e.preventDefault();
+        e.stopPropagation();
         switchMode("action");
-      } else if (e.altKey && !e.ctrlKey && !e.metaKey && e.key === "2") {
+      } else if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.key === "2") {
         e.preventDefault();
+        e.stopPropagation();
         switchMode("knowledge");
       }
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [switchMode]);
 
   // Intercept tessera:// and loreweft:// links clicked anywhere inside notes or task descriptions
@@ -179,15 +225,20 @@ export function AtlasShell() {
         return true;
       }
       if (mode === "split") {
-        if (window.__tesseraHandleAndroidBack?.()) return true;
-        if (window.__loreweftHandleBack?.()) return true;
+        if (activeSplitPane === "knowledge") {
+          if (window.__loreweftHandleBack?.()) return true;
+          if (window.__tesseraHandleAndroidBack?.()) return true;
+        } else {
+          if (window.__tesseraHandleAndroidBack?.()) return true;
+          if (window.__loreweftHandleBack?.()) return true;
+        }
       }
       return false;
     };
     return () => {
       delete window.__atlasHandleBack;
     };
-  }, [mode, paletteOpen, globalSettingsOpen, syncModalOpen]);
+  }, [mode, activeSplitPane, paletteOpen, globalSettingsOpen, syncModalOpen]);
 
   const isConnected = Boolean(
     loreSync.googleConnected || loreToken.trim().length > 10 || tesseraSyncStatus?.connected
@@ -235,6 +286,13 @@ export function AtlasShell() {
       setManualSyncing(false);
     }
   };
+
+  const hasAtlasOverlay = paletteOpen || globalSettingsOpen || syncModalOpen;
+  const { isActionActive, isKnowledgeActive } = resolveAtlasPaneActivity(
+    mode,
+    activeSplitPane,
+    hasAtlasOverlay
+  );
 
   return (
     <div className="atlas-shell" data-atlas-dark={isDark ? "true" : "false"}>
@@ -320,18 +378,41 @@ export function AtlasShell() {
       </header>
 
       <main className="atlas-stage">
-        <section className={`atlas-pane ${mode === "knowledge" ? "is-hidden" : ""}`}>
+        <section
+          ref={actionPaneRef}
+          className={`atlas-pane ${mode === "knowledge" ? "is-hidden" : ""}`}
+          aria-hidden={mode === "knowledge"}
+          onPointerDownCapture={() => setActiveSplitPane("action")}
+          onFocusCapture={() => setActiveSplitPane("action")}
+        >
           <div className="atlas-scope-tessera" data-tessera-theme={isDark ? "obsidian" : "warm"}>
-            <TesseraApp />
+            <TesseraApp isActive={isActionActive} />
           </div>
         </section>
 
-        <section className={`atlas-pane ${mode === "action" ? "is-hidden" : ""}`}>
+        <section
+          ref={knowledgePaneRef}
+          className={`atlas-pane ${mode === "action" ? "is-hidden" : ""}`}
+          aria-hidden={mode === "action"}
+          onPointerDownCapture={() => setActiveSplitPane("knowledge")}
+          onFocusCapture={() => setActiveSplitPane("knowledge")}
+        >
           <div className="atlas-scope-loreweft" data-lore-theme={loreTheme} data-theme={loreTheme}>
-            <LoreweftApp />
+            <LoreweftApp isActive={isKnowledgeActive} />
           </div>
         </section>
       </main>
+
+      <div
+        ref={knowledgeModalHostRef}
+        className={`atlas-scope-loreweft atlas-modal-host atlas-knowledge-modal-host${mode === "action" ? " is-hidden" : ""}`}
+        hidden={mode === "action"}
+        aria-hidden={mode === "action"}
+        data-lore-theme={loreTheme}
+        data-theme={loreTheme}
+        onPointerDownCapture={() => setActiveSplitPane("knowledge")}
+        onFocusCapture={() => setActiveSplitPane("knowledge")}
+      />
 
       <div className="atlas-scope-loreweft atlas-modal-host" data-lore-theme={loreTheme} data-theme={loreTheme}>
         <GlobalSettingsModal

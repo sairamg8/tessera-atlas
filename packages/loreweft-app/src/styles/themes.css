@@ -185,7 +185,7 @@ button, input, select, textarea {
   border-bottom: 1px solid var(--border-subtle);
   font-size: var(--text-meta);
   line-height: 1.45;
-  z-index: 20;
+  z-index: 38;
 }
 
 .topbar-group {
@@ -445,6 +445,7 @@ button, input, select, textarea {
   background-image: radial-gradient(var(--canvas-dot) 1.15px, transparent 1.15px);
   background-size: 24px 24px;
   cursor: grab;
+  touch-action: none;
 }
 .canvas-viewport:active { cursor: grabbing; }
 
@@ -921,7 +922,7 @@ select option {
     position: fixed;
     inset: 0;
     background: rgba(0, 0, 0, 0.55);
-    z-index: 40;
+    z-index: 90;
     animation: lw-backdrop-in var(--ease-default-effects) both;
   }
   .sidebar {
@@ -932,7 +933,7 @@ select option {
     width: min(324px, 86vw);
     padding-top: env(safe-area-inset-top, 0px);
     padding-bottom: env(safe-area-inset-bottom, 0px);
-    z-index: 45;
+    z-index: 95;
     box-shadow: var(--shadow-lg);
     animation: lw-drawer-left-in var(--ease-default-spatial) both;
     will-change: transform;
@@ -946,14 +947,10 @@ select option {
     width: min(324px, 86vw);
     padding-top: env(safe-area-inset-top, 0px);
     padding-bottom: env(safe-area-inset-bottom, 0px);
-    z-index: 45;
+    z-index: 95;
     box-shadow: var(--shadow-lg);
     animation: lw-drawer-right-in var(--ease-default-spatial) both;
     will-change: transform;
-  }
-  .lw-folder-actions,
-  .lw-note-actions {
-    opacity: 1;
   }
 }
 
@@ -1322,6 +1319,29 @@ li[data-type="taskItem"][data-checked="true"] .lw-sched-pill {
   transition: opacity var(--ease-fast-effects);
   flex-shrink: 0;
 }
+.lw-folder-actions button,
+.lw-note-actions button,
+.lw-folder-more,
+.lw-note-more {
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color var(--ease-fast-effects), color var(--ease-fast-effects);
+}
+.lw-folder-actions button {
+  min-width: 24px;
+}
+.lw-folder-actions button:hover,
+.lw-note-actions button:hover,
+.lw-folder-more:hover,
+.lw-note-more:hover {
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+}
 .lw-folder-row:hover .lw-folder-actions,
 .lw-folder-row:focus-within .lw-folder-actions,
 .lw-note-row:hover .lw-note-actions,
@@ -1342,6 +1362,26 @@ li[data-type="taskItem"][data-checked="true"] .lw-sched-pill {
 .lw-note-row.active {
   background: var(--bg-surface);
   border-color: var(--border-subtle);
+}
+@media (max-width: 900px) {
+  .lw-folder-row,
+  .lw-note-row {
+    min-height: 44px;
+  }
+  .lw-folder-actions,
+  .lw-note-actions {
+    opacity: 1;
+  }
+  .lw-note-actions button,
+  .lw-note-more,
+  .lw-folder-more {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .lw-folder-actions button {
+    min-width: 34px;
+    min-height: 44px;
+  }
 }
 @media (hover: none), (pointer: coarse) {
   .lw-folder-actions,
@@ -1400,6 +1440,28 @@ li[data-type="taskItem"][data-checked="true"] .lw-sched-pill {
   justify-content: space-between;
   gap: 10px;
   min-width: 0;
+}
+
+.lw-modal-title {
+  font-size: var(--text-title);
+  font-weight: 650;
+  line-height: 1.3;
+  color: var(--text-primary);
+}
+
+.lw-modal-copy {
+  margin: 0;
+  font-size: var(--text-secondary);
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.lw-modal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .lw-sync-card {
@@ -1624,8 +1686,10 @@ li[data-type="taskItem"][data-checked="true"] .lw-sched-pill {
     min-height: 48px;
   }
   .lw-folder-actions button,
-  .lw-note-actions button {
-    min-width: 36px;
+  .lw-note-actions button,
+  .lw-folder-more,
+  .lw-note-more {
+    min-width: 44px;
     min-height: 44px;
     display: inline-flex;
     align-items: center;

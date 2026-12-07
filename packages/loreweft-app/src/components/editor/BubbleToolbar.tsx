@@ -60,10 +60,10 @@ export function BubbleToolbar({ editor }: BubbleToolbarProps) {
         const start = editor.view.coordsAtPos(from);
         const end = editor.view.coordsAtPos(to);
         const centerX = (start.left + end.right) / 2;
-        const halfWidth = 175;
+        const maxHalf = Math.max(80, Math.min(220, (window.innerWidth - 16) / 2));
         setCoords({
           top: Math.max(62, start.top - 48),
-          left: Math.max(halfWidth + 8, Math.min(window.innerWidth - halfWidth - 8, centerX)),
+          left: Math.max(maxHalf + 8, Math.min(window.innerWidth - maxHalf - 8, centerX)),
         });
         setTick((t) => t + 1);
       } catch {
@@ -178,6 +178,8 @@ export function BubbleToolbar({ editor }: BubbleToolbarProps) {
         display: "flex",
         alignItems: "center",
         gap: 2,
+        maxWidth: "calc(100vw - 16px)",
+        overflowX: "auto",
       }}
       onMouseDown={(e) => {
         if ((e.target as HTMLElement).tagName !== "INPUT") e.preventDefault();

@@ -49,15 +49,26 @@ export function AndroidPermissionSettings({
   const [bubbleEnabled, setBubbleEnabled] = useState<boolean>(() => isAndroidFloatingBubbleEnabled());
 
   useEffect(() => {
-    setBubbleEnabled(isAndroidFloatingBubbleEnabled());
-    const onChanged = (e: Event) => {
-      const detail = (e as CustomEvent<{ enabled?: boolean }>).detail;
+    const syncBubble = (e?: Event) => {
+      const detail = (e as CustomEvent<{ enabled?: boolean }> | undefined)?.detail;
       setBubbleEnabled(
         typeof detail?.enabled === "boolean" ? detail.enabled : isAndroidFloatingBubbleEnabled()
       );
     };
-    window.addEventListener("atlas:bubble-setting-changed", onChanged);
-    return () => window.removeEventListener("atlas:bubble-setting-changed", onChanged);
+    const onVisible = () => {
+      if (typeof document === "undefined" || document.visibilityState === "visible") {
+        syncBubble();
+      }
+    };
+    syncBubble();
+    window.addEventListener("atlas:bubble-setting-changed", syncBubble);
+    window.addEventListener("focus", onVisible);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.removeEventListener("atlas:bubble-setting-changed", syncBubble);
+      window.removeEventListener("focus", onVisible);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, []);
 
   return (
@@ -151,23 +162,26 @@ function PermissionStatus({
   onRequest: () => Promise<void>;
   onRefresh: () => Promise<void>;
 }) {
+  const isChecking = granted === null;
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
       <span className="key-badge" style={{
-        color: granted ? "var(--crystal)" : "var(--spark)",
-        borderColor: granted ? "var(--crystal)" : "var(--spark)",
+        color: granted ? "var(--crystal)" : isChecking ? "var(--text-muted)" : "var(--spark)",
+        borderColor: granted ? "var(--crystal)" : isChecking ? "var(--border-subtle)" : "var(--spark)",
         display: "inline-flex",
         alignItems: "center",
         gap: 4
       }}>
         {granted ? <CheckCircle2 size={12} /> : <ShieldAlert size={12} />}
-        {granted ? "Granted" : "Not Granted"}
+        {granted ? "Granted" : isChecking ? "Checking…" : "Not Granted"}
       </span>
-      <button type="button" className={granted ? "pill-btn" : "primary-btn"} onClick={async () => {
-        await onRequest();
-        void onRefresh();
+      <button type="button" className={granted || isChecking ? "pill-btn" : "primary-btn"} onClick={async () => {
+        if (granted === false) {
+          await onRequest();
+        }
+        await onRefresh();
       }}>
-        {granted ? "Recheck" : allowedLabel}
+        {granted || isChecking ? "Recheck" : allowedLabel}
       </button>
     </div>
   );

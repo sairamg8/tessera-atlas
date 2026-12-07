@@ -89,6 +89,11 @@ pub(crate) fn open_external_url(url: String) -> Result<(), String> {
             .spawn()
             .map_err(|e| e.to_string())?;
     }
+    #[cfg(target_os = "android")]
+    {
+        return Err("Use Android bridge to open external URLs".to_string());
+    }
+    #[cfg(not(target_os = "android"))]
     Ok(())
 }
 

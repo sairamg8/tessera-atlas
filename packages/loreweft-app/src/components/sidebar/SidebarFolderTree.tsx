@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import {
   ChevronDown,
   ChevronRight,
@@ -10,9 +11,50 @@ import {
   Plus,
   Trash2,
 } from "lucide-react";
+import { isAndroidTauriRuntime } from "../../lib/nativeVault";
 import { MAX_FOLDER_DEPTH } from "../../store/useVaultStore";
 import type { VaultNote, WorkspaceMode } from "../../types/vault";
 import type { FolderTreeNode } from "./folderTree";
+
+function detectTouchOrCoarseDevice(): boolean {
+  if (isAndroidTauriRuntime()) return true;
+  if (typeof window === "undefined") return false;
+  if (typeof window.matchMedia === "function") {
+    if (
+      window.matchMedia("(pointer: coarse)").matches ||
+      window.matchMedia("(hover: none)").matches ||
+      window.matchMedia("(max-width: 900px)").matches
+    ) {
+      return true;
+    }
+  }
+  return window.innerWidth <= 900;
+}
+
+function useTouchDragDisabled(): boolean {
+  const [disabled, setDisabled] = useState<boolean>(() => detectTouchOrCoarseDevice());
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const queries = [
+      window.matchMedia("(pointer: coarse)"),
+      window.matchMedia("(hover: none)"),
+      window.matchMedia("(max-width: 900px)"),
+    ];
+    const sync = () => setDisabled(detectTouchOrCoarseDevice());
+    sync();
+    for (const mq of queries) {
+      mq.addEventListener("change", sync);
+    }
+    return () => {
+      for (const mq of queries) {
+        mq.removeEventListener("change", sync);
+      }
+    };
+  }, []);
+
+  return disabled;
+}
 
 interface SidebarFolderTreeProps {
   nodes: FolderTreeNode[];
@@ -47,6 +89,8 @@ export function SidebarFolderTree({
   onSelectNote,
   onOpenNoteActions,
 }: SidebarFolderTreeProps) {
+  const touchDragDisabled = useTouchDragDisabled();
+
   const renderNode = (node: FolderTreeNode) => {
     const isExpanded = Boolean(expandedFolders[node.path]);
     const visualDepth = Math.min(node.depth, 5);
@@ -57,8 +101,12 @@ export function SidebarFolderTree({
       <div key={node.path}>
         <div
           className={`lw-folder-row ${isDropTarget ? "drag-over" : ""}`}
-          draggable
+          draggable={!touchDragDisabled}
           onDragStart={(e) => {
+            if (touchDragDisabled) {
+              e.preventDefault();
+              return;
+            }
             e.dataTransfer.setData("application/x-loreweft-folder", node.path);
             e.dataTransfer.effectAllowed = "move";
           }}
@@ -108,7 +156,11 @@ export function SidebarFolderTree({
             )}
           </span>
 
-          <span className="lw-folder-actions" onClick={(e) => e.stopPropagation()}>
+          <span
+            className="lw-folder-actions"
+            onClick={(e) => e.stopPropagation()}
+            onPointerDown={(e) => e.stopPropagation()}
+          >
             <button
               type="button"
               onClick={() => onCreateNoteInFolder(node.path)}
@@ -118,8 +170,6 @@ export function SidebarFolderTree({
                 border: "none",
                 color: "var(--text-muted)",
                 cursor: "pointer",
-                padding: 2,
-                display: "inline-flex",
               }}
             >
               <Plus size={11.5} />
@@ -134,8 +184,6 @@ export function SidebarFolderTree({
                   border: "none",
                   color: "var(--text-muted)",
                   cursor: "pointer",
-                  padding: 2,
-                  display: "inline-flex",
                 }}
               >
                 <FolderPlus size={11.5} />
@@ -150,8 +198,6 @@ export function SidebarFolderTree({
                 border: "none",
                 color: "var(--text-muted)",
                 cursor: "pointer",
-                padding: 2,
-                display: "inline-flex",
               }}
             >
               <Pencil size={11} />
@@ -165,8 +211,6 @@ export function SidebarFolderTree({
                 border: "none",
                 color: "var(--text-muted)",
                 cursor: "pointer",
-                padding: 2,
-                display: "inline-flex",
               }}
             >
               <Trash2 size={11} />
@@ -192,8 +236,12 @@ export function SidebarFolderTree({
                 <div
                   key={n.id}
                   className={`lw-note-row ${isActive ? "active" : ""}`}
-                  draggable
+                  draggable={!touchDragDisabled}
                   onDragStart={(e) => {
+                    if (touchDragDisabled) {
+                      e.preventDefault();
+                      return;
+                    }
                     e.dataTransfer.setData("application/x-loreweft-note", n.id);
                     e.dataTransfer.effectAllowed = "move";
                   }}
@@ -230,9 +278,14 @@ export function SidebarFolderTree({
                       {n.title || "Untitled Note"}
                     </span>
                   </button>
-                  <span className="lw-note-actions" onClick={(e) => e.stopPropagation()}>
+                  <span
+                    className="lw-note-actions"
+                    onClick={(e) => e.stopPropagation()}
+                    onPointerDown={(e) => e.stopPropagation()}
+                  >
                     <button
                       type="button"
+                      className="lw-note-more"
                       onClick={(e) => {
                         e.stopPropagation();
                         onOpenNoteActions(n);
@@ -244,8 +297,6 @@ export function SidebarFolderTree({
                         border: "none",
                         color: "var(--text-muted)",
                         cursor: "pointer",
-                        padding: 3,
-                        display: "inline-flex",
                       }}
                     >
                       <MoreVertical size={13} />

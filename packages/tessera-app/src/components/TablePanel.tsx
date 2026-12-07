@@ -1,6 +1,7 @@
 import type { Dispatch, SetStateAction } from "react";
-import type { ActiveFocusState, AppPreferences, BoardTab, ClusterZone, FocusSession, TesseraItem, TesseraSnapshot } from "@tessera/core";
+import { normalizeIsoDate, type ActiveFocusState, type AppPreferences, type BoardTab, type ClusterZone, type FocusSession, type TesseraItem, type TesseraSnapshot } from "@tessera/core";
 import { TableView } from "../components/TableView";
+import { useLocalDayKey } from "../hooks/useLocalDayKey";
 import type { DialogConfig, DialogResult } from "../components/modalTypes";
 import type { CommitNewItemOptions, ItemDraftInput } from "../hooks/useItemCreation";
 
@@ -29,22 +30,25 @@ export function TablePanel({
   askDialog, commitNewItem, showToast, openNewDraftInZen, applyItemUpdateWithWip,
   openItemInZen, handleStartFocus, handleRollOverOverdue
 }: TablePanelProps) {
+  const dayKey = useLocalDayKey();
+  const activeDateIso = normalizeIsoDate(prefs.selectedDateIso, dayKey);
   return (
     <>
         {prefs.view === "table" && (
           <TableView
             items={filteredItems}
+            allItems={snapshot.items}
             sessions={workspaceSessions}
             overdueItems={overdueItems}
-            showOverdueBanner={prefs.timeFilter === "today" && overdueItems.length > 0}
+            showOverdueBanner={!activeDateIso && prefs.timeFilter === "today" && overdueItems.length > 0}
             onRollOverOverdue={handleRollOverOverdue}
-            onShowAllTime={() => setPrefs((p) => ({ ...p, timeFilter: "all" }))}
+            onShowAllTime={() => setPrefs((p) => ({ ...p, timeFilter: "all", selectedDateIso: null }))}
             workspaces={snapshot.workspaces}
             clusters={workspaceClusters}
             boardTabs={boardTabs}
             activeWorkspaceId={prefs.activeWorkspaceId}
             timeFilter={prefs.timeFilter}
-            selectedDateIso={prefs.selectedDateIso ?? null}
+            selectedDateIso={activeDateIso}
             onSelectDate={(iso) => setPrefs((p) => ({ ...p, selectedDateIso: iso }))}
             activeFocus={activeFocus}
             autoStartNewTasks={prefs.autoStartNewTasks !== false}

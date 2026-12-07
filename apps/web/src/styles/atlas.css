@@ -98,7 +98,7 @@ html, body, #root {
 }
 
 .atlas-modal-host,
-.atlas-scope-loreweft.atlas-modal-host {
+.atlas-shell .atlas-scope-loreweft.atlas-modal-host {
   position: fixed;
   top: 0;
   left: 0;
@@ -109,6 +109,10 @@ html, body, #root {
   overflow: visible;
   background: transparent;
   z-index: 1000;
+}
+
+.atlas-knowledge-modal-host.is-hidden {
+  display: none;
 }
 
 .atlas-brand {
@@ -248,8 +252,8 @@ html, body, #root {
   border-left-color: rgba(15, 23, 42, 0.1);
 }
 
-.atlas-shell .atlas-scope-tessera,
-.atlas-shell .atlas-scope-loreweft {
+.atlas-pane > .atlas-scope-tessera,
+.atlas-pane > .atlas-scope-loreweft:not(.atlas-modal-host) {
   width: 100%;
   height: 100%;
   min-height: 0;
