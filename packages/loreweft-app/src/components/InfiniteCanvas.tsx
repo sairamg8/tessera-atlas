@@ -1,15 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  ChevronDown,
-  ChevronUp,
-  Link2,
-  Lock,
-  Plus,
-  RotateCw,
-  X,
-} from "lucide-react";
-import { getAttachmentKind } from "../lib/assetResolver";
-import { isAndroidTauriRuntime, isDesktopRuntime } from "../lib/nativeVault";
+import { ChevronDown, ChevronUp, Link2, Lock, X } from "lucide-react";
+import { isAndroidTauriRuntime } from "../lib/nativeVault";
 import { useLoreweftPaneActive } from "../lib/paneActiveContext";
 import { hasOpenLoreweftOrAtlasOverlay, isForeignOrHiddenPaneTarget } from "../lib/paneShortcutGuards";
 import { useVaultStore } from "../store/useVaultStore";
@@ -30,29 +21,23 @@ import {
   applyAlignment,
   computeConnectorPath,
   computeFitTransform,
-  computeSnap,
-  findFreeCanvasSpot,
   isCanvasEdgeInteractive,
   isCanvasReadOnlyViewport,
-  normalizeRect,
-  pointNearNode,
-  rectsIntersect,
   shouldAutoFitMobileCanvas,
   type AlignMode,
   type Rect,
   type SnapGuide,
 } from "./canvas/canvasGeometry";
+import { CanvasDesktopAndMobileToolbar } from "./canvas/CanvasDesktopAndMobileToolbar";
 import { CanvasMediaCard } from "./canvas/CanvasMediaCard";
+import { CanvasNodeOverlayHandles } from "./canvas/CanvasNodeOverlayHandles";
 import { CanvasPresentationOverlay } from "./canvas/CanvasPresentationOverlay";
 import { CanvasSelectionBar } from "./canvas/CanvasSelectionBar";
-import { CanvasShapeSvg, FreehandStrokeSvg } from "./canvas/CanvasShapeSvg";
-import { CanvasToolDock, type CanvasTool } from "./canvas/CanvasToolDock";
-import { MobileCanvasHeader } from "./canvas/MobileCanvasHeader";
-
-const SHAPE_CYCLE: ShapeKind[] = ["rect", "roundedRect", "ellipse", "diamond", "triangle"];
-const ROUTING_CYCLE: ConnectorRouting[] = ["curve", "elbowed", "straight"];
-
-type ResizeDir = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
+import { CanvasStaticNodeBodies } from "./canvas/CanvasStaticNodeBodies";
+import type { CanvasTool } from "./canvas/CanvasToolDock";
+import { useCanvasKeyboard } from "./canvas/useCanvasKeyboard";
+import { useCanvasMediaAndSpawners } from "./canvas/useCanvasMediaAndSpawners";
+import { useCanvasPointerInteractions } from "./canvas/useCanvasPointerInteractions";
 
 function markerId(kind: ConnectorMarker | undefined, suffix: string): string | undefined {
   if (!kind || kind === "none") return undefined;
@@ -110,6 +95,31 @@ export function InfiniteCanvas() {
     });
   });
 
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const autoFittedBoardIdRef = useRef<string | null>(null);
+  const userInteractedBoardRef = useRef<boolean>(false);
+
+  const [pan, setPan] = useState({ x: 48, y: 48 });
+  const [zoom, setZoom] = useState(1);
+  const [tool, setTool] = useState<CanvasTool>("select");
+  const [spacePanning, setSpacePanning] = useState(false);
+  const [shapeKind, setShapeKind] = useState<ShapeKind>("roundedRect");
+  const [renderStyle, setRenderStyle] = useState<RenderStyle>("general");
+  const [connectorRouting, setConnectorRouting] = useState<ConnectorRouting>("curve");
+  const [penColor, setPenColor] = useState("#4aa38b");
+  const [penWidth, setPenWidth] = useState(5);
+
+  const [selectedNodeIds, setSelectedNodeIds] = useState<string[]>([]);
+  const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
+  const [editingNodeId, setEditingNodeId] = useState<string | null>(null);
+  const [connectFromId, setConnectFromId] = useState<string | null>(null);
+
+  const [marquee, setMarquee] = useState<Rect | null>(null);
+  const [draftBox, setDraftBox] = useState<Rect | null>(null);
+  const [draftStroke, setDraftStroke] = useState<Array<[number, number, number?]>>([]);
+  const [snapGuides, setSnapGuides] = useState<SnapGuide[]>([]);
+  const [presentSlideIdx, setPresentSlideIdx] = useState<number | null>(null);
+
   useEffect(() => {
     if (typeof window === "undefined") return;
     const scopeEl = document.querySelector<HTMLElement>(".atlas-scope-loreweft");
@@ -137,32 +147,6 @@ export function InfiniteCanvas() {
     setTimeout(() => setCanvasToast((prev) => (prev === msg ? null : prev)), 3200);
   }, []);
 
-  const viewportRef = useRef<HTMLDivElement>(null);
-  const activeCleanupsRef = useRef<Set<() => void>>(new Set());
-  const autoFittedBoardIdRef = useRef<string | null>(null);
-  const userInteractedBoardRef = useRef<boolean>(false);
-  const touchTapRef = useRef<{ id: string; time: number } | null>(null);
-  const activeTouchesRef = useRef<Map<number, { x: number; y: number }>>(new Map());
-  const pinchStateRef = useRef<{
-    dist: number;
-    midX: number;
-    midY: number;
-    zoom: number;
-    panX: number;
-    panY: number;
-  } | null>(null);
-  const [pan, setPan] = useState({ x: 48, y: 48 });
-  const [zoom, setZoom] = useState(1);
-
-  const clearActivePointerOps = useCallback(() => {
-    for (const fn of Array.from(activeCleanupsRef.current)) {
-      fn();
-    }
-    activeCleanupsRef.current.clear();
-  }, []);
-
-  useEffect(() => clearActivePointerOps, [clearActivePointerOps]);
-
   useEffect(() => {
     setSelectedNodeIds([]);
     setSelectedEdgeId(null);
@@ -171,8 +155,6 @@ export function InfiniteCanvas() {
     setPresentSlideIdx(null);
     userInteractedBoardRef.current = false;
   }, [activeCanvasBoardId]);
-
-  const [tool, setTool] = useState<CanvasTool>("select");
 
   useEffect(() => {
     userInteractedBoardRef.current = false;
@@ -190,23 +172,6 @@ export function InfiniteCanvas() {
     setSnapGuides([]);
     setTool("select");
   }, [isMobileViewer]);
-  const [spacePanning, setSpacePanning] = useState(false);
-  const [shapeKind, setShapeKind] = useState<ShapeKind>("roundedRect");
-  const [renderStyle, setRenderStyle] = useState<RenderStyle>("general");
-  const [connectorRouting, setConnectorRouting] = useState<ConnectorRouting>("curve");
-  const [penColor, setPenColor] = useState("#4aa38b");
-  const [penWidth, setPenWidth] = useState(5);
-
-  const [selectedNodeIds, setSelectedNodeIds] = useState<string[]>([]);
-  const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
-  const [editingNodeId, setEditingNodeId] = useState<string | null>(null);
-  const [connectFromId, setConnectFromId] = useState<string | null>(null);
-
-  const [marquee, setMarquee] = useState<Rect | null>(null);
-  const [draftBox, setDraftBox] = useState<Rect | null>(null);
-  const [draftStroke, setDraftStroke] = useState<Array<[number, number, number?]>>([]);
-  const [snapGuides, setSnapGuides] = useState<SnapGuide[]>([]);
-  const [presentSlideIdx, setPresentSlideIdx] = useState<number | null>(null);
 
   const selectedSet = useMemo(() => new Set(selectedNodeIds), [selectedNodeIds]);
   const selectedNodes = useMemo(
@@ -313,350 +278,39 @@ export function InfiniteCanvas() {
     [pan, zoom]
   );
 
-  const viewportCenterWorld = useCallback(() => {
-    const vp = viewportRef.current?.getBoundingClientRect();
-    if (!vp) return { x: 240, y: 200 };
-    return {
-      x: Math.round((vp.width / 2 - pan.x) / zoom),
-      y: Math.round((vp.height / 2 - pan.y) / zoom),
-    };
-  }, [pan, zoom]);
+  const {
+    viewportCenterWorld,
+    ensureSpotVisible,
+    spawnConnectedNode,
+    spawnMindmap,
+    placeFilesOnCanvas,
+    handleImportMedia,
+  } = useCanvasMediaAndSpawners({
+    viewportRef,
+    mediaInputRef,
+    pan,
+    zoom,
+    setPan,
+    canvasNodes,
+    renderStyle,
+    connectorRouting,
+    workspaces,
+    activeWorkspaceId,
+    addCanvasNode,
+    addCanvasEdge,
+    uploadAttachmentFile,
+    importDesktopAttachments,
+    setSelectedNodeIds,
+    setSelectedEdgeId,
+    setEditingNodeId,
+    showCanvasToast,
+  });
 
-  const ensureSpotVisible = useCallback(
-    (x: number, y: number, w: number, h: number) => {
-      const vp = viewportRef.current?.getBoundingClientRect();
-      if (!vp) return;
-      const sx = x * zoom + pan.x;
-      const sy = y * zoom + pan.y;
-      const sw = w * zoom;
-      const sh = h * zoom;
-      const pad = 80;
-      const outOfView =
-        sx < pad || sy < pad || sx + sw > vp.width - pad || sy + sh > vp.height - pad;
-      if (outOfView) {
-        setPan({
-          x: Math.round(vp.width / 2 - (x + w / 2) * zoom),
-          y: Math.round(vp.height / 2 - (y + h / 2) * zoom),
-        });
-      }
-    },
-    [pan, zoom]
-  );
-
-  // Spawn connected sibling (Quick Flow '+' or Mindmap Tab/Enter) without overlapping existing siblings
-  const spawnConnectedNode = useCallback(
-    (source: CanvasNode, dir: "right" | "bottom" | "left" | "top") => {
-      const gap = 86;
-      const w = source.type === "shape" ? source.w : 220;
-      const h = source.type === "shape" ? source.h : 96;
-      const idealX =
-        dir === "right"
-          ? source.x + source.w + gap
-          : dir === "left"
-          ? source.x - w - gap
-          : source.x;
-      const idealY =
-        dir === "bottom"
-          ? source.y + source.h + gap
-          : dir === "top"
-          ? source.y - h - gap
-          : source.y;
-
-      const spot = findFreeCanvasSpot(
-        canvasNodes,
-        w,
-        h,
-        { x: idealX + w / 2, y: idealY + h / 2 },
-        { gap: 24 }
-      );
-
-      const newId = addCanvasNode({
-        type: "shape",
-        shapeKind: source.shapeKind ?? "roundedRect",
-        renderStyle: source.renderStyle ?? renderStyle,
-        fillColor: source.fillColor ?? "var(--bg-surface)",
-        strokeColor: source.strokeColor ?? "var(--accent)",
-        strokeWidth: 2,
-        text: "New Node",
-        x: spot.x,
-        y: spot.y,
-        w,
-        h,
-      });
-      addCanvasEdge(source.id, newId, "", { routing: connectorRouting, endMarker: "arrow" });
-      setSelectedNodeIds([newId]);
-      setSelectedEdgeId(null);
-      setEditingNodeId(newId);
-      ensureSpotVisible(spot.x, spot.y, w, h);
-    },
-    [canvasNodes, addCanvasNode, addCanvasEdge, connectorRouting, renderStyle, ensureSpotVisible]
-  );
-
-  const spawnMindmap = useCallback(() => {
-    const c = viewportCenterWorld();
-    const mapW = 500;
-    const mapH = 290;
-    const spot = findFreeCanvasSpot(canvasNodes, mapW, mapH, c, { gap: 40 });
-    const rootX = spot.x;
-    const rootY = spot.y + 104;
-
-    const rootId = addCanvasNode({
-      type: "shape",
-      shapeKind: "roundedRect",
-      renderStyle,
-      fillColor: "#2f8f7b28",
-      strokeColor: "#2f8f7b",
-      strokeWidth: 2.5,
-      text: "Central Topic",
-      x: rootX,
-      y: rootY,
-      w: 190,
-      h: 72,
-    });
-    const branches = ["Core Idea", "Key Details", "Next Steps"];
-    branches.forEach((label, i) => {
-      const bid = addCanvasNode({
-        type: "shape",
-        shapeKind: "roundedRect",
-        renderStyle,
-        fillColor: "var(--bg-surface)",
-        strokeColor: "#4d8bc4",
-        strokeWidth: 2,
-        text: label,
-        x: rootX + 280,
-        y: spot.y + i * 98,
-        w: 185,
-        h: 64,
-      });
-      addCanvasEdge(rootId, bid, "", { routing: "curve", endMarker: "none" });
-    });
-    setSelectedNodeIds([rootId]);
-    ensureSpotVisible(spot.x, spot.y, mapW, mapH);
-  }, [canvasNodes, viewportCenterWorld, addCanvasNode, addCanvasEdge, renderStyle, ensureSpotVisible]);
-
-  // Presentation mode jump
-  useEffect(() => {
-    if (presentSlideIdx === null) return;
-    const frame = frames[presentSlideIdx];
-    if (frame) {
-      fitNodesInView([frame], 36);
-    } else {
-      setPresentSlideIdx(null);
-    }
-  }, [presentSlideIdx, frames, fitNodesInView]);
-
-  // Keyboard shortcuts (S1–S25)
-  useEffect(() => {
-    if (!isPaneActive) {
-      setSpacePanning(false);
-      return;
-    }
-
-    const isTypingTarget = (el: EventTarget | null) => {
-      if (!(el instanceof HTMLElement)) return false;
-      const tag = el.tagName;
-      return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
-    };
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (
-        isForeignOrHiddenPaneTarget(
-          e.target,
-          document.activeElement,
-          viewportRef.current,
-          hasOpenLoreweftOrAtlasOverlay()
-        )
-      ) {
-        return;
-      }
-
-      if (isTypingTarget(e.target)) {
-        if (e.key === "Escape") {
-          setEditingNodeId(null);
-          (e.target as HTMLElement).blur();
-        }
-        return;
-      }
-
-      if (presentSlideIdx !== null) {
-        if (e.key === "Escape") {
-          setPresentSlideIdx(null);
-          return;
-        }
-        if (e.key === "ArrowRight" || e.key === " ") {
-          e.preventDefault();
-          setPresentSlideIdx((i) => (i === null ? null : Math.min(frames.length - 1, i + 1)));
-          return;
-        }
-        if (e.key === "ArrowLeft") {
-          e.preventDefault();
-          setPresentSlideIdx((i) => (i === null ? null : Math.max(0, i - 1)));
-          return;
-        }
-      }
-
-      if (e.code === "Space" && !e.repeat) {
-        e.preventDefault();
-        setSpacePanning(true);
-        return;
-      }
-
-      const mod = e.metaKey || e.ctrlKey;
-      const k = e.key.toLowerCase();
-
-      if (mod && (e.key === "=" || e.key === "+")) {
-        e.preventDefault();
-        userInteractedBoardRef.current = true;
-        zoomAtPoint(zoom + 0.15);
-        return;
-      }
-      if (mod && e.key === "-") {
-        e.preventDefault();
-        userInteractedBoardRef.current = true;
-        zoomAtPoint(zoom - 0.15);
-        return;
-      }
-      if (e.altKey && e.key === "0") {
-        e.preventDefault();
-        userInteractedBoardRef.current = true;
-        zoomAtPoint(1);
-        return;
-      }
-      if (e.altKey && e.key === "1") {
-        e.preventDefault();
-        userInteractedBoardRef.current = true;
-        fitNodesInView(canvasNodes);
-        return;
-      }
-      if (e.altKey && e.key === "2" && selectedNodes.length > 0) {
-        e.preventDefault();
-        userInteractedBoardRef.current = true;
-        fitNodesInView(selectedNodes);
-        return;
-      }
-
-      if (e.key === "Escape") {
-        setSelectedNodeIds([]);
-        setSelectedEdgeId(null);
-        setConnectFromId(null);
-        setEditingNodeId(null);
-        setTool("select");
-        return;
-      }
-
-      if (isMobileViewer) return;
-
-      if (mod && k === "z") {
-        e.preventDefault();
-        if (e.shiftKey) redoCanvas();
-        else undoCanvas();
-        return;
-      }
-      if (mod && k === "a") {
-        e.preventDefault();
-        setSelectedNodeIds(canvasNodes.map((n) => n.id));
-        setSelectedEdgeId(null);
-        return;
-      }
-      if (mod && k === "d" && selectedNodeIds.length > 0) {
-        e.preventDefault();
-        const created = duplicateCanvasNodes(selectedNodeIds);
-        setSelectedNodeIds(created);
-        return;
-      }
-      if (mod && k === "g" && selectedNodeIds.length >= 2) {
-        e.preventDefault();
-        const gid = e.shiftKey ? undefined : `GRP_${Date.now()}`;
-        updateCanvasNodes(
-          (nodes) => nodes.map((n) => (selectedSet.has(n.id) ? { ...n, groupId: gid } : n)),
-          true
-        );
-        return;
-      }
-
-      if ((e.key === "Backspace" || e.key === "Delete") && (selectedNodeIds.length > 0 || selectedEdgeId)) {
-        e.preventDefault();
-        deleteCanvasSelection(selectedNodeIds, selectedEdgeId ? [selectedEdgeId] : []);
-        setSelectedNodeIds([]);
-        setSelectedEdgeId(null);
-        return;
-      }
-
-      // Mindmap Tab = child right, Enter = edit text or sibling below
-      if (e.key === "Tab" && selectedNodes.length === 1) {
-        e.preventDefault();
-        spawnConnectedNode(selectedNodes[0], "right");
-        return;
-      }
-      if (e.key === "Enter" && selectedNodes.length === 1) {
-        e.preventDefault();
-        const target = selectedNodes[0];
-        if (target.type === "shape" || target.type === "text" || target.type === "frame") {
-          setEditingNodeId(target.id);
-        }
-        return;
-      }
-
-      // Arrow key nudging
-      if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key) && selectedNodeIds.length > 0) {
-        e.preventDefault();
-        const step = e.shiftKey ? 10 : 1;
-        const dx = e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0;
-        const dy = e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;
-        updateCanvasNodes(
-          (nodes) =>
-            nodes.map((n) => (selectedSet.has(n.id) && !n.locked ? { ...n, x: n.x + dx, y: n.y + dy } : n)),
-          true
-        );
-        return;
-      }
-
-      if (mod || e.altKey) return;
-
-      if (k === "v") setTool("select");
-      else if (k === "h") setTool("pan");
-      else if (k === "s") {
-        if (tool === "shape") {
-          setShapeKind((cur) => SHAPE_CYCLE[(SHAPE_CYCLE.indexOf(cur) + 1) % SHAPE_CYCLE.length]);
-        } else {
-          setTool("shape");
-        }
-      } else if (k === "c") {
-        if (tool === "connector") {
-          setConnectorRouting((cur) => ROUTING_CYCLE[(ROUTING_CYCLE.indexOf(cur) + 1) % ROUTING_CYCLE.length]);
-        } else {
-          setTool("connector");
-        }
-      } else if (k === "p") {
-        setTool(e.shiftKey ? "highlighter" : "pen");
-      } else if (k === "e") setTool("eraser");
-      else if (k === "t") setTool("text");
-      else if (k === "f") setTool("frame");
-      else if (k === "n") {
-        const c = viewportCenterWorld();
-        const spot = findFreeCanvasSpot(canvasNodes, 260, 140, c, { gap: 28 });
-        const id = addStickyNode(spot);
-        setSelectedNodeIds([id]);
-        ensureSpotVisible(spot.x, spot.y, 260, 140);
-      }
-    };
-
-    const onKeyUp = (e: KeyboardEvent) => {
-      if (e.code === "Space") setSpacePanning(false);
-    };
-    const onBlur = () => setSpacePanning(false);
-
-    window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("keyup", onKeyUp);
-    window.addEventListener("blur", onBlur);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("keyup", onKeyUp);
-      window.removeEventListener("blur", onBlur);
-    };
-  }, [
+  useCanvasKeyboard({
     isPaneActive,
     isMobileViewer,
+    viewportRef,
+    userInteractedBoardRef,
     tool,
     zoom,
     canvasNodes,
@@ -665,597 +319,73 @@ export function InfiniteCanvas() {
     selectedEdgeId,
     selectedSet,
     presentSlideIdx,
-    frames.length,
+    frames,
     undoCanvas,
     redoCanvas,
     duplicateCanvasNodes,
     updateCanvasNodes,
     deleteCanvasSelection,
+    addStickyNode,
     zoomAtPoint,
     fitNodesInView,
     spawnConnectedNode,
     viewportCenterWorld,
-    addStickyNode,
-  ]);
+    ensureSpotVisible,
+    setSpacePanning,
+    setEditingNodeId,
+    setPresentSlideIdx,
+    setSelectedNodeIds,
+    setSelectedEdgeId,
+    setConnectFromId,
+    setTool,
+    setShapeKind,
+    setConnectorRouting,
+  });
 
-  // Zoom-to-cursor wheel handler
-  const onViewportWheel = (e: React.WheelEvent<HTMLDivElement>) => {
-    userInteractedBoardRef.current = true;
-    if (e.ctrlKey || e.metaKey) {
-      e.preventDefault();
-      const factor = e.deltaY < 0 ? 1.09 : 0.92;
-      zoomAtPoint(zoom * factor, e.clientX, e.clientY);
-    } else {
-      setPan((p) => ({ x: p.x - e.deltaX, y: p.y - e.deltaY }));
-    }
-  };
-
-  const registerPointerOp = useCallback((cleanup: () => void) => {
-    activeCleanupsRef.current.add(cleanup);
-    return () => {
-      cleanup();
-      activeCleanupsRef.current.delete(cleanup);
-    };
-  }, []);
-
-  useEffect(() => {
-    const onTouchTrackMove = (ev: PointerEvent) => {
-      if (ev.pointerType !== "touch" || !activeTouchesRef.current.has(ev.pointerId)) return;
-      activeTouchesRef.current.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
-      if (activeTouchesRef.current.size >= 2 && pinchStateRef.current) {
-        const pts = Array.from(activeTouchesRef.current.values());
-        const dist = Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
-        const midX = (pts[0].x + pts[1].x) / 2;
-        const midY = (pts[0].y + pts[1].y) / 2;
-        const vp = viewportRef.current?.getBoundingClientRect();
-        const originLeft = vp?.left ?? 0;
-        const originTop = vp?.top ?? 0;
-        const nextZoom = Math.max(
-          0.2,
-          Math.min(3.0, Number((pinchStateRef.current.zoom * (dist / pinchStateRef.current.dist)).toFixed(3)))
-        );
-        const ratio = nextZoom / pinchStateRef.current.zoom;
-        userInteractedBoardRef.current = true;
-        setZoom(nextZoom);
-        setPan({
-          x: (midX - originLeft) - (pinchStateRef.current.midX - originLeft - pinchStateRef.current.panX) * ratio,
-          y: (midY - originTop) - (pinchStateRef.current.midY - originTop - pinchStateRef.current.panY) * ratio,
-        });
-      }
-    };
-    const onTouchTrackEnd = (ev: PointerEvent) => {
-      if (ev.pointerType !== "touch") return;
-      activeTouchesRef.current.delete(ev.pointerId);
-      if (activeTouchesRef.current.size < 2) {
-        pinchStateRef.current = null;
-      }
-    };
-    window.addEventListener("pointermove", onTouchTrackMove);
-    window.addEventListener("pointerup", onTouchTrackEnd);
-    window.addEventListener("pointercancel", onTouchTrackEnd);
-    return () => {
-      window.removeEventListener("pointermove", onTouchTrackMove);
-      window.removeEventListener("pointerup", onTouchTrackEnd);
-      window.removeEventListener("pointercancel", onTouchTrackEnd);
-    };
-  }, []);
-
-  // Viewport background pointer interaction (Pan, Marquee, Shape/Frame draw, Text, Pen/Highlighter, Eraser)
-  const onViewportPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.pointerType !== "touch" && e.button !== 0 && e.button !== 1) return;
-    if ((e.target as HTMLElement).closest(".canvas-toolbar")) return;
-
-    if (e.pointerType === "touch") {
-      activeTouchesRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (activeTouchesRef.current.size === 2) {
-        clearActivePointerOps();
-        setDraftBox(null);
-        setDraftStroke([]);
-        setMarquee(null);
-        setSnapGuides([]);
-        const pts = Array.from(activeTouchesRef.current.values());
-        pinchStateRef.current = {
-          dist: Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y)),
-          midX: (pts[0].x + pts[1].x) / 2,
-          midY: (pts[0].y + pts[1].y) / 2,
-          zoom,
-          panX: pan.x,
-          panY: pan.y,
-        };
-        return;
-      }
-    }
-
-    const edgeInteractive = isCanvasEdgeInteractive({ isMobileViewer, spacePanning, tool });
-    if (!isMobileViewer && !spacePanning && e.button !== 1 && tool === "select") {
-      if ((e.target as HTMLElement).closest(".canvas-element")) return;
-      if (edgeInteractive && (e.target as HTMLElement).closest(".canvas-edge-hit")) return;
-    }
-
-    setEditingNodeId(null);
-
-    const activeTool: CanvasTool = isMobileViewer || spacePanning || e.button === 1 ? "pan" : tool;
-    const startPointerId = e.pointerId;
-
-    // 1. Hand / Pan
-    if (activeTool === "pan") {
-      const startX = e.clientX;
-      const startY = e.clientY;
-      const orig = { ...pan };
-      let finishOp = () => {};
-      const onMove = (ev: PointerEvent) => {
-        if (ev.pointerId !== startPointerId || pinchStateRef.current) return;
-        const dx = ev.clientX - startX;
-        const dy = ev.clientY - startY;
-        if (Math.hypot(dx, dy) >= 2) {
-          userInteractedBoardRef.current = true;
-        }
-        setPan({ x: orig.x + dx, y: orig.y + dy });
-      };
-      const up = (ev: PointerEvent) => {
-        if (ev.pointerId !== startPointerId) return;
-        finishOp();
-      };
-      finishOp = registerPointerOp(() => {
-        window.removeEventListener("pointermove", onMove);
-        window.removeEventListener("pointerup", up);
-        window.removeEventListener("pointercancel", up);
-      });
-      window.addEventListener("pointermove", onMove);
-      window.addEventListener("pointerup", up);
-      window.addEventListener("pointercancel", up);
-      return;
-    }
-
-    if (activeTool === "connector") {
-      if (connectFromId) setConnectFromId(null);
-      return;
-    }
-
-    const startWorld = screenToWorld(e.clientX, e.clientY);
-
-    // 2. Standalone Text
-    if (activeTool === "text") {
-      const id = addCanvasNode({
-        type: "text",
-        text: "Type text…",
-        fontSize: 18,
-        x: Math.round(startWorld.x),
-        y: Math.round(startWorld.y - 14),
-        w: 220,
-        h: 44,
-      });
-      setSelectedNodeIds([id]);
-      setEditingNodeId(id);
-      setTool("select");
-      return;
-    }
-
-    // 3. Freehand Pen / Highlighter
-    if (activeTool === "pen" || activeTool === "highlighter") {
-      const isHi = activeTool === "highlighter";
-      const pts: Array<[number, number, number?]> = [[startWorld.x, startWorld.y, e.pressure || 0.5]];
-      setDraftStroke([...pts]);
-      let finishOp = () => {};
-      const onMove = (ev: PointerEvent) => {
-        if (ev.pointerId !== startPointerId || pinchStateRef.current) return;
-        const w = screenToWorld(ev.clientX, ev.clientY);
-        pts.push([w.x, w.y, ev.pressure || 0.5]);
-        setDraftStroke([...pts]);
-      };
-      const up = (ev: PointerEvent) => {
-        if (ev.pointerId !== startPointerId) return;
-        finishOp();
-        setDraftStroke([]);
-        if (ev.type !== "pointercancel" && pts.length >= 2) {
-          let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-          for (const [px, py] of pts) {
-            minX = Math.min(minX, px);
-            minY = Math.min(minY, py);
-            maxX = Math.max(maxX, px);
-            maxY = Math.max(maxY, py);
-          }
-          const relPts: Array<[number, number, number?]> = pts.map(([px, py, pr]) => [px - minX, py - minY, pr]);
-          addCanvasNode({
-            type: "stroke",
-            strokeKind: isHi ? "highlighter" : "pen",
-            strokeColor: isHi ? "#eab308" : penColor,
-            strokeWidth: isHi ? 22 : penWidth,
-            points: relPts,
-            x: Math.round(minX),
-            y: Math.round(minY),
-            w: Math.max(12, Math.round(maxX - minX)),
-            h: Math.max(12, Math.round(maxY - minY)),
-          });
-        }
-      };
-      finishOp = registerPointerOp(() => {
-        window.removeEventListener("pointermove", onMove);
-        window.removeEventListener("pointerup", up);
-        window.removeEventListener("pointercancel", up);
-      });
-      window.addEventListener("pointermove", onMove);
-      window.addEventListener("pointerup", up);
-      window.addEventListener("pointercancel", up);
-      return;
-    }
-
-    // 4. Object Eraser
-    if (activeTool === "eraser") {
-      const doomed = new Set<string>();
-      const checkHit = (clientX: number, clientY: number) => {
-        const w = screenToWorld(clientX, clientY);
-        for (const n of canvasNodes) {
-          if (!n.locked && pointNearNode(w.x, w.y, n, 6)) {
-            doomed.add(n.id);
-          }
-        }
-      };
-      checkHit(e.clientX, e.clientY);
-      let finishOp = () => {};
-      const onMove = (ev: PointerEvent) => {
-        if (ev.pointerId !== startPointerId || pinchStateRef.current) return;
-        checkHit(ev.clientX, ev.clientY);
-      };
-      const up = (ev: PointerEvent) => {
-        if (ev.pointerId !== startPointerId) return;
-        finishOp();
-        if (ev.type !== "pointercancel" && doomed.size > 0) {
-          deleteCanvasSelection(Array.from(doomed));
-        }
-      };
-      finishOp = registerPointerOp(() => {
-        window.removeEventListener("pointermove", onMove);
-        window.removeEventListener("pointerup", up);
-        window.removeEventListener("pointercancel", up);
-      });
-      window.addEventListener("pointermove", onMove);
-      window.addEventListener("pointerup", up);
-      window.addEventListener("pointercancel", up);
-      return;
-    }
-
-    // 5. Drag-to-Create Shape or Frame
-    if (activeTool === "shape" || activeTool === "frame") {
-      let currentRect: Rect = { x: startWorld.x, y: startWorld.y, w: 1, h: 1 };
-      setDraftBox(currentRect);
-      let finishOp = () => {};
-      const onMove = (ev: PointerEvent) => {
-        if (ev.pointerId !== startPointerId || pinchStateRef.current) return;
-        const cur = screenToWorld(ev.clientX, ev.clientY);
-        currentRect = normalizeRect(startWorld.x, startWorld.y, cur.x, cur.y);
-        setDraftBox(currentRect);
-      };
-      const up = (ev: PointerEvent) => {
-        if (ev.pointerId !== startPointerId) return;
-        finishOp();
-        setDraftBox(null);
-        if (ev.type === "pointercancel") return;
-        const w = currentRect.w < 24 ? (activeTool === "frame" ? 640 : 180) : Math.round(currentRect.w);
-        const h = currentRect.h < 24 ? (activeTool === "frame" ? 400 : 96) : Math.round(currentRect.h);
-        const id =
-          activeTool === "frame"
-            ? addCanvasNode({
-                type: "frame",
-                title: `Frame ${frames.length + 1}`,
-                presentationOrder: frames.length,
-                fillColor: "transparent",
-                x: Math.round(currentRect.x),
-                y: Math.round(currentRect.y),
-                w,
-                h,
-              })
-            : addCanvasNode({
-                type: "shape",
-                shapeKind,
-                renderStyle,
-                fillColor: "var(--bg-surface)",
-                strokeColor: "var(--accent)",
-                strokeWidth: 2,
-                strokeStyle: "solid",
-                text: "",
-                x: Math.round(currentRect.x),
-                y: Math.round(currentRect.y),
-                w,
-                h,
-              });
-        setSelectedNodeIds([id]);
-        setTool("select");
-      };
-      finishOp = registerPointerOp(() => {
-        window.removeEventListener("pointermove", onMove);
-        window.removeEventListener("pointerup", up);
-        window.removeEventListener("pointercancel", up);
-      });
-      window.addEventListener("pointermove", onMove);
-      window.addEventListener("pointerup", up);
-      window.addEventListener("pointercancel", up);
-      return;
-    }
-
-    // 6. Default Select Tool: Marquee Rubber-Band Multi-Select
-    setSelectedEdgeId(null);
-    setConnectFromId(null);
-    if (!e.shiftKey) setSelectedNodeIds([]);
-
-    let box: Rect = { x: startWorld.x, y: startWorld.y, w: 0, h: 0 };
-    let finishOp = () => {};
-    const onMove = (ev: PointerEvent) => {
-      if (ev.pointerId !== startPointerId || pinchStateRef.current) return;
-      const cur = screenToWorld(ev.clientX, ev.clientY);
-      box = normalizeRect(startWorld.x, startWorld.y, cur.x, cur.y);
-      setMarquee(box);
-      const hits = canvasNodes
-        .filter((n) => rectsIntersect(box, { x: n.x, y: n.y, w: n.w, h: n.h }))
-        .map((n) => n.id);
-      setSelectedNodeIds(hits);
-    };
-    const up = (ev: PointerEvent) => {
-      if (ev.pointerId !== startPointerId) return;
-      finishOp();
-      setMarquee(null);
-    };
-    finishOp = registerPointerOp(() => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", up);
-    });
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", up);
-  };
-
-  // Element selection & group-aware drag with live Snap Guides
-  const onNodePointerDown = (e: React.PointerEvent, node: CanvasNode) => {
-    if (isMobileViewer) return;
-    if (e.pointerType !== "touch" && e.button !== 0) return;
-    if (spacePanning || tool === "pan" || tool === "pen" || tool === "highlighter" || tool === "eraser") return;
-    if ((e.target as HTMLElement).closest("button") || (e.target as HTMLElement).tagName === "INPUT" || (e.target as HTMLElement).tagName === "TEXTAREA") {
-      return;
-    }
-    if (e.pointerType === "touch" && activeTouchesRef.current.size >= 1) {
-      // Allow two-finger pinch gesture on the viewport when a second touch arrives
-      return;
-    }
-    e.stopPropagation();
-
-    // Connector mode click-to-connect
-    if (tool === "connector" || connectFromId) {
-      if (!connectFromId) {
-        setConnectFromId(node.id);
-      } else {
-        if (connectFromId !== node.id) {
-          const eid = addCanvasEdge(connectFromId, node.id, "", {
-            routing: connectorRouting,
-            endMarker: "arrow",
-          });
-          if (eid) setSelectedEdgeId(eid);
-        }
-        setConnectFromId(null);
-        setTool("select");
-      }
-      return;
-    }
-
-    setSelectedEdgeId(null);
-
-    if (e.pointerType === "touch") {
-      const now = Date.now();
-      const prevTap = touchTapRef.current;
-      touchTapRef.current = { id: node.id, time: now };
-      if (
-        prevTap &&
-        prevTap.id === node.id &&
-        now - prevTap.time < 340 &&
-        !node.locked &&
-        (node.type === "shape" || node.type === "text" || node.type === "frame")
-      ) {
-        setSelectedNodeIds([node.id]);
-        setEditingNodeId(node.id);
-        touchTapRef.current = null;
-        return;
-      }
-    }
-
-    // Group-aware selection
-    const groupMembers = node.groupId
-      ? canvasNodes.filter((n) => n.groupId === node.groupId).map((n) => n.id)
-      : [node.id];
-
-    let nextSel: string[];
-    if (e.shiftKey) {
-      const already = selectedSet.has(node.id);
-      nextSel = already
-        ? selectedNodeIds.filter((id) => !groupMembers.includes(id))
-        : Array.from(new Set([...selectedNodeIds, ...groupMembers]));
-    } else if (selectedSet.has(node.id)) {
-      nextSel = selectedNodeIds;
-    } else {
-      nextSel = groupMembers;
-    }
-    setSelectedNodeIds(nextSel);
-
-    if (node.locked) return;
-
-    const dragIds = new Set(nextSel);
-    // If dragging a frame, automatically carry elements fully inside it
-    if (node.type === "frame") {
-      for (const other of canvasNodes) {
-        if (
-          other.id !== node.id &&
-          other.x >= node.x &&
-          other.y >= node.y &&
-          other.x + other.w <= node.x + node.w &&
-          other.y + other.h <= node.y + node.h
-        ) {
-          dragIds.add(other.id);
-        }
-      }
-    }
-
-    const startPointerId = e.pointerId;
-    const startX = e.clientX;
-    const startY = e.clientY;
-    const origPos = new Map(
-      canvasNodes.filter((n) => dragIds.has(n.id)).map((n) => [n.id, { x: n.x, y: n.y }])
-    );
-    const others = canvasNodes.filter((n) => !dragIds.has(n.id));
-    let moved = false;
-    let finishOp = () => {};
-
-    const onMove = (ev: PointerEvent) => {
-      if (ev.pointerId !== startPointerId || pinchStateRef.current) return;
-      const rawDx = (ev.clientX - startX) / zoom;
-      const rawDy = (ev.clientY - startY) / zoom;
-      if (!moved && Math.hypot(rawDx, rawDy) < 2) return;
-      if (!moved) {
-        moved = true;
-        pushCanvasHistory();
-      }
-
-      const primaryOrig = origPos.get(node.id);
-      let snapDx = 0;
-      let snapDy = 0;
-      if (primaryOrig && !ev.altKey) {
-        const snap = computeSnap(
-          { x: primaryOrig.x + rawDx, y: primaryOrig.y + rawDy, w: node.w, h: node.h },
-          others
-        );
-        snapDx = snap.dx;
-        snapDy = snap.dy;
-        setSnapGuides(snap.guides);
-      } else {
-        setSnapGuides([]);
-      }
-
-      updateCanvasNodes(
-        (nodes) =>
-          nodes.map((n) => {
-            const o = origPos.get(n.id);
-            if (!o || n.locked) return n;
-            return {
-              ...n,
-              x: Math.round(o.x + rawDx + snapDx),
-              y: Math.round(o.y + rawDy + snapDy),
-            };
-          }),
-        false,
-        false
-      );
-    };
-
-    const up = (ev: PointerEvent) => {
-      if (ev.pointerId !== startPointerId) return;
-      finishOp();
-      setSnapGuides([]);
-      if (moved) commitCanvasSave();
-    };
-    finishOp = registerPointerOp(() => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", up);
-    });
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", up);
-  };
-
-  // 8-Point Resize Handle drag
-  const startResize = (e: React.PointerEvent, node: CanvasNode, dir: ResizeDir) => {
-    if (e.pointerType !== "touch" && e.button !== 0) return;
-    e.stopPropagation();
-    if (node.locked) return;
-    pushCanvasHistory();
-    const startPointerId = e.pointerId;
-    const startX = e.clientX;
-    const startY = e.clientY;
-    const orig = { x: node.x, y: node.y, w: node.w, h: node.h };
-    const ratio = orig.w / Math.max(1, orig.h);
-    let finishOp = () => {};
-
-    const onMove = (ev: PointerEvent) => {
-      if (ev.pointerId !== startPointerId) return;
-      const dx = (ev.clientX - startX) / zoom;
-      const dy = (ev.clientY - startY) / zoom;
-      let { x, y, w, h } = orig;
-      if (dir.includes("e")) w = Math.max(60, orig.w + dx);
-      if (dir.includes("s")) h = Math.max(40, orig.h + dy);
-      if (dir.includes("w")) {
-        const nextW = Math.max(60, orig.w - dx);
-        x = orig.x + (orig.w - nextW);
-        w = nextW;
-      }
-      if (dir.includes("n")) {
-        const nextH = Math.max(40, orig.h - dy);
-        y = orig.y + (orig.h - nextH);
-        h = nextH;
-      }
-      if (ev.shiftKey && (dir === "nw" || dir === "ne" || dir === "se" || dir === "sw")) {
-        const nextH = Math.max(40, w / ratio);
-        if (dir.includes("n")) {
-          y = orig.y + (orig.h - nextH);
-        }
-        h = nextH;
-      }
-      updateCanvasNodes(
-        (nodes) =>
-          nodes.map((n) =>
-            n.id === node.id ? { ...n, x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h) } : n
-          ),
-        false,
-        false
-      );
-    };
-    const up = (ev: PointerEvent) => {
-      if (ev.pointerId !== startPointerId) return;
-      finishOp();
-      commitCanvasSave();
-    };
-    finishOp = registerPointerOp(() => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", up);
-    });
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", up);
-  };
-
-  // Rotation Handle drag
-  const startRotate = (e: React.PointerEvent, node: CanvasNode) => {
-    if (e.pointerType !== "touch" && e.button !== 0) return;
-    e.stopPropagation();
-    if (node.locked) return;
-    pushCanvasHistory();
-    const startPointerId = e.pointerId;
-    const center = { x: node.x + node.w / 2, y: node.y + node.h / 2 };
-    let finishOp = () => {};
-    const onMove = (ev: PointerEvent) => {
-      if (ev.pointerId !== startPointerId) return;
-      const w = screenToWorld(ev.clientX, ev.clientY);
-      let deg = (Math.atan2(w.y - center.y, w.x - center.x) * 180) / Math.PI + 90;
-      if (ev.shiftKey) deg = Math.round(deg / 15) * 15;
-      else deg = Math.round(deg);
-      updateCanvasNodes(
-        (nodes) => nodes.map((n) => (n.id === node.id ? { ...n, rotation: deg } : n)),
-        false,
-        false
-      );
-    };
-    const up = (ev: PointerEvent) => {
-      if (ev.pointerId !== startPointerId) return;
-      finishOp();
-      commitCanvasSave();
-    };
-    finishOp = registerPointerOp(() => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", up);
-    });
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", up);
-  };
+  const {
+    onViewportWheel,
+    onViewportPointerDown,
+    onNodePointerDown,
+    startResize,
+    startRotate,
+  } = useCanvasPointerInteractions({
+    viewportRef,
+    userInteractedBoardRef,
+    isMobileViewer,
+    tool,
+    spacePanning,
+    shapeKind,
+    renderStyle,
+    connectorRouting,
+    penColor,
+    penWidth,
+    pan,
+    zoom,
+    canvasNodes,
+    frames,
+    selectedNodeIds,
+    selectedSet,
+    connectFromId,
+    setPan,
+    setZoom,
+    setTool,
+    setSelectedNodeIds,
+    setSelectedEdgeId,
+    setEditingNodeId,
+    setConnectFromId,
+    setMarquee,
+    setDraftBox,
+    setDraftStroke,
+    setSnapGuides,
+    screenToWorld,
+    zoomAtPoint,
+    addCanvasNode,
+    addCanvasEdge,
+    updateCanvasNodes,
+    deleteCanvasSelection,
+    pushCanvasHistory,
+    commitCanvasSave,
+  });
 
   // Export JSON Canvas 1.0, SVG, and PNG
   const exportJsonCanvas = () => {
@@ -1274,102 +404,17 @@ export function InfiniteCanvas() {
   const cursorStyle =
     spacePanning || tool === "pan"
       ? "grab"
-      : tool === "pen" || tool === "highlighter" || tool === "shape" || tool === "frame" || tool === "connector"
+      : tool === "pen" ||
+        tool === "highlighter" ||
+        tool === "shape" ||
+        tool === "frame" ||
+        tool === "connector"
       ? "crosshair"
       : tool === "eraser"
       ? "not-allowed"
       : tool === "text"
       ? "text"
       : "default";
-
-  // Upload dropped, pasted, or picked files onto the Infinite Canvas
-  const placeFilesOnCanvas = useCallback(
-    async (files: File[], worldAnchor?: { x: number; y: number }) => {
-      let offset = 0;
-      const createdIds: string[] = [];
-      let failed = 0;
-      let firstErr = "";
-      for (const file of files) {
-        try {
-          const att = await uploadAttachmentFile(file);
-          const kind = getAttachmentKind(att.mimeType, att.relPath);
-          const isImg = kind === "image";
-          const w = isImg ? 340 : 280;
-          const h = isImg ? 240 : 120;
-          const latestNodes = useVaultStore.getState().canvasNodes;
-          const base = worldAnchor
-            ? { x: Math.round(worldAnchor.x - w / 2 + offset), y: Math.round(worldAnchor.y - h / 2 + offset) }
-            : findFreeCanvasSpot(latestNodes, w, h, viewportCenterWorld(), { gap: 28 });
-          const id = addCanvasNode({
-            type: isImg ? "image" : "file",
-            title: file.name || att.fileName,
-            fileName: file.name || att.fileName,
-            attachmentPath: att.relPath,
-            mimeType: att.mimeType,
-            sizeBytes: att.sizeBytes,
-            x: base.x,
-            y: base.y,
-            w,
-            h,
-          });
-          createdIds.push(id);
-          offset += 34;
-        } catch (err) {
-          failed++;
-          if (!firstErr && err instanceof Error) firstErr = err.message;
-        }
-      }
-      if (createdIds.length > 0) {
-        setSelectedNodeIds(createdIds);
-      }
-      if (failed > 0) {
-        showCanvasToast(
-          createdIds.length > 0
-            ? `Added ${createdIds.length} item(s); ${failed} failed`
-            : firstErr || "Failed to place file on canvas"
-        );
-      }
-    },
-    [uploadAttachmentFile, viewportCenterWorld, addCanvasNode, showCanvasToast]
-  );
-
-  const handleImportMedia = useCallback(async () => {
-    const activeWs = workspaces.find((w) => w.id === activeWorkspaceId);
-    const isLocalDisk = activeWs?.storageKind === "local-folder";
-    if (isDesktopRuntime() && !isAndroidTauriRuntime() && isLocalDisk) {
-      try {
-        const imported = await importDesktopAttachments("all");
-        if (imported.length === 0) return;
-        const createdIds: string[] = [];
-        for (const att of imported) {
-          const kind = getAttachmentKind(att.mimeType, att.relPath);
-          const isImg = kind === "image";
-          const w = isImg ? 340 : 280;
-          const h = isImg ? 240 : 120;
-          const latestNodes = useVaultStore.getState().canvasNodes;
-          const base = findFreeCanvasSpot(latestNodes, w, h, viewportCenterWorld(), { gap: 28 });
-          const id = addCanvasNode({
-            type: isImg ? "image" : "file",
-            title: att.fileName,
-            fileName: att.fileName,
-            attachmentPath: att.relPath,
-            mimeType: att.mimeType,
-            sizeBytes: att.sizeBytes,
-            x: base.x,
-            y: base.y,
-            w,
-            h,
-          });
-          createdIds.push(id);
-        }
-        if (createdIds.length > 0) setSelectedNodeIds(createdIds);
-      } catch (err) {
-        showCanvasToast(err instanceof Error ? err.message : "Failed to import attachment");
-      }
-      return;
-    }
-    mediaInputRef.current?.click();
-  }, [workspaces, activeWorkspaceId, importDesktopAttachments, viewportCenterWorld, addCanvasNode, showCanvasToast]);
 
   // Paste screenshots/images directly onto the canvas (Ctrl/Cmd+V)
   useEffect(() => {
@@ -1386,7 +431,10 @@ export function InfiniteCanvas() {
         return;
       }
       const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)) {
+      if (
+        target &&
+        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable)
+      ) {
         return;
       }
       const files = e.clipboardData?.files;
@@ -1404,7 +452,7 @@ export function InfiniteCanvas() {
     };
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
-  }, [isPaneActive, placeFilesOnCanvas]);
+  }, [isPaneActive, isMobileViewer, placeFilesOnCanvas]);
 
   return (
     <div
@@ -1436,145 +484,57 @@ export function InfiniteCanvas() {
         outlineOffset: dragOverCanvas ? -6 : undefined,
       }}
     >
-      {/* Tool Dock + Board Switcher (Desktop) OR Minimal Read-Only Viewer Bar (Mobile/Android) */}
-      {presentSlideIdx === null && isMobileViewer && (
-        <MobileCanvasHeader
-          boards={canvasBoards}
-          activeBoardId={activeCanvasBoardId}
-          zoom={zoom}
-          hasFrames={frames.length > 0}
-          onSwitchBoard={(id) => {
-            switchCanvasBoard(id);
-            setSelectedNodeIds([]);
-            setSelectedEdgeId(null);
-            setEditingNodeId(null);
-            setConnectFromId(null);
-            setPresentSlideIdx(null);
-          }}
-          onFitScreen={() => {
-            userInteractedBoardRef.current = true;
-            fitNodesInView(canvasNodes, 36);
-          }}
-          onResetZoom={() => {
-            userInteractedBoardRef.current = true;
-            zoomAtPoint(1);
-          }}
-          onStartPresentation={() => setPresentSlideIdx(0)}
-        />
-      )}
-
-      {presentSlideIdx === null && !isMobileViewer && (
-        <CanvasToolDock
-          tool={tool}
-          setTool={setTool}
-          shapeKind={shapeKind}
-          setShapeKind={setShapeKind}
-          renderStyle={renderStyle}
-          setRenderStyle={setRenderStyle}
-          connectorRouting={connectorRouting}
-          setConnectorRouting={setConnectorRouting}
-          penColor={penColor}
-          setPenColor={setPenColor}
-          penWidth={penWidth}
-          setPenWidth={setPenWidth}
-          zoom={zoom}
-          onZoomIn={() => zoomAtPoint(zoom + 0.15)}
-          onZoomOut={() => zoomAtPoint(zoom - 0.15)}
-          onZoomReset={() => zoomAtPoint(1)}
-          onFitScreen={() => fitNodesInView(canvasNodes)}
-          canUndo={canvasHistoryPast.length > 0}
-          canRedo={canvasHistoryFuture.length > 0}
-          onUndo={undoCanvas}
-          onRedo={redoCanvas}
-          notes={notes}
-          onAddNoteCard={(noteId) => {
-            const c = viewportCenterWorld();
-            const spot = findFreeCanvasSpot(canvasNodes, 340, 220, c, { gap: 32 });
-            const id = addNoteCard(noteId, spot);
-            setSelectedNodeIds([id]);
-            ensureSpotVisible(spot.x, spot.y, 340, 220);
-          }}
-          onAddSticky={() => {
-            const c = viewportCenterWorld();
-            const spot = findFreeCanvasSpot(canvasNodes, 260, 140, c, { gap: 28 });
-            const id = addStickyNode(spot);
-            setSelectedNodeIds([id]);
-            ensureSpotVisible(spot.x, spot.y, 260, 140);
-          }}
-          onAddFramePreset={(label, w, h) => {
-            const lastFrame = frames[frames.length - 1];
-            const spot = lastFrame
-              ? { x: Math.round(lastFrame.x + lastFrame.w + 80), y: Math.round(lastFrame.y) }
-              : findFreeCanvasSpot(canvasNodes, w, h, viewportCenterWorld(), { gap: 60, includeFrames: true });
-            const id = addCanvasNode({
-              type: "frame",
-              title: `${label} #${frames.length + 1}`,
-              presentationOrder: frames.length,
-              x: spot.x,
-              y: spot.y,
-              w,
-              h,
-            });
-            setSelectedNodeIds([id]);
-            ensureSpotVisible(spot.x, spot.y, w, h);
-          }}
-          onAddMindmap={spawnMindmap}
-          frameCount={frames.length}
-          onStartPresentation={() => setPresentSlideIdx(0)}
-          onExportCanvas={exportJsonCanvas}
-          onExportSvg={exportSvg}
-          onExportPng={exportPng}
-          boards={canvasBoards}
-          activeBoardId={activeCanvasBoardId}
-          onSwitchBoard={(id) => {
-            switchCanvasBoard(id);
-            setSelectedNodeIds([]);
-            setSelectedEdgeId(null);
-            setEditingNodeId(null);
-            setConnectFromId(null);
-            setPresentSlideIdx(null);
-          }}
-          onCreateBoard={() => createCanvasBoard(`Canvas ${canvasBoards.length + 1}`)}
-          onRenameBoard={renameCanvasBoard}
-          onDeleteBoard={deleteCanvasBoard}
-          onImportMedia={() => void handleImportMedia()}
-        />
-      )}
-
-      <input
-        ref={mediaInputRef}
-        type="file"
-        multiple
-        style={{ display: "none" }}
-        onChange={(e) => {
-          if (e.target.files?.length) {
-            void placeFilesOnCanvas(Array.from(e.target.files));
-            e.target.value = "";
-          }
-        }}
+      <CanvasDesktopAndMobileToolbar
+        presentSlideIdx={presentSlideIdx}
+        isMobileViewer={isMobileViewer}
+        canvasBoards={canvasBoards}
+        activeCanvasBoardId={activeCanvasBoardId}
+        canvasNodes={canvasNodes}
+        frames={frames}
+        notes={notes}
+        zoom={zoom}
+        tool={tool}
+        shapeKind={shapeKind}
+        renderStyle={renderStyle}
+        connectorRouting={connectorRouting}
+        penColor={penColor}
+        penWidth={penWidth}
+        canUndo={canvasHistoryPast.length > 0}
+        canRedo={canvasHistoryFuture.length > 0}
+        mediaInputRef={mediaInputRef}
+        canvasToast={canvasToast}
+        userInteractedBoardRef={userInteractedBoardRef}
+        setTool={setTool}
+        setShapeKind={setShapeKind}
+        setRenderStyle={setRenderStyle}
+        setConnectorRouting={setConnectorRouting}
+        setPenColor={setPenColor}
+        setPenWidth={setPenWidth}
+        setSelectedNodeIds={setSelectedNodeIds}
+        setSelectedEdgeId={setSelectedEdgeId}
+        setEditingNodeId={setEditingNodeId}
+        setConnectFromId={setConnectFromId}
+        setPresentSlideIdx={setPresentSlideIdx}
+        switchCanvasBoard={switchCanvasBoard}
+        createCanvasBoard={createCanvasBoard}
+        renameCanvasBoard={renameCanvasBoard}
+        deleteCanvasBoard={deleteCanvasBoard}
+        fitNodesInView={fitNodesInView}
+        zoomAtPoint={zoomAtPoint}
+        undoCanvas={undoCanvas}
+        redoCanvas={redoCanvas}
+        addNoteCard={addNoteCard}
+        addStickyNode={addStickyNode}
+        addCanvasNode={addCanvasNode}
+        viewportCenterWorld={viewportCenterWorld}
+        ensureSpotVisible={ensureSpotVisible}
+        spawnMindmap={spawnMindmap}
+        exportJsonCanvas={exportJsonCanvas}
+        exportSvg={exportSvg}
+        exportPng={exportPng}
+        handleImportMedia={handleImportMedia}
+        placeFilesOnCanvas={placeFilesOnCanvas}
       />
-
-      {canvasToast && (
-        <div
-          className="canvas-toolbar"
-          style={{
-            position: "absolute",
-            top: 66,
-            left: "50%",
-            transform: "translateX(-50%)",
-            zIndex: 60,
-            padding: "8px 14px",
-            borderRadius: 9,
-            background: "var(--bg-elevated)",
-            border: "1px solid var(--accent)",
-            boxShadow: "var(--shadow-md)",
-            fontSize: "var(--text-meta)",
-            color: "var(--text-primary)",
-          }}
-        >
-          {canvasToast}
-        </div>
-      )}
 
       {/* Selection Context Bar (Desktop Only) */}
       {presentSlideIdx === null && !isMobileViewer && (
@@ -1974,146 +934,13 @@ export function InfiniteCanvas() {
                 userSelect: "none",
               }}
             >
-              {/* FRAME ELEMENT */}
-              {node.type === "frame" && (
-                <div
-                  style={{
-                    position: "absolute",
-                    top: -26,
-                    left: 4,
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 6,
-                    fontSize: "var(--text-meta)",
-                    fontWeight: 600,
-                    color: "var(--text-secondary)",
-                  }}
-                >
-                  {isEditing ? (
-                    <input
-                      autoFocus
-                      value={node.title ?? "Frame"}
-                      onChange={(e) =>
-                        updateCanvasNodes((ns) =>
-                          ns.map((x) => (x.id === node.id ? { ...x, title: e.target.value } : x))
-                        )
-                      }
-                      onBlur={() => setEditingNodeId(null)}
-                      style={{
-                        background: "var(--bg-surface)",
-                        border: "1px solid var(--accent)",
-                        borderRadius: 5,
-                        padding: "1px 6px",
-                        fontSize: "var(--text-meta)",
-                        fontWeight: 600,
-                        outline: "none",
-                      }}
-                    />
-                  ) : (
-                    <span>{node.title ?? "Frame"}</span>
-                  )}
-                  {node.locked && <Lock size={11} />}
-                </div>
-              )}
-
-              {/* SHAPE ELEMENT (General + Rough.js Scribbled) */}
-              {node.type === "shape" && (
-                <>
-                  <CanvasShapeSvg node={node} />
-                  <div
-                    style={{
-                      position: "relative",
-                      zIndex: 1,
-                      flex: 1,
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      padding: 14,
-                      textAlign: node.textAlign ?? "center",
-                    }}
-                  >
-                    {isEditing ? (
-                      <textarea
-                        autoFocus
-                        value={node.text ?? ""}
-                        onChange={(e) =>
-                          updateCanvasNodes((ns) =>
-                            ns.map((x) => (x.id === node.id ? { ...x, text: e.target.value } : x))
-                          )
-                        }
-                        onBlur={() => setEditingNodeId(null)}
-                        style={{
-                          width: "100%",
-                          height: "100%",
-                          background: "transparent",
-                          border: "none",
-                          textAlign: "center",
-                          fontSize: node.fontSize ?? 13.5,
-                          fontWeight: 500,
-                          resize: "none",
-                          outline: "none",
-                          userSelect: "text",
-                        }}
-                      />
-                    ) : (
-                      <span
-                        style={{
-                          fontSize: node.fontSize ?? 13.5,
-                          fontWeight: 500,
-                          color: node.textColor ?? "var(--text-primary)",
-                          whiteSpace: "pre-wrap",
-                          wordBreak: "break-word",
-                        }}
-                      >
-                        {node.text}
-                      </span>
-                    )}
-                  </div>
-                </>
-              )}
-
-              {/* STANDALONE BORDERLESS TEXT */}
-              {node.type === "text" && (
-                <div style={{ flex: 1, display: "flex", alignItems: "center", padding: "4px 6px" }}>
-                  {isEditing ? (
-                    <textarea
-                      autoFocus
-                      value={node.text ?? ""}
-                      onChange={(e) =>
-                        updateCanvasNodes((ns) =>
-                          ns.map((x) => (x.id === node.id ? { ...x, text: e.target.value } : x))
-                        )
-                      }
-                      onBlur={() => setEditingNodeId(null)}
-                      style={{
-                        width: "100%",
-                        height: "100%",
-                        background: "transparent",
-                        border: "none",
-                        fontSize: node.fontSize ?? 18,
-                        fontWeight: 600,
-                        resize: "none",
-                        outline: "none",
-                        userSelect: "text",
-                      }}
-                    />
-                  ) : (
-                    <div
-                      style={{
-                        fontSize: node.fontSize ?? 18,
-                        fontWeight: 600,
-                        color: node.textColor ?? "var(--text-primary)",
-                        whiteSpace: "pre-wrap",
-                      }}
-                    >
-                      {node.text || (isMobileViewer ? "" : "Double-click to edit")}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* FREEHAND PEN / HIGHLIGHTER STROKE */}
-              {node.type === "stroke" && <FreehandStrokeSvg node={node} />}
+              <CanvasStaticNodeBodies
+                node={node}
+                isEditing={isEditing}
+                isMobileViewer={isMobileViewer}
+                updateCanvasNodes={updateCanvasNodes}
+                onStopEditing={() => setEditingNodeId(null)}
+              />
 
               {/* LIVE EDITABLE NOTE CARD & STICKY CARD */}
               {(node.type === "note" || node.type === "sticky") && (
@@ -2318,88 +1145,12 @@ export function InfiniteCanvas() {
 
               {/* 8-Point Resize + Rotation + Quick-Flow '+' Auto-Complete Handles (Desktop Only) */}
               {isSingleSelected && !node.locked && !isMobileViewer && (
-                <>
-                  {(["nw", "n", "ne", "e", "se", "s", "sw", "w"] as ResizeDir[]).map((dir) => {
-                    const pos: React.CSSProperties = {
-                      position: "absolute",
-                      width: 9,
-                      height: 9,
-                      borderRadius: 2,
-                      background: "var(--bg-surface)",
-                      border: "2px solid var(--accent)",
-                      zIndex: 10,
-                      cursor: `${dir}-resize`,
-                      left: dir.includes("w") ? -5 : dir.includes("e") ? undefined : "calc(50% - 4.5px)",
-                      right: dir.includes("e") ? -5 : undefined,
-                      top: dir.includes("n") ? -5 : dir.includes("s") ? undefined : "calc(50% - 4.5px)",
-                      bottom: dir.includes("s") ? -5 : undefined,
-                    };
-                    return <div key={dir} style={pos} onPointerDown={(e) => startResize(e, node, dir)} />;
-                  })}
-
-                  {/* Rotation Handle */}
-                  <button
-                    onPointerDown={(e) => startRotate(e, node)}
-                    title="Rotate (hold Shift to snap 15°)"
-                    style={{
-                      position: "absolute",
-                      top: -32,
-                      left: "calc(50% - 10px)",
-                      width: 20,
-                      height: 20,
-                      borderRadius: "50%",
-                      background: "var(--bg-elevated)",
-                      border: "1.5px solid var(--accent)",
-                      color: "var(--accent)",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      cursor: "grab",
-                      zIndex: 12,
-                      padding: 0,
-                    }}
-                  >
-                    <RotateCw size={10} />
-                  </button>
-
-                  {/* Quick-Flow '+' Auto-Complete Buttons (Shapes, Stickies, Notes) */}
-                  {(node.type === "shape" || node.type === "sticky" || node.type === "note") && (
-                    <>
-                      {(["right", "bottom", "left", "top"] as const).map((dir) => (
-                        <button
-                          key={dir}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            spawnConnectedNode(node, dir);
-                          }}
-                          title={`Quick-Flow: Spawn connected node (${dir})`}
-                          style={{
-                            position: "absolute",
-                            width: 18,
-                            height: 18,
-                            borderRadius: "50%",
-                            border: "1px solid var(--accent)",
-                            background: "var(--bg-elevated)",
-                            color: "var(--accent)",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            cursor: "pointer",
-                            padding: 0,
-                            zIndex: 11,
-                            opacity: 0.85,
-                            right: dir === "right" ? -26 : undefined,
-                            left: dir === "left" ? -26 : dir === "top" || dir === "bottom" ? "calc(50% - 9px)" : undefined,
-                            top: dir === "top" ? -56 : dir === "left" || dir === "right" ? "calc(50% - 9px)" : undefined,
-                            bottom: dir === "bottom" ? -26 : undefined,
-                          }}
-                        >
-                          <Plus size={11} />
-                        </button>
-                      ))}
-                    </>
-                  )}
-                </>
+                <CanvasNodeOverlayHandles
+                  node={node}
+                  onStartResize={startResize}
+                  onStartRotate={startRotate}
+                  onSpawnConnectedNode={spawnConnectedNode}
+                />
               )}
             </div>
           );
