@@ -1,0 +1,366 @@
+use super::types::{OAuthClientConfig, RawOAuthFile, StoredTokens};
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+pub(crate) const GOOGLE_TOKEN_URI: &str = "https://oauth2.googleapis.com/token";
+
+static MOBILE_CONFIG_DIR: OnceLock<PathBuf> = OnceLock::new();
+
+#[allow(dead_code)]
+pub fn set_app_config_dir(dir: &Path) {
+    let _ = MOBILE_CONFIG_DIR.set(dir.to_path_buf());
+}
+
+pub fn unix_now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+fn home_dir() -> Result<PathBuf, String> {
+    std::env::var("HOME")
+        .or_else(|_| std::env::var("USERPROFILE"))
+        .map(PathBuf::from)
+        .map_err(|_| "Could not resolve home directory".to_string())
+}
+
+pub fn loreweft_config_dir() -> Result<PathBuf, String> {
+    if let Some(dir) = MOBILE_CONFIG_DIR.get() {
+        fs::create_dir_all(dir).map_err(|e| format!("Failed to create config dir: {}", e))?;
+        return Ok(dir.clone());
+    }
+    let dir = home_dir()?.join(".config").join("loreweft");
+    fs::create_dir_all(&dir).map_err(|e| format!("Failed to create config dir: {}", e))?;
+    Ok(dir)
+}
+
+pub fn tessera_config_dir() -> PathBuf {
+    if let Some(dir) = MOBILE_CONFIG_DIR.get() {
+        return dir.join("tessera-flow");
+    }
+    #[cfg(target_os = "windows")]
+    {
+        if let Ok(appdata) = std::env::var("APPDATA") {
+            if !appdata.trim().is_empty() {
+                return PathBuf::from(appdata).join("tessera-flow");
+            }
+        }
+    }
+    if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME") {
+        if !xdg.trim().is_empty() {
+            return PathBuf::from(xdg).join("tessera-flow");
+        }
+    }
+    if let Ok(home) = std::env::var("HOME") {
+        return PathBuf::from(home).join(".config").join("tessera-flow");
+    }
+    if let Ok(profile) = std::env::var("USERPROFILE") {
+        return PathBuf::from(profile).join(".config").join("tessera-flow");
+    }
+    PathBuf::from(".tessera-flow")
+}
+
+pub fn loreweft_oauth_path() -> Result<PathBuf, String> {
+    Ok(loreweft_config_dir()?.join("google_oauth.json"))
+}
+
+pub fn loreweft_tokens_path() -> Result<PathBuf, String> {
+    Ok(loreweft_config_dir()?.join("google_tokens.json"))
+}
+
+pub fn tessera_creds_path() -> PathBuf {
+    if let Ok(custom) = std::env::var("TESSERA_GOOGLE_OAUTH_PATH") {
+        if !custom.trim().is_empty() {
+            return PathBuf::from(custom);
+        }
+    }
+    let primary = tessera_config_dir().join("google_oauth.json");
+    if primary.exists() {
+        return primary;
+    }
+    if let Ok(home) = std::env::var("HOME") {
+        let legacy = PathBuf::from(home)
+            .join(".config")
+            .join("tessera-flow")
+            .join("google_oauth.json");
+        if legacy.exists() {
+            return legacy;
+        }
+    }
+    primary
+}
+
+pub fn tessera_tokens_path() -> PathBuf {
+    tessera_config_dir().join("google_tokens.json")
+}
+
+pub fn write_private_file(path: &Path, content: &str) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("Create dir failed: {}", e))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = fs::set_permissions(parent, fs::Permissions::from_mode(0o700));
+        }
+    }
+    let tmp = path.with_extension("json.tmp");
+    {
+        #[cfg(unix)]
+        let mut f = {
+            use std::os::unix::fs::OpenOptionsExt;
+            fs::OpenOptions::new()
+                .create(true)
+                .write(true)
+                .truncate(true)
+                .mode(0o600)
+                .open(&tmp)
+                .map_err(|e| format!("Create file failed: {}", e))?
+        };
+        #[cfg(not(unix))]
+        let mut f = fs::File::create(&tmp).map_err(|e| format!("Create file failed: {}", e))?;
+        f.write_all(content.as_bytes())
+            .map_err(|e| format!("Write failed: {}", e))?;
+        f.sync_all().map_err(|e| format!("Sync failed: {}", e))?;
+    }
+    fs::rename(&tmp, path).map_err(|e| format!("Rename failed: {}", e))
+}
+
+pub fn parse_oauth_creds_json(
+    raw: &str,
+    source_label: &str,
+    require_secret: bool,
+) -> Option<OAuthClientConfig> {
+    let parsed: RawOAuthFile = serde_json::from_str(raw).ok()?;
+    let creds = match parsed {
+        RawOAuthFile::GoogleInstalled { installed } => installed,
+        RawOAuthFile::GoogleWeb { web } => web,
+        RawOAuthFile::Flat(c) => c,
+    };
+    let client_id = creds.client_id.trim().to_string();
+    let client_secret = creds.client_secret.trim().to_string();
+    if client_id.is_empty() || (require_secret && client_secret.is_empty()) {
+        return None;
+    }
+    let token_uri = creds
+        .token_uri
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| GOOGLE_TOKEN_URI.to_string());
+    if !token_uri.to_ascii_lowercase().starts_with("https://") {
+        return None;
+    }
+    Some(OAuthClientConfig {
+        client_id,
+        client_secret,
+        token_uri,
+        source: source_label.to_string(),
+    })
+}
+
+fn parse_oauth_file(path: &Path, source_label: &str) -> Option<OAuthClientConfig> {
+    let raw = fs::read_to_string(path).ok()?;
+    parse_oauth_creds_json(&raw, source_label, false)
+}
+
+pub fn resolve_oauth_config() -> Option<OAuthClientConfig> {
+    if let Ok(custom) = std::env::var("TESSERA_GOOGLE_OAUTH_PATH") {
+        let custom = custom.trim();
+        if !custom.is_empty() {
+            if let Some(cfg) = parse_oauth_file(Path::new(custom), custom) {
+                return Some(cfg);
+            }
+        }
+    }
+
+    if let Ok(cid) = std::env::var("LOREWEFT_GOOGLE_CLIENT_ID") {
+        let cid = cid.trim().to_string();
+        if !cid.is_empty() {
+            let secret = std::env::var("LOREWEFT_GOOGLE_CLIENT_SECRET")
+                .unwrap_or_default()
+                .trim()
+                .to_string();
+            return Some(OAuthClientConfig {
+                client_id: cid,
+                client_secret: secret,
+                token_uri: GOOGLE_TOKEN_URI.to_string(),
+                source: "env:LOREWEFT_GOOGLE_CLIENT_ID".to_string(),
+            });
+        }
+    }
+
+    if let Ok(cid) = std::env::var("TESSERA_GOOGLE_CLIENT_ID") {
+        let cid = cid.trim().to_string();
+        if !cid.is_empty() {
+            let secret = std::env::var("TESSERA_GOOGLE_CLIENT_SECRET")
+                .unwrap_or_default()
+                .trim()
+                .to_string();
+            let token_uri = std::env::var("TESSERA_GOOGLE_TOKEN_URI")
+                .ok()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| GOOGLE_TOKEN_URI.to_string());
+            return Some(OAuthClientConfig {
+                client_id: cid,
+                client_secret: secret,
+                token_uri,
+                source: "env:TESSERA_GOOGLE_CLIENT_ID".to_string(),
+            });
+        }
+    }
+
+    if let Ok(p) = loreweft_oauth_path() {
+        if let Some(cfg) = parse_oauth_file(&p, "~/.config/loreweft/google_oauth.json") {
+            return Some(cfg);
+        }
+    }
+
+    let tessera_primary = tessera_creds_path();
+    if let Some(cfg) = parse_oauth_file(&tessera_primary, "~/.config/tessera-flow/google_oauth.json") {
+        return Some(cfg);
+    }
+
+    if let Ok(home) = home_dir() {
+        let shared_tessera = home
+            .join(".config")
+            .join("tessera-flow")
+            .join("google_oauth.json");
+        if let Some(cfg) = parse_oauth_file(&shared_tessera, "~/.config/tessera-flow/google_oauth.json") {
+            return Some(cfg);
+        }
+    }
+
+    if let Some(cid) = option_env!("LOREWEFT_EMBEDDED_GOOGLE_CLIENT_ID") {
+        let cid = cid.trim().to_string();
+        if !cid.is_empty() {
+            let secret = option_env!("LOREWEFT_EMBEDDED_GOOGLE_CLIENT_SECRET")
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            let token_uri = option_env!("LOREWEFT_EMBEDDED_GOOGLE_TOKEN_URI")
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or(GOOGLE_TOKEN_URI)
+                .to_string();
+            return Some(OAuthClientConfig {
+                client_id: cid,
+                client_secret: secret,
+                token_uri,
+                source: "built-in Google OAuth".to_string(),
+            });
+        }
+    }
+
+    None
+}
+
+fn read_tokens_from(path: &Path) -> Option<StoredTokens> {
+    let raw = fs::read_to_string(path).ok()?;
+    let parsed: StoredTokens = serde_json::from_str(&raw).ok()?;
+    let has_access = !parsed.access_token.is_empty();
+    let has_refresh = parsed
+        .refresh_token
+        .as_deref()
+        .map(|s| !s.is_empty())
+        .unwrap_or(false);
+    if !has_access && !has_refresh {
+        return None;
+    }
+    Some(parsed)
+}
+
+pub fn load_tokens() -> Option<StoredTokens> {
+    let lw_tok = loreweft_tokens_path().ok().and_then(|p| read_tokens_from(&p));
+    let ts_tok = read_tokens_from(&tessera_tokens_path());
+    match (lw_tok, ts_tok) {
+        (Some(mut lw), Some(ts)) => {
+            if lw.refresh_token.as_deref().unwrap_or("").is_empty() {
+                lw.refresh_token = ts.refresh_token;
+            }
+            if lw.email.is_none() {
+                lw.email = ts.email;
+            }
+            Some(lw)
+        }
+        (Some(lw), None) => Some(lw),
+        (None, Some(ts)) => Some(ts),
+        (None, None) => None,
+    }
+}
+
+pub fn save_tokens(tokens: &StoredTokens) -> Result<(), String> {
+    let mut normalized = tokens.clone();
+    if normalized.updated_at == 0 {
+        normalized.updated_at = unix_now_ms();
+    }
+    let serialized = serde_json::to_string_pretty(&normalized)
+        .map_err(|e| format!("Serialize tokens failed: {}", e))?;
+
+    let mut wrote_any = false;
+    if let Ok(lw_path) = loreweft_tokens_path() {
+        write_private_file(&lw_path, &serialized)?;
+        wrote_any = true;
+    }
+    let ts_path = tessera_tokens_path();
+    write_private_file(&ts_path, &serialized)?;
+    let _ = wrote_any;
+    Ok(())
+}
+
+pub fn clear_tokens() -> Result<(), String> {
+    if let Ok(lw_path) = loreweft_tokens_path() {
+        if lw_path.exists() {
+            fs::remove_file(&lw_path).map_err(|e| format!("Failed to remove tokens: {}", e))?;
+        }
+    }
+    let ts_path = tessera_tokens_path();
+    if ts_path.exists() {
+        fs::remove_file(&ts_path).map_err(|e| format!("Failed to remove tokens: {}", e))?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_installed_web_and_flat_oauth_credentials() {
+        let installed = r#"{"installed":{"client_id":"cid-1","client_secret":"sec-1"}}"#;
+        let parsed_i = parse_oauth_creds_json(installed, "test", true).expect("installed valid");
+        assert_eq!(parsed_i.client_id, "cid-1");
+        assert_eq!(parsed_i.client_secret, "sec-1");
+        assert_eq!(parsed_i.token_uri, GOOGLE_TOKEN_URI);
+
+        let web = r#"{"web":{"client_id":"cid-2","client_secret":"sec-2","token_uri":"https://example.com/tok"}}"#;
+        let parsed_w = parse_oauth_creds_json(web, "test", true).expect("web valid");
+        assert_eq!(parsed_w.token_uri, "https://example.com/tok");
+
+        let flat_no_sec = r#"{"client_id":"cid-3"}"#;
+        assert!(parse_oauth_creds_json(flat_no_sec, "test", true).is_none());
+        assert!(parse_oauth_creds_json(flat_no_sec, "test", false).is_some());
+
+        let insecure_uri = r#"{"client_id":"cid-4","client_secret":"sec-4","token_uri":"http://insecure.local/tok"}"#;
+        assert!(parse_oauth_creds_json(insecure_uri, "test", true).is_none());
+    }
+
+    #[test]
+    fn stored_tokens_deserializes_legacy_tessera_and_loreweft_shapes() {
+        let legacy_tessera = r#"{"refresh_token":"rt-123","email":"a@b.com","updatedAt":42}"#;
+        let parsed_t: StoredTokens = serde_json::from_str(legacy_tessera).expect("legacy tessera");
+        assert_eq!(parsed_t.access_token, "");
+        assert_eq!(parsed_t.refresh_token.as_deref(), Some("rt-123"));
+        assert_eq!(parsed_t.email.as_deref(), Some("a@b.com"));
+        assert_eq!(parsed_t.updated_at, 42);
+
+        let legacy_lore = r#"{"access_token":"at-1","refresh_token":"rt-2","expires_at_ms":999}"#;
+        let parsed_l: StoredTokens = serde_json::from_str(legacy_lore).expect("legacy loreweft");
+        assert_eq!(parsed_l.access_token, "at-1");
+        assert_eq!(parsed_l.refresh_token.as_deref(), Some("rt-2"));
+        assert_eq!(parsed_l.expires_at_ms, 999);
+        assert_eq!(parsed_l.email, None);
+    }
+}

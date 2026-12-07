@@ -1,3 +1,9 @@
+import {
+  GOOGLE_DRIVE_FILES_API,
+  GOOGLE_DRIVE_UPLOAD_API,
+  buildDriveMultipartBody,
+  createDriveAuthedFetch
+} from "@atlas/shared";
 import { isSnapshotEquivalent, mergeSnapshots3Way, sanitizeSnapshot } from "@tessera/core";
 import type { ConflictPolicy, PersistedSyncState, SyncConflict, SyncDirectionStats, TesseraSnapshot } from "@tessera/core";
 
@@ -29,7 +35,7 @@ export async function syncWithGoogleDrive(params: {
 }): Promise<DriveSyncResult> {
   const { local, syncState, policy = "auto", refreshToken } = params;
   const zeroStats: SyncDirectionStats = { cloudToLocal: 0, localToCloud: 0, autoResolved: 0 };
-  let token = params.accessToken;
+  const token = params.accessToken;
 
   if (!token) {
     return {
@@ -44,32 +50,16 @@ export async function syncWithGoogleDrive(params: {
     };
   }
 
-  const authedFetch = async (url: string, init: RequestInit = {}, allowRetry = true): Promise<Response> => {
-    const res = await fetch(url, {
-      ...init,
-      headers: {
-        ...(init.headers || {}),
-        Authorization: `Bearer ${token}`
-      }
-    });
-    if (res.status === 401 && allowRetry && refreshToken) {
-      const nextToken = await refreshToken();
-      if (nextToken) {
-        token = nextToken;
-        return authedFetch(url, init, false);
-      }
-    }
-    return res;
-  };
+  const authedFetch = createDriveAuthedFetch(token, refreshToken);
 
   let useAppData = false;
   let listRes = await authedFetch(
-    "https://www.googleapis.com/drive/v3/files?spaces=drive&q=name%3D'tessera_sync_v1.json'%20and%20trashed%3Dfalse&orderBy=modifiedTime%20desc&fields=files(id,name,headRevisionId,modifiedTime)"
+    `${GOOGLE_DRIVE_FILES_API}?spaces=drive&q=name%3D'tessera_sync_v1.json'%20and%20trashed%3Dfalse&orderBy=modifiedTime%20desc&fields=files(id,name,headRevisionId,modifiedTime)`
   );
   if (listRes.status === 403) {
     useAppData = true;
     listRes = await authedFetch(
-      "https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=name%3D'tessera_sync_v1.json'&fields=files(id,name,headRevisionId,modifiedTime)"
+      `${GOOGLE_DRIVE_FILES_API}?spaces=appDataFolder&q=name%3D'tessera_sync_v1.json'&fields=files(id,name,headRevisionId,modifiedTime)`
     );
   }
   if (!listRes.ok) throw new Error(`Drive list failed (${listRes.status})`);
@@ -79,7 +69,7 @@ export async function syncWithGoogleDrive(params: {
   };
   if (!useAppData && !listData.files?.length) {
     const appDataRes = await authedFetch(
-      "https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=name%3D'tessera_sync_v1.json'&fields=files(id,name,headRevisionId,modifiedTime)"
+      `${GOOGLE_DRIVE_FILES_API}?spaces=appDataFolder&q=name%3D'tessera_sync_v1.json'&fields=files(id,name,headRevisionId,modifiedTime)`
     );
     if (!appDataRes.ok) throw new Error(`Drive appDataFolder list failed (${appDataRes.status})`);
     const appData = (await appDataRes.json()) as typeof listData;
@@ -94,7 +84,7 @@ export async function syncWithGoogleDrive(params: {
 
   if (existingFileId) {
     const metaRes = await authedFetch(
-      `https://www.googleapis.com/drive/v3/files/${existingFileId}?fields=id,headRevisionId,modifiedTime,trashed`
+      `${GOOGLE_DRIVE_FILES_API}/${existingFileId}?fields=id,headRevisionId,modifiedTime,trashed`
     );
     if (metaRes.status === 404) {
       return {
@@ -124,7 +114,7 @@ export async function syncWithGoogleDrive(params: {
     }
     remoteRevId = m.headRevisionId ?? m.modifiedTime ?? remoteRevId;
 
-    const dlRes = await authedFetch(`https://www.googleapis.com/drive/v3/files/${existingFileId}?alt=media`);
+    const dlRes = await authedFetch(`${GOOGLE_DRIVE_FILES_API}/${existingFileId}?alt=media`);
     if (dlRes.status === 404) {
       return {
         status: "retry_conflict",
@@ -198,7 +188,7 @@ export async function syncWithGoogleDrive(params: {
   // Verify live headRevisionId immediately before PATCH to guard against concurrent Android/Desktop uploads
   if (existingFileId) {
     const checkRes = await authedFetch(
-      `https://www.googleapis.com/drive/v3/files/${existingFileId}?fields=id,headRevisionId,modifiedTime,trashed`
+      `${GOOGLE_DRIVE_FILES_API}/${existingFileId}?fields=id,headRevisionId,modifiedTime,trashed`
     );
     if (checkRes.status === 404) {
       return {
@@ -247,17 +237,16 @@ export async function syncWithGoogleDrive(params: {
     : useAppData
     ? { name: "tessera_sync_v1.json", parents: ["appDataFolder"] }
     : { name: "tessera_sync_v1.json" };
-  const boundary = `tessera_${typeof crypto !== "undefined" && typeof crypto.randomUUID === "function" ? crypto.randomUUID() : Math.random().toString(36).slice(2)}`;
-  const body =
-    `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n` +
-    `--${boundary}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify(merged)}\r\n--${boundary}--`;
+  const { contentTypeHeader, body } = buildDriveMultipartBody(metadata, JSON.stringify(merged), {
+    boundaryPrefix: "tessera"
+  });
 
   const uploadUrl = existingFileId
-    ? `https://www.googleapis.com/upload/drive/v3/files/${existingFileId}?uploadType=multipart&fields=id,headRevisionId,modifiedTime`
-    : "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,headRevisionId,modifiedTime";
+    ? `${GOOGLE_DRIVE_UPLOAD_API}/${existingFileId}?uploadType=multipart&fields=id,headRevisionId,modifiedTime`
+    : `${GOOGLE_DRIVE_UPLOAD_API}?uploadType=multipart&fields=id,headRevisionId,modifiedTime`;
 
   const headers: Record<string, string> = {
-    "Content-Type": `multipart/related; boundary=${boundary}`
+    "Content-Type": contentTypeHeader
   };
   if (existingFileId && etag) {
     headers["If-Match"] = etag;

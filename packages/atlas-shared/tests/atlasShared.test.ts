@@ -1,6 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createAtlasBus, openAtlasUri, parseAtlasUri, type AtlasMode } from "../src/index.ts";
+import {
+  GOOGLE_DRIVE_FILES_API,
+  GOOGLE_DRIVE_UPLOAD_API,
+  buildDriveMultipartBody,
+  createAtlasBus,
+  createDriveAuthedFetch,
+  escapeDriveQueryValue,
+  openAtlasUri,
+  parseAtlasUri,
+  type AtlasMode
+} from "../src/index.ts";
 
 test("@atlas/shared bus handles typed pub/sub, unsubscribe, and void events", () => {
   const bus = createAtlasBus();
@@ -167,4 +177,59 @@ test("@atlas/shared parseAtlasUri and openAtlasUri emit onto injected AtlasShell
   assert.deepEqual(switched, ["action", "knowledge"]);
   assert.deepEqual(focusTessera, [{ whiteboardId: "wb 1" }]);
   assert.deepEqual(focusLoreweft, [{ noteId: "n/2" }]);
+});
+
+test("@atlas/shared Drive primitives handle 401 refresh retry, multipart payload, and query escaping", async () => {
+  assert.equal(GOOGLE_DRIVE_FILES_API, "https://www.googleapis.com/drive/v3/files");
+  assert.equal(GOOGLE_DRIVE_UPLOAD_API, "https://www.googleapis.com/upload/drive/v3/files");
+  assert.equal(escapeDriveQueryValue("O'Reilly\\notes"), "O\\'Reilly\\\\notes");
+
+  const mp = buildDriveMultipartBody(
+    { name: "test.json", parents: ["appDataFolder"] },
+    '{"ok":true}',
+    { boundaryPrefix: "tessera" }
+  );
+  assert.ok(mp.boundary.startsWith("tessera_"));
+  assert.equal(mp.contentTypeHeader, `multipart/related; boundary=${mp.boundary}`);
+  assert.ok(mp.body.includes(`--${mp.boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n`));
+  assert.ok(mp.body.includes('{"name":"test.json","parents":["appDataFolder"]}'));
+  assert.ok(mp.body.endsWith(`\r\n{"ok":true}\r\n--${mp.boundary}--`));
+
+  const origFetch = globalThis.fetch;
+  const authHeaders: string[] = [];
+  let refreshCount = 0;
+  try {
+    globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+      const headers = init?.headers as Record<string, string>;
+      authHeaders.push(headers.Authorization ?? "");
+      if (authHeaders.length === 1) {
+        return new Response("unauthorized", { status: 401 });
+      }
+      return new Response("ok", { status: 200 });
+    }) as typeof fetch;
+
+    const authedFetch = createDriveAuthedFetch("tok-1", async () => {
+      refreshCount++;
+      return "tok-2";
+    });
+    const res = await authedFetch("https://www.googleapis.com/drive/v3/files");
+    assert.equal(res.status, 200);
+    assert.equal(refreshCount, 1);
+    assert.deepEqual(authHeaders, ["Bearer tok-1", "Bearer tok-2"]);
+
+    // Verify 401 only retries once even if refreshed token also returns 401
+    authHeaders.length = 0;
+    globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+      const headers = init?.headers as Record<string, string>;
+      authHeaders.push(headers.Authorization ?? "");
+      return new Response("unauthorized", { status: 401 });
+    }) as typeof fetch;
+
+    const authedFetch2 = createDriveAuthedFetch("tok-a", async () => "tok-b");
+    const res2 = await authedFetch2("https://www.googleapis.com/drive/v3/files");
+    assert.equal(res2.status, 401);
+    assert.deepEqual(authHeaders, ["Bearer tok-a", "Bearer tok-b"]);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
 });

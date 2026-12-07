@@ -16,3 +16,10 @@ export type {
 
 export { atlasBus, createAtlasBus, type AtlasShellBus } from "./bus.ts";
 export { openAtlasUri, parseAtlasUri } from "./uri.ts";
+export {
+  GOOGLE_DRIVE_FILES_API,
+  GOOGLE_DRIVE_UPLOAD_API,
+  buildDriveMultipartBody,
+  createDriveAuthedFetch,
+  escapeDriveQueryValue
+} from "./drive.ts";

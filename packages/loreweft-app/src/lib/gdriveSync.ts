@@ -8,11 +8,16 @@
  * - Safe 3-way note merging with conflict copy preservation (never blindly overwrites offline edits).
  */
 
+import {
+  GOOGLE_DRIVE_FILES_API,
+  GOOGLE_DRIVE_UPLOAD_API,
+  buildDriveMultipartBody,
+} from "@atlas/shared";
 import { base64ToBytes, bytesToBase64 } from "./nativeVault.ts";
 import type { VaultNote } from "../types/vault.ts";
 
-const DRIVE_FILES_API = "https://www.googleapis.com/drive/v3/files";
-const DRIVE_UPLOAD_API = "https://www.googleapis.com/upload/drive/v3/files";
+const DRIVE_FILES_API = GOOGLE_DRIVE_FILES_API;
+const DRIVE_UPLOAD_API = GOOGLE_DRIVE_UPLOAD_API;
 const LEGACY_SNAPSHOT_FILENAME = "loreweft-vault-e2ee.enc.json";
 
 export interface EncryptedEnvelope {
@@ -341,26 +346,25 @@ async function upsertDriveJsonFile(
     };
   }
 
-  const boundary = "loreweft_e2ee_boundary";
   const parents = loc.useAppData
     ? ["appDataFolder"]
     : loc.parentFolderId
     ? [loc.parentFolderId]
     : undefined;
-  const metadata = JSON.stringify({
-    name: filename,
-    ...(parents ? { parents } : {}),
-  });
-  const multipart =
-    `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${metadata}\r\n` +
-    `--${boundary}\r\nContent-Type: application/json\r\n\r\n${jsonBody}\r\n` +
-    `--${boundary}--`;
+  const { contentTypeHeader, body: multipart } = buildDriveMultipartBody(
+    {
+      name: filename,
+      ...(parents ? { parents } : {}),
+    },
+    jsonBody,
+    { boundaryPrefix: "loreweft_e2ee" }
+  );
 
   const res = await fetch(`${DRIVE_UPLOAD_API}?uploadType=multipart&fields=id,modifiedTime`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${accessToken}`,
-      "Content-Type": `multipart/related; boundary=${boundary}`,
+      "Content-Type": contentTypeHeader,
     },
     body: multipart,
   });

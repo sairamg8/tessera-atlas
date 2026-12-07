@@ -1,5 +1,5 @@
-use super::oauth_storage::{config_dir, unix_now_ms};
-use super::oauth_types::SaveBackupResult;
+use crate::oauth::storage::{tessera_config_dir as config_dir, unix_now_ms};
+use serde::Serialize;
 use std::fs;
 #[cfg(target_os = "linux")]
 use std::io::{BufRead, BufReader};
@@ -11,6 +11,13 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::{Emitter, Manager};
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SaveBackupResult {
+    pub ok: bool,
+    pub location: String,
+}
 
 static FOCUS_ALARM_GEN: AtomicU64 = AtomicU64::new(0);
 static BREAK_ALARM_GEN: AtomicU64 = AtomicU64::new(0);

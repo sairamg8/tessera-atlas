@@ -1,4 +1,4 @@
-use super::oauth_storage;
+use crate::oauth::storage::tessera_config_dir;
 use std::fs;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
@@ -9,7 +9,7 @@ use tauri::Manager;
 const SINGLE_INSTANCE_PORT: u16 = 41739;
 
 fn instance_port_file() -> PathBuf {
-    oauth_storage::config_dir().join("instance.port")
+    tessera_config_dir().join("instance.port")
 }
 
 fn try_signal_port(port: u16) -> bool {

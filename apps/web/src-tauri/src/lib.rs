@@ -838,7 +838,6 @@ pub fn run() {
                     let mobile_cfg = data_dir.join("config");
                     let _ = fs::create_dir_all(&mobile_cfg);
                     oauth::set_app_config_dir(&mobile_cfg);
-                    tessera::oauth_storage::set_mobile_config_dir(&mobile_cfg);
                 }
             }
 
@@ -955,20 +954,20 @@ pub fn run() {
             vault_save_attachments_meta,
             vault_delete_attachment,
             vault_open_attachment_external,
-            oauth::oauth_google_status,
-            oauth::oauth_google_save_config,
-            oauth::oauth_google_sign_in,
-            oauth::oauth_google_device_start,
-            oauth::oauth_google_device_poll,
-            oauth::oauth_google_access_token,
-            oauth::oauth_google_disconnect,
-            tessera::oauth_commands::tessera_oauth_google_status,
-            tessera::oauth_commands::tessera_oauth_save_config,
-            tessera::oauth_commands::tessera_oauth_clear_config,
-            tessera::oauth_commands::tessera_oauth_google_disconnect,
-            tessera::oauth_commands::tessera_oauth_google_device_start,
-            tessera::oauth_commands::tessera_oauth_google_device_poll,
-            tessera::oauth_commands::tessera_oauth_google_token,
+            oauth::commands::oauth_google_status,
+            oauth::commands::oauth_google_save_config,
+            oauth::commands::oauth_google_sign_in,
+            oauth::commands::oauth_google_device_start,
+            oauth::commands::oauth_google_device_poll,
+            oauth::commands::oauth_google_access_token,
+            oauth::commands::oauth_google_disconnect,
+            oauth::commands::tessera_oauth_google_status,
+            oauth::commands::tessera_oauth_save_config,
+            oauth::commands::tessera_oauth_clear_config,
+            oauth::commands::tessera_oauth_google_disconnect,
+            oauth::commands::tessera_oauth_google_device_start,
+            oauth::commands::tessera_oauth_google_device_poll,
+            oauth::commands::tessera_oauth_google_token,
             tessera::platform_commands::open_external_url,
             tessera::platform_commands::save_backup_file,
             tessera::platform_commands::send_desktop_notification,
