@@ -1,0 +1,411 @@
+import { useEffect, useRef, useState } from "react";
+import { atlasBus } from "@atlas/shared";
+import type { EncryptedEnvelope } from "../../lib/gdriveSync";
+import {
+  copyTextWithNativeFallback,
+  disconnectDesktopGoogleDrive,
+  getDesktopGoogleOAuthStatus,
+  isAndroidTauriRuntime,
+  isDesktopRuntime,
+  openAndroidExternalUrl,
+  pollDeviceGoogleSignIn,
+  saveDesktopGoogleOAuthConfig,
+  signInDesktopGoogleDrive,
+  startDeviceGoogleSignIn,
+  type DeviceFlowStartDto,
+  type GoogleOAuthStatusDto,
+} from "../../lib/nativeVault";
+import { useVaultStore } from "../../store/useVaultStore";
+
+export function useSyncModalController(open: boolean, onClose: () => void) {
+  const {
+    workspaces,
+    activeWorkspaceId,
+    attachments,
+    gdriveAccessToken,
+    vaultPassphrase,
+    autoSyncEnabled,
+    sync,
+    setAutoSyncEnabled,
+    configureSyncCredentials,
+    disconnectGoogleDrive,
+    removeSyncPassphrase,
+    pushToGoogleDrive,
+    pullFromGoogleDrive,
+    syncWithGoogleDrive,
+    exportEncryptedBackup,
+    importEncryptedBackup,
+  } = useVaultStore();
+
+  const activeWs = workspaces.find((w) => w.id === activeWorkspaceId) ?? workspaces[0];
+  const nativeRuntime = isDesktopRuntime();
+  const androidNative = isAndroidTauriRuntime();
+
+  const [token, setToken] = useState(gdriveAccessToken);
+  const [passphrase, setPassphrase] = useState(vaultPassphrase);
+  const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [oauthStatus, setOauthStatus] = useState<GoogleOAuthStatusDto | null>(null);
+  const [showAdvancedOAuth, setShowAdvancedOAuth] = useState(false);
+  const [clientIdInput, setClientIdInput] = useState("");
+  const [clientSecretInput, setClientSecretInput] = useState("");
+  const [deviceFlow, setDeviceFlow] = useState<DeviceFlowStartDto | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const passphraseRef = useRef(passphrase);
+  passphraseRef.current = passphrase;
+
+  useEffect(() => {
+    if (!open) return;
+    setPassphrase(vaultPassphrase);
+    setToken(gdriveAccessToken);
+  }, [open, vaultPassphrase, gdriveAccessToken]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    const onBack = (e: Event) => {
+      e.preventDefault();
+      onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("loreweft:back", onBack);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("loreweft:back", onBack);
+    };
+  }, [open, onClose]);
+
+  useEffect(() => {
+    if (!open) {
+      setBusy(false);
+      return;
+    }
+    if (!nativeRuntime) return;
+    getDesktopGoogleOAuthStatus()
+      .then((status) => {
+        setOauthStatus(status);
+        setShowAdvancedOAuth(false);
+      })
+      .catch(() => {});
+  }, [open, nativeRuntime]);
+
+  // Automatic polling for Google Device Flow (Android)
+  useEffect(() => {
+    if (!open || !deviceFlow) return;
+    let cancelled = false;
+    let intervalMs = Math.max(3000, deviceFlow.interval * 1000);
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+
+    const tick = async () => {
+      if (cancelled) return;
+      try {
+        const res = await pollDeviceGoogleSignIn(deviceFlow.deviceCode);
+        if (cancelled) return;
+        if (res.status === "authorized" && res.accessToken) {
+          setToken(res.accessToken);
+          configureSyncCredentials(res.accessToken, passphraseRef.current);
+          setDeviceFlow(null);
+          const status = await getDesktopGoogleOAuthStatus();
+          setOauthStatus(status);
+          atlasBus.emit("oauth-changed", {
+            source: "loreweft",
+            connected: true,
+            accessToken: res.accessToken,
+          });
+          setFeedback({ ok: true, text: "Google Drive connected! Automatic sync started." });
+          void Promise.all([syncWithGoogleDrive("connect"), atlasBus.syncTessera()]).then(
+            ([syncRes]) => {
+              if (syncRes && !syncRes.skipped) {
+                setFeedback({ ok: syncRes.ok, text: syncRes.message });
+              }
+            }
+          );
+          return;
+        }
+        if (res.status === "error") {
+          setDeviceFlow(null);
+          setFeedback({ ok: false, text: res.error || "Google authorization failed." });
+          return;
+        }
+        if (res.status === "slow_down") {
+          intervalMs += 3000;
+        }
+      } catch {
+        // Retry silently on transient poll error
+      }
+      if (!cancelled) {
+        timerId = setTimeout(() => void tick(), intervalMs);
+      }
+    };
+
+    timerId = setTimeout(() => void tick(), intervalMs);
+    return () => {
+      cancelled = true;
+      if (timerId !== null) clearTimeout(timerId);
+    };
+  }, [open, deviceFlow, configureSyncCredentials, syncWithGoogleDrive]);
+
+  const refreshOAuthStatus = async () => {
+    if (!nativeRuntime) return;
+    const status = await getDesktopGoogleOAuthStatus();
+    setOauthStatus(status);
+  };
+
+  const handleNativeSignIn = async () => {
+    setBusy(true);
+    setFeedback(null);
+    try {
+      if (androidNative) {
+        const flow = await startDeviceGoogleSignIn();
+        setDeviceFlow(flow);
+        copyTextWithNativeFallback(flow.userCode);
+        openAndroidExternalUrl(flow.verificationUrl);
+        setFeedback({
+          ok: true,
+          text: `Code ${flow.userCode} copied! Paste it in the Google page that opened.`,
+        });
+      } else {
+        setFeedback({ ok: true, text: "Opening Google sign-in in your browser…" });
+        const accessToken = await signInDesktopGoogleDrive();
+        setToken(accessToken);
+        configureSyncCredentials(accessToken, passphrase);
+        await refreshOAuthStatus();
+        atlasBus.emit("oauth-changed", {
+          source: "loreweft",
+          connected: true,
+          accessToken,
+        });
+        setFeedback({ ok: true, text: "Signed in to Google Drive! Automatic sync started." });
+        void Promise.all([syncWithGoogleDrive("connect"), atlasBus.syncTessera()]).then(
+          ([syncRes]) => {
+            if (syncRes && !syncRes.skipped) {
+              setFeedback({ ok: syncRes.ok, text: syncRes.message });
+            }
+          }
+        );
+      }
+    } catch (err) {
+      setFeedback({ ok: false, text: err instanceof Error ? err.message : "Google Sign-In failed" });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleNativeDisconnect = async () => {
+    setBusy(true);
+    try {
+      await disconnectDesktopGoogleDrive();
+      setToken("");
+      setDeviceFlow(null);
+      disconnectGoogleDrive();
+      await refreshOAuthStatus();
+      atlasBus.emit("oauth-changed", {
+        source: "loreweft",
+        connected: false,
+      });
+      setFeedback({ ok: true, text: "Disconnected Google Drive session." });
+    } catch (err) {
+      setFeedback({ ok: false, text: err instanceof Error ? err.message : "Disconnect failed" });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSaveClientConfig = async () => {
+    setBusy(true);
+    try {
+      await saveDesktopGoogleOAuthConfig(clientIdInput, clientSecretInput);
+      await refreshOAuthStatus();
+      setShowAdvancedOAuth(false);
+      atlasBus.emit("oauth-changed", {
+        source: "loreweft",
+        configured: true,
+      });
+      setFeedback({ ok: true, text: "Custom Google OAuth client saved." });
+    } catch (err) {
+      setFeedback({
+        ok: false,
+        text: err instanceof Error ? err.message : "Failed to save OAuth config",
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveCreds = async () => {
+    const cleanPass = passphrase.trim();
+    if (cleanPass.length > 0 && cleanPass.length < 6) {
+      setFeedback({
+        ok: false,
+        text: "Password must be at least 6 characters, or leave empty for automatic sync without password.",
+      });
+      return;
+    }
+    configureSyncCredentials(nativeRuntime ? "" : token, cleanPass);
+    if (!nativeRuntime && token.trim().length > 10) {
+      atlasBus.emit("oauth-changed", {
+        source: "loreweft",
+        connected: true,
+        accessToken: token.trim(),
+      });
+    }
+    const isConnected = sync.googleConnected || (!nativeRuntime && token.trim().length > 10);
+    if (isConnected && !sync.offline) {
+      setBusy(true);
+      const [res, tRes] = await Promise.all([
+        syncWithGoogleDrive("manual"),
+        atlasBus.syncTessera(),
+      ]);
+      setBusy(false);
+      setFeedback({
+        ok: res.ok && (tRes ? tRes.ok : true),
+        text: res.ok && (!tRes || tRes.ok) ? "Synced with Google Drive." : res.message,
+      });
+      if (nativeRuntime) void refreshOAuthStatus();
+      return;
+    }
+    setFeedback({
+      ok: true,
+      text:
+        cleanPass.length >= 6
+          ? "Vault password saved in memory for this session."
+          : "Automatic Drive sync configured (no password).",
+    });
+  };
+
+  const handleRemovePassword = async () => {
+    setBusy(true);
+    setFeedback(null);
+    const res = await removeSyncPassphrase();
+    setBusy(false);
+    if (res.ok) {
+      setPassphrase("");
+    }
+    setFeedback({ ok: res.ok, text: res.message });
+  };
+
+  const handlePush = async () => {
+    const cleanPass = passphrase.trim();
+    if (cleanPass.length > 0 && cleanPass.length < 6) {
+      setFeedback({
+        ok: false,
+        text: "Password must be at least 6 characters, or leave empty for automatic sync without password.",
+      });
+      return;
+    }
+    configureSyncCredentials(nativeRuntime ? "" : token, cleanPass);
+    setBusy(true);
+    setFeedback(null);
+    const [res, tRes] = await Promise.all([pushToGoogleDrive(), atlasBus.syncTessera()]);
+    setBusy(false);
+    setFeedback({
+      ok: res.ok && (tRes ? tRes.ok : true),
+      text: tRes ? `Knowledge: ${res.message} · Action: ${tRes.message}` : res.message,
+    });
+    if (nativeRuntime) void refreshOAuthStatus();
+  };
+
+  const handlePull = async () => {
+    const cleanPass = passphrase.trim();
+    if (cleanPass.length > 0 && cleanPass.length < 6) {
+      setFeedback({
+        ok: false,
+        text: "Password must be at least 6 characters, or leave empty for automatic sync without password.",
+      });
+      return;
+    }
+    configureSyncCredentials(nativeRuntime ? "" : token, cleanPass);
+    setBusy(true);
+    setFeedback(null);
+    const [res, tRes] = await Promise.all([pullFromGoogleDrive(), atlasBus.syncTessera()]);
+    setBusy(false);
+    setFeedback({
+      ok: res.ok && (tRes ? tRes.ok : true),
+      text: tRes ? `Knowledge: ${res.message} · Action: ${tRes.message}` : res.message,
+    });
+    if (nativeRuntime) void refreshOAuthStatus();
+  };
+
+  const handleExportEncrypted = async () => {
+    if (passphrase.trim().length < 6) {
+      setFeedback({ ok: false, text: "Enter a passphrase (min 6 chars) to encrypt the backup." });
+      return;
+    }
+    setBusy(true);
+    try {
+      const envelope = await exportEncryptedBackup(passphrase.trim());
+      const blob = new Blob([JSON.stringify(envelope, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `loreweft-backup-${new Date().toISOString().slice(0, 10)}.loreweft.enc`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      setFeedback({ ok: true, text: "AES-256-GCM encrypted backup downloaded." });
+    } catch (err) {
+      setFeedback({ ok: false, text: err instanceof Error ? err.message : "Encryption failed" });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (passphrase.trim().length < 6) {
+      setFeedback({ ok: false, text: "Enter the vault passphrase first to decrypt the backup." });
+      return;
+    }
+    setBusy(true);
+    try {
+      const text = await file.text();
+      const envelope = JSON.parse(text) as EncryptedEnvelope;
+      await importEncryptedBackup(envelope, passphrase.trim());
+      setFeedback({ ok: true, text: "Encrypted backup decrypted and restored to local vault." });
+    } catch (err) {
+      setFeedback({
+        ok: false,
+        text: err instanceof Error ? err.message : "Wrong passphrase or invalid backup file.",
+      });
+    } finally {
+      setBusy(false);
+      e.target.value = "";
+    }
+  };
+
+  return {
+    activeWs,
+    attachmentCount: attachments.length,
+    nativeRuntime,
+    autoSyncEnabled,
+    sync,
+    setAutoSyncEnabled,
+    token,
+    setToken,
+    passphrase,
+    setPassphrase,
+    feedback,
+    setFeedback,
+    busy,
+    oauthStatus,
+    showAdvancedOAuth,
+    setShowAdvancedOAuth,
+    clientIdInput,
+    setClientIdInput,
+    clientSecretInput,
+    setClientSecretInput,
+    deviceFlow,
+    fileInputRef,
+    handleNativeSignIn,
+    handleNativeDisconnect,
+    handleSaveClientConfig,
+    saveCreds,
+    handleRemovePassword,
+    handlePush,
+    handlePull,
+    handleExportEncrypted,
+    handleImportFile,
+  };
+}

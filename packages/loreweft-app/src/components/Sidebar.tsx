@@ -1,33 +1,24 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
-  Calendar,
-  CalendarPlus,
   FolderMinus,
-  FolderOpen,
   FolderPlus,
-  GitFork,
-  LayoutGrid,
   MoreVertical,
-  Paperclip,
   Plus,
   Star,
 } from "lucide-react";
-import { formatLocalDate, getDailyTaskSummary } from "../lib/dailyTasks";
+import { getDailyTaskSummary } from "../lib/dailyTasks";
 import { isAndroidTauriRuntime, isDesktopRuntime } from "../lib/nativeVault";
 import { useLoreweftPaneActive } from "../lib/paneActiveContext";
 import { useVaultStore } from "../store/useVaultStore";
-import type { VaultNote } from "../types/vault";
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 import { buildFolderTree } from "./sidebar/folderTree";
 import { SidebarFolderTree } from "./sidebar/SidebarFolderTree";
-import {
-  SidebarModals,
-  type ConfirmTrashState,
-  type FolderDialogState,
-  type NoteMenuState,
-} from "./sidebar/SidebarModals";
+import { SidebarModals } from "./sidebar/SidebarModals";
 import { SidebarPinnedSection } from "./sidebar/SidebarPinnedSection";
+import { SidebarQuickShortcuts } from "./sidebar/SidebarQuickShortcuts";
+import { SidebarDesktopFooter, SidebarTagsSection } from "./sidebar/SidebarTagsAndFooter";
 import { SidebarTrashSection } from "./sidebar/SidebarTrashSection";
+import { useSidebarDialogs } from "./sidebar/useSidebarDialogs";
 
 export function Sidebar() {
   const isPaneActive = useLoreweftPaneActive();
@@ -68,69 +59,43 @@ export function Sidebar() {
   } = useVaultStore();
 
   const [trashExpanded, setTrashExpanded] = useState(false);
-  const [sidebarWidth, setSidebarWidth] = useState(258);
   const [expandedFolders, setExpandedFolders] = useState<Record<string, boolean>>({
     Projects: true,
     Knowledge: true,
     Daily: true,
     Inbox: true,
   });
-  const [dragOverFolder, setDragOverFolder] = useState<string | null>(null);
-  const [folderDialog, setFolderDialog] = useState<FolderDialogState>(null);
-  const [folderNameInput, setFolderNameInput] = useState("");
-  const [folderError, setFolderError] = useState<string | null>(null);
-  const [noteMenu, setNoteMenu] = useState<NoteMenuState>(null);
-  const [noteRenameInput, setNoteRenameInput] = useState("");
-  const [confirmTrash, setConfirmTrash] = useState<ConfirmTrashState>(null);
-  const [sidebarNotice, setSidebarNotice] = useState<string | null>(null);
-  const [todayKey, setTodayKey] = useState(() => formatLocalDate());
-  const resizingRef = useRef(false);
 
-  useEffect(() => {
-    const refreshDate = () => setTodayKey(formatLocalDate());
-    const interval = setInterval(refreshDate, 60_000);
-    document.addEventListener("visibilitychange", refreshDate);
-    return () => {
-      clearInterval(interval);
-      document.removeEventListener("visibilitychange", refreshDate);
-    };
-  }, []);
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      if (confirmTrash) setConfirmTrash(null);
-      else if (noteMenu) setNoteMenu(null);
-      else if (folderDialog) setFolderDialog(null);
-    };
-    const onBack = (e: Event) => {
-      if (confirmTrash) {
-        setConfirmTrash(null);
-        e.preventDefault();
-      } else if (noteMenu) {
-        setNoteMenu(null);
-        e.preventDefault();
-      } else if (folderDialog) {
-        setFolderDialog(null);
-        e.preventDefault();
-      }
-    };
-    if (isPaneActive) {
-      window.addEventListener("keydown", onKeyDown);
-    }
-    window.addEventListener("loreweft:back", onBack);
-    return () => {
-      if (isPaneActive) {
-        window.removeEventListener("keydown", onKeyDown);
-      }
-      window.removeEventListener("loreweft:back", onBack);
-    };
-  }, [isPaneActive, confirmTrash, noteMenu, folderDialog]);
-
-  const openNoteActions = (note: VaultNote) => {
-    setNoteRenameInput(note.title);
-    setNoteMenu({ note, view: "menu" });
-  };
+  const {
+    sidebarWidth,
+    dragOverFolder,
+    setDragOverFolder,
+    folderDialog,
+    setFolderDialog,
+    folderNameInput,
+    setFolderNameInput,
+    folderError,
+    noteMenu,
+    setNoteMenu,
+    noteRenameInput,
+    setNoteRenameInput,
+    confirmTrash,
+    setConfirmTrash,
+    sidebarNotice,
+    todayKey,
+    openNoteActions,
+    openCreateFolderDialog,
+    openRenameFolderDialog,
+    submitFolderDialog,
+    startSidebarResize,
+    handleFolderDrop,
+  } = useSidebarDialogs({
+    isPaneActive,
+    createFolder,
+    renameFolder,
+    moveNoteToFolder,
+    setExpandedFolders,
+  });
 
   const desktopMode = isDesktopRuntime() && !isAndroidTauriRuntime();
   const activeBoardName =
@@ -208,113 +173,6 @@ export function Sidebar() {
     setExpandedFolders((prev) => ({ ...prev, [path]: !prev[path] }));
   };
 
-  const openCreateFolderDialog = (parentPath = "") => {
-    setFolderNameInput("");
-    setFolderError(null);
-    setFolderDialog({ mode: "create", parentPath });
-  };
-
-  const openRenameFolderDialog = (folderPath: string) => {
-    const leaf = folderPath.split("/").pop() ?? folderPath;
-    setFolderNameInput(leaf);
-    setFolderError(null);
-    setFolderDialog({ mode: "rename", folderPath });
-  };
-
-  const submitFolderDialog = async () => {
-    if (!folderDialog) return;
-    const trimmed = folderNameInput.trim();
-    if (!trimmed) {
-      setFolderError("Folder name cannot be empty.");
-      return;
-    }
-
-    if (folderDialog.mode === "create") {
-      const fullPath = folderDialog.parentPath
-        ? `${folderDialog.parentPath}/${trimmed}`
-        : trimmed;
-      const res = await createFolder(fullPath);
-      if (!res.ok) {
-        setFolderError(res.message ?? "Could not create folder.");
-        return;
-      }
-      setExpandedFolders((prev) => ({
-        ...prev,
-        ...(folderDialog.parentPath ? { [folderDialog.parentPath]: true } : {}),
-        [fullPath]: true,
-      }));
-      setFolderDialog(null);
-    } else if (folderDialog.mode === "rename") {
-      const parent = folderDialog.folderPath.split("/").slice(0, -1).join("/");
-      const nextPath = parent ? `${parent}/${trimmed}` : trimmed;
-      const res = await renameFolder(folderDialog.folderPath, nextPath);
-      if (!res.ok) {
-        setFolderError(res.message ?? "Could not rename folder.");
-        return;
-      }
-      setExpandedFolders((prev) => ({ ...prev, [nextPath]: true }));
-      setFolderDialog(null);
-    }
-  };
-
-  const startSidebarResize = (e: React.PointerEvent) => {
-    e.preventDefault();
-    resizingRef.current = true;
-    const startX = e.clientX;
-    const startW = sidebarWidth;
-    const onMove = (ev: PointerEvent) => {
-      if (!resizingRef.current) return;
-      const next = Math.min(420, Math.max(220, startW + (ev.clientX - startX)));
-      setSidebarWidth(next);
-    };
-    const onUp = () => {
-      resizingRef.current = false;
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-    };
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-  };
-
-  const handleFolderDrop = async (e: React.DragEvent, targetFolderPath: string) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setDragOverFolder(null);
-
-    const draggedNoteId = e.dataTransfer.getData("application/x-loreweft-note");
-    if (draggedNoteId) {
-      moveNoteToFolder(draggedNoteId, targetFolderPath);
-      setExpandedFolders((prev) => ({ ...prev, [targetFolderPath]: true }));
-      return;
-    }
-
-    const draggedFolder = e.dataTransfer.getData("application/x-loreweft-folder");
-    if (draggedFolder && draggedFolder !== targetFolderPath) {
-      const leaf = draggedFolder.split("/").pop() ?? draggedFolder;
-      const nextPath = targetFolderPath ? `${targetFolderPath}/${leaf}` : leaf;
-      if (nextPath !== draggedFolder) {
-        const res = await renameFolder(draggedFolder, nextPath);
-        if (!res.ok) {
-          setSidebarNotice(res.message ?? "Could not move folder.");
-          setTimeout(() => setSidebarNotice(null), 3500);
-          return;
-        }
-        if (targetFolderPath) {
-          setExpandedFolders((prev) => ({ ...prev, [targetFolderPath]: true }));
-        }
-      }
-    }
-  };
-
-  const dailyTooltip =
-    dailySummary.totalPendingCount === 0
-      ? "Open Today's Daily Note (⌘D)"
-      : `${dailySummary.totalPendingCount} open task${dailySummary.totalPendingCount === 1 ? "" : "s"}${
-          dailySummary.carryForwardCount > 0
-            ? ` · ${dailySummary.carryForwardCount} carried forward (oldest ${dailySummary.maxAgeDays}d)`
-            : ""
-        }`;
-
   return (
     <>
       <aside
@@ -336,97 +194,30 @@ export function Sidebar() {
         </div>
 
         {/* Quick Shortcuts */}
-        <div style={{ padding: "8px", borderBottom: "1px solid var(--border-subtle)", display: "grid", gap: 2 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-            <button
-              type="button"
-              className="icon-btn"
-              style={{ justifyContent: "space-between", flex: 1, fontSize: "var(--text-meta)", minWidth: 0 }}
-              aria-label="Open Today's Daily Note"
-              title={dailyTooltip}
-              onClick={() => {
-                openDailyNote();
-                closeOnMobile();
-              }}
-            >
-              <span style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-                <Calendar size={14} style={{ flexShrink: 0 }} />
-                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                  Today's Note
-                </span>
-              </span>
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 5, flexShrink: 0 }}>
-                {dailySummary.totalPendingCount > 0 && (
-                  <span className={`lw-daily-bubble tier-${dailySummary.urgency}`} title={dailyTooltip}>
-                    {dailySummary.totalPendingCount}
-                  </span>
-                )}
-                <span
-                  className="only-desktop"
-                  style={{ fontSize: "var(--text-micro)", color: "var(--text-muted)", fontFamily: "var(--font-mono)" }}
-                >
-                  ⌘D
-                </span>
-              </span>
-            </button>
-            <button
-              type="button"
-              className="icon-btn"
-              style={{ padding: "0 8px", gap: 4, flexShrink: 0, fontSize: "var(--text-meta)", color: "var(--text-secondary)" }}
-              aria-label="Plan Tomorrow's Daily Note"
-              title="Plan Tomorrow's Daily Note"
-              onClick={() => {
-                openTomorrowNote();
-                closeOnMobile();
-              }}
-            >
-              <CalendarPlus size={14} style={{ flexShrink: 0 }} />
-              <span>Tomorrow</span>
-            </button>
-          </div>
-
-          <button
-            type="button"
-            className={`icon-btn ${activeMode === "canvas" ? "active" : ""}`}
-            style={{ justifyContent: "flex-start", width: "100%", fontSize: "var(--text-meta)", minWidth: 0 }}
-            title={`Open ${activeBoardName}`}
-            onClick={openCanvasShortcut}
-          >
-            <LayoutGrid size={14} style={{ flexShrink: 0 }} />
-            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
-              {canvasShortcutLabel}
-            </span>
-          </button>
-          <button
-            type="button"
-            className={`icon-btn ${activeMode === "collections" ? "active" : ""}`}
-            style={{ justifyContent: "flex-start", width: "100%", fontSize: "var(--text-meta)" }}
-            onClick={() => {
-              setMode("collections");
-              closeOnMobile();
-            }}
-          >
-            <GitFork size={14} /> Collections
-          </button>
-          <button
-            type="button"
-            className={`icon-btn ${activeMode === "attachments" ? "active" : ""}`}
-            style={{ justifyContent: "space-between", width: "100%", fontSize: "var(--text-meta)" }}
-            onClick={() => {
-              setMode("attachments");
-              closeOnMobile();
-            }}
-          >
-            <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <Paperclip size={14} /> Files &amp; Media
-            </span>
-            {attachments.length > 0 && (
-              <span style={{ fontSize: "var(--text-micro)", color: "var(--text-muted)", fontFamily: "var(--font-mono)" }}>
-                {attachments.length}
-              </span>
-            )}
-          </button>
-        </div>
+        <SidebarQuickShortcuts
+          activeMode={activeMode}
+          activeBoardName={activeBoardName}
+          canvasShortcutLabel={canvasShortcutLabel}
+          attachmentCount={attachments.length}
+          dailySummary={dailySummary}
+          onOpenDailyNote={() => {
+            openDailyNote();
+            closeOnMobile();
+          }}
+          onOpenTomorrowNote={() => {
+            openTomorrowNote();
+            closeOnMobile();
+          }}
+          onOpenCanvas={openCanvasShortcut}
+          onOpenCollections={() => {
+            setMode("collections");
+            closeOnMobile();
+          }}
+          onOpenAttachments={() => {
+            setMode("attachments");
+            closeOnMobile();
+          }}
+        />
 
         {/* Pinned, Favorites, Vault Tree, Tags & Trash */}
         <div style={{ flex: 1, overflowY: "auto", padding: "10px 8px" }}>
@@ -711,86 +502,19 @@ export function Sidebar() {
             onRequestDeleteSingle={(note) => setConfirmTrash({ kind: "single", note })}
           />
 
-          {allTags.length > 0 && (
-            <>
-              <div
-                style={{
-                  padding: "10px 8px 6px",
-                  fontSize: "var(--text-micro)",
-                  fontWeight: 600,
-                  textTransform: "uppercase",
-                  letterSpacing: "0.05em",
-                  color: "var(--text-muted)",
-                }}
-              >
-                Tags
-              </div>
-              <div style={{ padding: "0 8px", display: "flex", flexWrap: "wrap", gap: 5 }}>
-                {allTags.map((tag) => {
-                  const active = activeTagFilter === tag;
-                  return (
-                    <button
-                      type="button"
-                      key={tag}
-                      onClick={() => setTagFilter(active ? null : tag)}
-                      style={{
-                        padding: "3px 9px",
-                        borderRadius: 999,
-                        border: `1px solid ${active ? "var(--accent)" : "var(--border-subtle)"}`,
-                        background: active ? "var(--accent-soft)" : "var(--bg-surface)",
-                        color: active ? "var(--accent)" : "var(--text-secondary)",
-                        fontSize: "var(--text-micro)",
-                        cursor: "pointer",
-                      }}
-                    >
-                      #{tag}
-                    </button>
-                  );
-                })}
-              </div>
-            </>
-          )}
+          <SidebarTagsSection
+            allTags={allTags}
+            activeTagFilter={activeTagFilter}
+            onSelectTag={setTagFilter}
+          />
         </div>
 
         {desktopMode && (
-          <div
-            style={{
-              padding: "8px 12px",
-              borderTop: "1px solid var(--border-subtle)",
-              background: "var(--bg-sidebar)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: 8,
-              fontSize: "var(--text-meta)",
-            }}
-          >
-            <span
-              title={diskVaultPath ?? "Select a local Markdown vault folder"}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 6,
-                minWidth: 0,
-                color: "var(--text-secondary)",
-                fontFamily: "var(--font-mono)",
-              }}
-            >
-              <FolderOpen size={13} style={{ color: "var(--accent)", flexShrink: 0 }} />
-              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {vaultFolderName}
-              </span>
-            </span>
-            <button
-              type="button"
-              className="icon-btn bordered"
-              style={{ padding: "0 8px", fontSize: "var(--text-micro)" }}
-              onClick={() => void openLocalVault()}
-              title="Open another local Markdown vault folder"
-            >
-              Open
-            </button>
-          </div>
+          <SidebarDesktopFooter
+            diskVaultPath={diskVaultPath}
+            vaultFolderName={vaultFolderName}
+            onOpenLocalVault={() => void openLocalVault()}
+          />
         )}
       </aside>
 

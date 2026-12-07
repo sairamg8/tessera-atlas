@@ -13,10 +13,9 @@ import TableRow from "@tiptap/extension-table-row";
 import TableCell from "@tiptap/extension-table-cell";
 import TableHeader from "@tiptap/extension-table-header";
 import Link from "@tiptap/extension-link";
-import { Pin, Plus, Star } from "lucide-react";
-import { getAttachmentKind } from "../lib/assetResolver";
+import { Plus } from "lucide-react";
 import { editorJsonToMarkdown, markdownToEditorHtml } from "../lib/editorMarkdown";
-import { isAndroidTauriRuntime, isDesktopRuntime, triggerAndroidHaptic } from "../lib/nativeVault";
+import { triggerAndroidHaptic } from "../lib/nativeVault";
 import { useLoreweftPaneActive } from "../lib/paneActiveContext";
 import {
   hasOpenLoreweftOrAtlasOverlay,
@@ -28,15 +27,16 @@ import { BubbleToolbar } from "./editor/BubbleToolbar";
 import { Callout, type CalloutKind } from "./editor/CalloutExtension";
 import { BlockGutterMenu, EditorContextBars } from "./editor/EditorContextBars";
 import { EditorFindBar } from "./editor/EditorFindBar";
+import { EditorHeaderBar } from "./editor/EditorHeaderBar";
 import { EditorPropertiesPanel } from "./editor/EditorPropertiesPanel";
 import { MediaAttachment } from "./editor/MediaAttachmentExtension";
 import { MobileEditorBar } from "./editor/MobileEditorBar";
-import { SlashMenu, type MediaUploadKind } from "./editor/SlashMenu";
+import { SlashMenu } from "./editor/SlashMenu";
 import { TaskBadgeDecorator } from "./editor/TaskBadgeExtension";
+import { useBlockGutter } from "./editor/useBlockGutter";
+import { useEditorMediaUpload } from "./editor/useEditorMediaUpload";
 import { WikilinkDecorator } from "./editor/WikilinkExtension";
 import { WikilinkMenu } from "./editor/WikilinkMenu";
-
-const DOC_ICONS = ["📝", "🧭", "⚡", "🧠", "📐", "📌", "📚", "🚀", "🔬", "🎨"];
 
 export function PageEditor() {
   const isPaneActive = useLoreweftPaneActive();
@@ -67,13 +67,12 @@ export function PageEditor() {
   activeNoteRef.current = note;
   const notesRef = useRef(notes);
   notesRef.current = notes;
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const findInputRef = useRef<HTMLInputElement>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
   const popupInteractingRef = useRef(false);
   const blurTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const uploadHandlerRef = useRef<(files: File[], pos?: number) => Promise<void>>(async () => {});
-  const [uploadAccept, setUploadAccept] = useState<string>("*/*");
+  const blockMenuCloseRef = useRef<() => void>(() => {});
   const [dragOverEditor, setDragOverEditor] = useState(false);
 
   const [propsExpanded, setPropsExpanded] = useState(false);
@@ -101,9 +100,6 @@ export function PageEditor() {
     range: { from: number; to: number } | null;
   }>({ open: false, query: "", position: { top: 0, left: 0 }, range: null });
 
-  const [gutterTop, setGutterTop] = useState<number | null>(null);
-  const [blockMenuOpen, setBlockMenuOpen] = useState(false);
-  const hoveredBlockPos = useRef<number | null>(null);
   const editorWrapRef = useRef<HTMLDivElement>(null);
   const lastSyncedRef = useRef<{ id: string; body: string }>({
     id: note?.id ?? "",
@@ -239,7 +235,7 @@ export function PageEditor() {
     onSelectionUpdate: () => {
       setSlashState((s) => (s.open ? { ...s, open: false } : s));
       setWikiState((s) => (s.open ? { ...s, open: false } : s));
-      setBlockMenuOpen(false);
+      blockMenuCloseRef.current();
       setEditorTick((t) => t + 1);
     },
     onBlur: () => {
@@ -251,7 +247,7 @@ export function PageEditor() {
         if (activeInPopup) return;
         setSlashState((s) => (s.open ? { ...s, open: false } : s));
         setWikiState((s) => (s.open ? { ...s, open: false } : s));
-        setBlockMenuOpen(false);
+        blockMenuCloseRef.current();
       }, 180);
     },
     onUpdate: ({ editor: ed }) => {
@@ -307,6 +303,36 @@ export function PageEditor() {
     },
   });
 
+  const {
+    fileInputRef,
+    uploadAccept,
+    uploadAndInsertFiles,
+    triggerMediaUpload,
+  } = useEditorMediaUpload({
+    editor,
+    isLocalDisk,
+    activeNoteRef,
+    notesRef,
+    updateNote,
+    uploadAttachmentFile,
+    importDesktopAttachments,
+  });
+  uploadHandlerRef.current = uploadAndInsertFiles;
+
+  const {
+    gutterTop,
+    setGutterTop,
+    blockMenuOpen,
+    setBlockMenuOpen,
+    handleMouseMove,
+    insertBlockAndSlash,
+    duplicateHoveredBlock,
+    deleteHoveredBlock,
+    moveHoveredBlock,
+    turnHoveredBlockInto,
+  } = useBlockGutter(editor, editorWrapRef);
+  blockMenuCloseRef.current = () => setBlockMenuOpen(false);
+
   useEffect(() => {
     setTitleDraft(note?.title ?? "");
     setFolderDraft(note?.folder ?? "Inbox");
@@ -325,7 +351,7 @@ export function PageEditor() {
       });
       return () => window.cancelAnimationFrame(raf);
     }
-  }, [note?.id]);
+  }, [note?.id, setBlockMenuOpen]);
 
   useEffect(() => {
     if (!note) return;
@@ -369,7 +395,7 @@ export function PageEditor() {
       setWikiState((s) => ({ ...s, open: false }));
       setBlockMenuOpen(false);
     }
-  }, [editor, note?.id, note?.body]);
+  }, [editor, note?.id, note?.body, setBlockMenuOpen]);
 
   useEffect(() => {
     const onBack = (e: Event) => {
@@ -423,211 +449,7 @@ export function PageEditor() {
         window.removeEventListener("keydown", onEsc);
       }
     };
-  }, [isPaneActive, slashState.open, wikiState.open, iconPickerOpen, blockMenuOpen, findOpen]);
-
-  const uploadAndInsertFiles = useCallback(
-    async (files: File[], insertPos?: number) => {
-      if (!editor || files.length === 0) return;
-      const targetNoteId = activeNoteRef.current?.id;
-      const nodesToInsert: Array<{ type: string; attrs: Record<string, unknown> }> = [];
-      for (const file of files) {
-        try {
-          const att = await uploadAttachmentFile(file);
-          nodesToInsert.push({
-            type: "mediaAttachment",
-            attrs: {
-              src: att.relPath,
-              alt: file.name || att.fileName,
-              kind: getAttachmentKind(att.mimeType, att.relPath),
-              width: 100,
-            },
-          });
-        } catch {
-          // Ignore individual upload errors
-        }
-      }
-      if (nodesToInsert.length === 0) return;
-      if (targetNoteId && activeNoteRef.current?.id !== targetNoteId) {
-        const target = notesRef.current.find((n) => n.id === targetNoteId);
-        if (target) {
-          const mdLines = nodesToInsert.map((node) => {
-            const src = String(node.attrs.src);
-            const alt = String(node.attrs.alt || src.split("/").pop() || "file");
-            return node.attrs.kind === "image" ? `![${alt}](${src})` : `[${alt}](${src})`;
-          });
-          updateNote(targetNoteId, {
-            body: target.body ? `${target.body}\n\n${mdLines.join("\n")}` : mdLines.join("\n"),
-          });
-        }
-        return;
-      }
-      const chain = editor.chain().focus();
-      if (typeof insertPos === "number") {
-        const clampedPos = Math.min(insertPos, editor.state.doc.content.size);
-        chain.insertContentAt(clampedPos, nodesToInsert).run();
-      } else {
-        chain.insertContent(nodesToInsert).run();
-      }
-    },
-    [editor, uploadAttachmentFile, updateNote]
-  );
-
-  uploadHandlerRef.current = uploadAndInsertFiles;
-
-  const triggerMediaUpload = useCallback(
-    async (kind: MediaUploadKind = "all") => {
-      if (isDesktopRuntime() && !isAndroidTauriRuntime() && isLocalDisk) {
-        const targetNoteId = activeNoteRef.current?.id;
-        const imported = await importDesktopAttachments(kind);
-        if (!editor || imported.length === 0) return;
-        const nodesToInsert = imported.map((att) => ({
-          type: "mediaAttachment",
-          attrs: {
-            src: att.relPath,
-            alt: att.fileName,
-            kind: getAttachmentKind(att.mimeType, att.relPath),
-            width: 100,
-          },
-        }));
-        if (targetNoteId && activeNoteRef.current?.id !== targetNoteId) {
-          const target = notesRef.current.find((n) => n.id === targetNoteId);
-          if (target) {
-            const mdLines = nodesToInsert.map((node) => {
-              const src = String(node.attrs.src);
-              const alt = String(node.attrs.alt || src.split("/").pop() || "file");
-              return node.attrs.kind === "image" ? `![${alt}](${src})` : `[${alt}](${src})`;
-            });
-            updateNote(targetNoteId, {
-              body: target.body ? `${target.body}\n\n${mdLines.join("\n")}` : mdLines.join("\n"),
-            });
-          }
-          return;
-        }
-        editor.chain().focus().insertContent(nodesToInsert).run();
-        return;
-      }
-
-      const accept =
-        kind === "image"
-          ? "image/*"
-          : kind === "pdf"
-          ? "application/pdf,.pdf"
-          : kind === "audio"
-          ? "audio/*,video/*"
-          : "*/*";
-      setUploadAccept(accept);
-      setTimeout(() => fileInputRef.current?.click(), 10);
-    },
-    [editor, importDesktopAttachments, isLocalDisk, updateNote]
-  );
-
-  const handleMouseMove = useCallback(
-    (e: React.MouseEvent<HTMLDivElement>) => {
-      if (!editor || !editorWrapRef.current || blockMenuOpen) return;
-      const pmDom = editor.view.dom;
-      const wrapRect = editorWrapRef.current.getBoundingClientRect();
-      const children = Array.from(pmDom.children) as HTMLElement[];
-      for (const child of children) {
-        const rect = child.getBoundingClientRect();
-        if (e.clientY >= rect.top - 4 && e.clientY <= rect.bottom + 4) {
-          setGutterTop(rect.top - wrapRect.top + 3);
-          try {
-            hoveredBlockPos.current = editor.view.posAtDOM(child, 0);
-          } catch {
-            hoveredBlockPos.current = null;
-          }
-          return;
-        }
-      }
-    },
-    [editor, blockMenuOpen]
-  );
-
-  const getHoveredBlockBounds = () => {
-    if (!editor) return null;
-    const pos = hoveredBlockPos.current ?? editor.state.selection.from;
-    const safePos = Math.max(0, Math.min(pos, editor.state.doc.content.size));
-    const $pos = editor.state.doc.resolve(safePos);
-    if ($pos.depth < 1) return null;
-    return {
-      from: $pos.before(1),
-      to: $pos.after(1),
-      index: $pos.index(0),
-      node: $pos.node(1),
-    };
-  };
-
-  const insertBlockAndSlash = () => {
-    if (!editor) return;
-    const bounds = getHoveredBlockBounds();
-    const insertAt = bounds ? bounds.to : editor.state.doc.content.size;
-    editor
-      .chain()
-      .focus()
-      .insertContentAt(insertAt, { type: "paragraph", content: [{ type: "text", text: "/" }] })
-      .setTextSelection(insertAt + 2)
-      .run();
-    setBlockMenuOpen(false);
-  };
-
-  const duplicateHoveredBlock = () => {
-    if (!editor) return;
-    const bounds = getHoveredBlockBounds();
-    if (!bounds) return;
-    editor.chain().focus().insertContentAt(bounds.to, bounds.node.toJSON()).run();
-    setBlockMenuOpen(false);
-  };
-
-  const deleteHoveredBlock = () => {
-    if (!editor) return;
-    const bounds = getHoveredBlockBounds();
-    if (!bounds) return;
-    editor.chain().focus().deleteRange({ from: bounds.from, to: bounds.to }).run();
-    setBlockMenuOpen(false);
-  };
-
-  const moveHoveredBlock = (direction: -1 | 1) => {
-    if (!editor) return;
-    const bounds = getHoveredBlockBounds();
-    if (!bounds) return;
-    const doc = editor.state.doc;
-    const targetIndex = bounds.index + direction;
-    if (targetIndex < 0 || targetIndex >= doc.childCount) return;
-
-    const json = bounds.node.toJSON();
-    const tr = editor.state.tr;
-    if (direction === -1) {
-      let prevStart = 0;
-      for (let i = 0; i < targetIndex; i++) prevStart += doc.child(i).nodeSize;
-      tr.delete(bounds.from, bounds.to);
-      tr.insert(prevStart, editor.schema.nodeFromJSON(json));
-    } else {
-      const nextNode = doc.child(targetIndex);
-      const insertPos = bounds.to + nextNode.nodeSize - bounds.node.nodeSize;
-      tr.delete(bounds.from, bounds.to);
-      tr.insert(insertPos, editor.schema.nodeFromJSON(json));
-    }
-    editor.view.dispatch(tr);
-    setBlockMenuOpen(false);
-  };
-
-  const turnHoveredBlockInto = (type: "paragraph" | "h1" | "h2" | "todo" | "bullet" | "code") => {
-    if (!editor) return;
-    const bounds = getHoveredBlockBounds();
-    if (!bounds || bounds.node.isAtom) {
-      setBlockMenuOpen(false);
-      return;
-    }
-    const targetPos = Math.min(bounds.from + 1, editor.state.doc.content.size);
-    const chain = editor.chain().focus().setTextSelection(targetPos);
-    if (type === "paragraph") chain.setParagraph().run();
-    else if (type === "h1") chain.setHeading({ level: 1 }).run();
-    else if (type === "h2") chain.setHeading({ level: 2 }).run();
-    else if (type === "todo") chain.toggleTaskList().run();
-    else if (type === "bullet") chain.toggleBulletList().run();
-    else if (type === "code") chain.toggleCodeBlock().run();
-    setBlockMenuOpen(false);
-  };
+  }, [isPaneActive, slashState.open, wikiState.open, iconPickerOpen, blockMenuOpen, findOpen, setBlockMenuOpen]);
 
   useEffect(() => {
     if (!isPaneActive) return;
@@ -741,107 +563,28 @@ export function PageEditor() {
         )}
 
         <article className="lore-prose">
-          {/* Doc Icon + Controlled Title + Pin + Favorite */}
-          <div style={{ display: "flex", alignItems: "center", gap: 8, position: "relative" }}>
-            <button
-              type="button"
-              onClick={() => setIconPickerOpen((v) => !v)}
-              title="Choose document icon"
-              style={{
-                fontSize: 28,
-                lineHeight: 1,
-                background: "none",
-                border: "none",
-                cursor: "pointer",
-                padding: "2px 4px",
-                borderRadius: 8,
-              }}
-            >
-              {note.icon ?? "📝"}
-            </button>
-            {iconPickerOpen && (
-              <div
-                className="affine-floating-menu"
-                style={{
-                  position: "absolute",
-                  top: 44,
-                  left: 0,
-                  display: "flex",
-                  flexWrap: "wrap",
-                  maxWidth: "calc(100vw - 32px)",
-                  gap: 4,
-                  padding: 6,
-                  zIndex: 55,
-                }}
-              >
-                {DOC_ICONS.map((ic) => (
-                  <button
-                    type="button"
-                    key={ic}
-                    onClick={() => {
-                      updateNote(note.id, { icon: ic });
-                      setIconPickerOpen(false);
-                    }}
-                    style={{
-                      fontSize: 18,
-                      padding: "4px 6px",
-                      border: "none",
-                      background: "transparent",
-                      borderRadius: 6,
-                      cursor: "pointer",
-                    }}
-                  >
-                    {ic}
-                  </button>
-                ))}
-              </div>
-            )}
-
-            <input
-              ref={titleInputRef}
-              type="text"
-              className="lore-title-input"
-              value={titleDraft}
-              placeholder="Untitled Note"
-              onChange={(e) => {
-                const val = e.target.value;
-                setTitleDraft(val);
-                updateNote(note.id, { title: val });
-              }}
-              onBlur={() => {
-                renameNoteAndLinks(note.id, titleDraft);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  renameNoteAndLinks(note.id, titleDraft);
-                  editor?.chain().focus("start").run();
-                }
-              }}
-            />
-
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={() => togglePinNote(note.id)}
-              title={note.pinned ? "Unpin from Vault" : "Pin to Vault"}
-              aria-label={note.pinned ? "Unpin from Vault" : "Pin to Vault"}
-              style={{ color: note.pinned ? "var(--accent)" : "var(--text-muted)", flexShrink: 0 }}
-            >
-              <Pin size={17} />
-            </button>
-
-            <button
-              type="button"
-              className="icon-btn"
-              onClick={() => toggleFavoriteNote(note.id)}
-              title={note.favorite ? "Remove from Favorites" : "Add to Favorites"}
-              aria-label={note.favorite ? "Remove from Favorites" : "Add to Favorites"}
-              style={{ color: note.favorite ? "var(--status-warn)" : "var(--text-muted)", flexShrink: 0 }}
-            >
-              <Star size={18} fill={note.favorite ? "currentColor" : "none"} />
-            </button>
-          </div>
+          <EditorHeaderBar
+            note={note}
+            titleInputRef={titleInputRef}
+            titleDraft={titleDraft}
+            iconPickerOpen={iconPickerOpen}
+            onToggleIconPicker={() => setIconPickerOpen((v) => !v)}
+            onSelectIcon={(ic) => {
+              updateNote(note.id, { icon: ic });
+              setIconPickerOpen(false);
+            }}
+            onTitleChange={(val) => {
+              setTitleDraft(val);
+              updateNote(note.id, { title: val });
+            }}
+            onCommitTitle={() => renameNoteAndLinks(note.id, titleDraft)}
+            onTitleEnter={() => {
+              renameNoteAndLinks(note.id, titleDraft);
+              editor?.chain().focus("start").run();
+            }}
+            onTogglePin={() => togglePinNote(note.id)}
+            onToggleFavorite={() => toggleFavoriteNote(note.id)}
+          />
 
           <EditorPropertiesPanel
             note={note}
