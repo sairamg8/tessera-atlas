@@ -28,7 +28,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["deb"],
+    "targets": ["deb", "rpm"],
     "category": "Productivity",
     "shortDescription": "Unified Action, Focus Studio & Local-First Markdown Knowledge Vault",
     "longDescription": "Tessera Atlas unifies Tessera Flow (Tasks, Kanban, Desk, Excalidraw Whiteboard, Pomodoro Focus Studio) and Loreweft (Local Markdown Vault, Knowledge Graph, Infinite Canvas, Collections, E2EE Drive Sync) under one roof.",
@@ -42,6 +42,10 @@
       "deb": {
         "section": "utils",
         "priority": "optional"
+      },
+      "rpm": {
+        "release": "1",
+        "epoch": 0
       }
     }
   }

@@ -3,7 +3,7 @@
  * Tessera Atlas Unified Release Builder (`npm run release`)
  *
  * Targets:
- *   1. Linux Desktop `.deb` installer (Tauri v2)
+ *   1. Linux Desktop `.deb` and `.rpm` installers + source tarball (Tauri v2)
  *   2. Portable runnable Linux bundle (`.tar.gz` + `.zip` containing binary + `run-tessera-atlas.sh`)
  *   3. Android `.apk` (Tauri v2 Android)
  *
@@ -32,7 +32,7 @@ if (args.has("--help") || args.has("-h")) {
 Tessera Atlas Release Builder v${VERSION}
 
 Usage:
-  npm run release                     Build Desktop (.deb + portable .tar.gz & .zip) + Android (.apk)
+  npm run release                     Build Desktop (.deb + .rpm + source + portable .tar.gz & .zip) + Android (.apk)
   npm run release -- --desktop-only
   npm run release -- --android-only
   npm run release -- --skip-checks
@@ -211,14 +211,14 @@ function main() {
   const produced = [];
 
   if (buildDesktop) {
-    run("Building Tauri v2 Linux Desktop release (.deb)", "npm", [
+    run("Building Tauri v2 Linux Desktop release (.deb + .rpm)", "npm", [
       "--workspace=apps/web",
       "run",
       "tauri",
       "--",
       "build",
       "--bundles",
-      "deb"
+      "deb,rpm"
     ]);
 
     const debDir = path.join(ROOT_DIR, "target/release/bundle/deb");
@@ -231,6 +231,23 @@ function main() {
       fs.copyFileSync(debSrc, debDest);
       produced.push(debDest);
     }
+
+    const rpmDir = path.join(ROOT_DIR, "target/release/bundle/rpm");
+    const rpms = findFiles(rpmDir, ".rpm");
+    if (rpms.length === 0) {
+      throw new Error(`Expected .rpm artifact in ${rpmDir}, found none.`);
+    }
+    for (const rpmSrc of rpms) {
+      const rpmDest = path.join(RELEASES_DIR, path.basename(rpmSrc));
+      fs.copyFileSync(rpmSrc, rpmDest);
+      produced.push(rpmDest);
+    }
+
+    const sourceTar = path.join(RELEASES_DIR, `Tessera-Atlas-v${VERSION}-source.tar.gz`);
+    run("Creating source tarball (git archive)", "git", [
+      "archive", "--format=tar.gz", `--prefix=tessera-atlas-${VERSION}/`, "-o", sourceTar, "HEAD",
+    ]);
+    produced.push(sourceTar);
 
     const releaseBin = path.join(ROOT_DIR, "target/release/tessera-atlas-desktop");
     if (!fs.existsSync(releaseBin)) {
