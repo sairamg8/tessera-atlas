@@ -7,15 +7,120 @@ import {
   getDesktopGoogleOAuthStatus,
   isAndroidTauriRuntime,
   isDesktopRuntime,
-  openAndroidExternalUrl,
+  openExternalUrl,
   pollDeviceGoogleSignIn,
   saveDesktopGoogleOAuthConfig,
   signInDesktopGoogleDrive,
   startDeviceGoogleSignIn,
+  type DeviceFlowPollDto,
   type DeviceFlowStartDto,
   type GoogleOAuthStatusDto,
 } from "../../lib/nativeVault";
 import { useVaultStore } from "../../store/useVaultStore";
+
+function formatErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof Error && err.message) return err.message;
+  if (typeof err === "string" && err.trim()) return err;
+  return fallback;
+}
+
+async function fetchWebGoogleOAuthStatus(): Promise<GoogleOAuthStatusDto> {
+  const storeState = useVaultStore.getState();
+  const storeConnected = Boolean(
+    storeState.sync.googleConnected || storeState.gdriveAccessToken.trim().length > 10
+  );
+  try {
+    const res = await fetch("/api/oauth/google/status");
+    if (!res.ok) {
+      return {
+        configured: false,
+        connected: storeConnected,
+        supportsLoopback: false,
+        configSource: null,
+        clientIdHint: null,
+        expiresAtMs: null,
+        email: null,
+      };
+    }
+    const data = (await res.json()) as {
+      configured?: boolean;
+      clientId?: string | null;
+      hasRefreshToken?: boolean;
+      email?: string | null;
+    };
+    const cid = data.clientId ?? null;
+    const hint = cid && cid.length > 18 ? `${cid.slice(0, 10)}…${cid.slice(-8)}` : cid;
+    return {
+      configured: Boolean(data.configured),
+      connected: Boolean(data.hasRefreshToken) || storeConnected,
+      supportsLoopback: false,
+      configSource: data.configured ? "local dev server" : null,
+      clientIdHint: hint,
+      expiresAtMs: null,
+      email: data.email ?? null,
+    };
+  } catch {
+    return {
+      configured: false,
+      connected: storeConnected,
+      supportsLoopback: false,
+      configSource: null,
+      clientIdHint: null,
+      expiresAtMs: null,
+      email: null,
+    };
+  }
+}
+
+async function startWebDeviceGoogleSignIn(): Promise<DeviceFlowStartDto> {
+  const res = await fetch("/api/oauth/google/device/start", { method: "POST" });
+  const data = (await res.json().catch(() => ({}))) as Partial<DeviceFlowStartDto> & {
+    error?: string;
+  };
+  if (!res.ok || !data.deviceCode || !data.userCode) {
+    throw new Error(data.error || `Could not start Google sign-in (${res.status})`);
+  }
+  return {
+    deviceCode: data.deviceCode,
+    userCode: data.userCode,
+    verificationUrl: data.verificationUrl || "https://www.google.com/device",
+    expiresIn: typeof data.expiresIn === "number" ? data.expiresIn : 1800,
+    interval: typeof data.interval === "number" ? data.interval : 5,
+  };
+}
+
+async function pollWebDeviceGoogleSignIn(deviceCode: string): Promise<DeviceFlowPollDto> {
+  const res = await fetch("/api/oauth/google/device/poll", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ deviceCode }),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    status?: DeviceFlowPollDto["status"];
+    accessToken?: string | null;
+    error?: string | null;
+  };
+  if (!res.ok) {
+    return {
+      status: "error",
+      accessToken: null,
+      error: data.error || `Poll failed (${res.status})`,
+    };
+  }
+  return {
+    status: data.status ?? "pending",
+    accessToken: data.accessToken ?? null,
+    error: data.error ?? null,
+  };
+}
+
+async function disconnectWebGoogleDrive(): Promise<void> {
+  try {
+    await fetch("/api/oauth/google/disconnect", { method: "POST" });
+  } catch {
+    // Ignore when static preview is running
+  }
+}
 
 export function useSyncModalController(open: boolean, onClose: () => void) {
   const {
@@ -109,8 +214,8 @@ export function useSyncModalController(open: boolean, onClose: () => void) {
       setBusy(false);
       return;
     }
-    if (!nativeRuntime) return;
-    getDesktopGoogleOAuthStatus()
+    const loadStatus = nativeRuntime ? getDesktopGoogleOAuthStatus : fetchWebGoogleOAuthStatus;
+    loadStatus()
       .then((status) => {
         setOauthStatus(status);
         setShowAdvancedOAuth(false);
@@ -170,14 +275,18 @@ export function useSyncModalController(open: boolean, onClose: () => void) {
       }
       inFlight = true;
       try {
-        const res = await pollDeviceGoogleSignIn(deviceFlow.deviceCode);
+        const res = await (nativeRuntime
+          ? pollDeviceGoogleSignIn(deviceFlow.deviceCode)
+          : pollWebDeviceGoogleSignIn(deviceFlow.deviceCode));
         if (cancelled) return;
         transientErrors = 0;
         if (res.status === "authorized" && res.accessToken) {
           setToken(res.accessToken);
           configureSyncCredentials(res.accessToken, passphraseRef.current);
           persistDeviceFlow(null);
-          const status = await getDesktopGoogleOAuthStatus();
+          const status = await (nativeRuntime
+            ? getDesktopGoogleOAuthStatus()
+            : fetchWebGoogleOAuthStatus());
           setOauthStatus(status);
           atlasBus.emit("oauth-changed", {
             source: "loreweft",
@@ -212,7 +321,7 @@ export function useSyncModalController(open: boolean, onClose: () => void) {
           persistDeviceFlow(null);
           setFeedback({
             ok: false,
-            text: err instanceof Error ? err.message : "Google sign-in polling failed.",
+            text: formatErrorMessage(err, "Google sign-in polling failed."),
           });
           return;
         }
@@ -237,11 +346,12 @@ export function useSyncModalController(open: boolean, onClose: () => void) {
       document.removeEventListener("visibilitychange", onForeground);
       window.removeEventListener("focus", onForeground);
     };
-  }, [deviceFlow, configureSyncCredentials, syncWithGoogleDrive]);
+  }, [deviceFlow, nativeRuntime, configureSyncCredentials, syncWithGoogleDrive]);
 
   const refreshOAuthStatus = async () => {
-    if (!nativeRuntime) return;
-    const status = await getDesktopGoogleOAuthStatus();
+    const status = await (nativeRuntime
+      ? getDesktopGoogleOAuthStatus()
+      : fetchWebGoogleOAuthStatus());
     setOauthStatus(status);
   };
 
@@ -249,11 +359,19 @@ export function useSyncModalController(open: boolean, onClose: () => void) {
     setBusy(true);
     setFeedback(null);
     try {
-      if (androidNative) {
-        const flow = await startDeviceGoogleSignIn();
+      const activeStatus =
+        oauthStatus ??
+        (await (nativeRuntime ? getDesktopGoogleOAuthStatus() : fetchWebGoogleOAuthStatus()));
+      const useLoopbackPkce =
+        nativeRuntime && !androidNative && Boolean(activeStatus?.supportsLoopback);
+
+      if (!useLoopbackPkce) {
+        const flow = await (nativeRuntime
+          ? startDeviceGoogleSignIn()
+          : startWebDeviceGoogleSignIn());
         persistDeviceFlow(flow);
         copyTextWithNativeFallback(flow.userCode);
-        openAndroidExternalUrl(flow.verificationUrl);
+        void openExternalUrl(flow.verificationUrl);
         setFeedback({
           ok: true,
           text: `Code ${flow.userCode} copied! Paste it in the Google page that opened.`,
@@ -284,7 +402,7 @@ export function useSyncModalController(open: boolean, onClose: () => void) {
         }
       }
     } catch (err) {
-      setFeedback({ ok: false, text: err instanceof Error ? err.message : "Google Sign-In failed" });
+      setFeedback({ ok: false, text: formatErrorMessage(err, "Google Sign-In failed") });
     } finally {
       setBusy(false);
     }
@@ -293,7 +411,7 @@ export function useSyncModalController(open: boolean, onClose: () => void) {
   const handleNativeDisconnect = async () => {
     setBusy(true);
     try {
-      await disconnectDesktopGoogleDrive();
+      await (nativeRuntime ? disconnectDesktopGoogleDrive() : disconnectWebGoogleDrive());
       setToken("");
       persistDeviceFlow(null);
       disconnectGoogleDrive();
@@ -304,10 +422,15 @@ export function useSyncModalController(open: boolean, onClose: () => void) {
       });
       setFeedback({ ok: true, text: "Disconnected Google Drive session." });
     } catch (err) {
-      setFeedback({ ok: false, text: err instanceof Error ? err.message : "Disconnect failed" });
+      setFeedback({ ok: false, text: formatErrorMessage(err, "Disconnect failed") });
     } finally {
       setBusy(false);
     }
+  };
+
+  const handleCancelDeviceFlow = () => {
+    persistDeviceFlow(null);
+    setFeedback(null);
   };
 
   const handleSaveClientConfig = async () => {
@@ -506,6 +629,7 @@ export function useSyncModalController(open: boolean, onClose: () => void) {
     fileInputRef,
     handleNativeSignIn,
     handleNativeDisconnect,
+    handleCancelDeviceFlow,
     handleSaveClientConfig,
     saveCreds,
     handleRemovePassword,

@@ -34,6 +34,7 @@ export function SyncModal({ open, onClose }: SyncModalProps) {
     fileInputRef,
     handleNativeSignIn,
     handleNativeDisconnect,
+    handleCancelDeviceFlow,
     handleSaveClientConfig,
     saveCreds,
     handleRemovePassword,
@@ -121,12 +122,13 @@ export function SyncModal({ open, onClose }: SyncModalProps) {
           </div>
         )}
 
-        {/* Google Account Card (Desktop PKCE or Android Device Flow) */}
-        {nativeRuntime && (
+        {/* Google Account Card (Desktop PKCE / Device Flow / Web Dev Server) */}
+        {(nativeRuntime || Boolean(oauthStatus?.configured || oauthStatus?.connected)) && (
           <SyncGoogleAccountCard
             oauthStatus={oauthStatus}
             busy={busy}
             offline={sync.offline}
+            allowCustomOverride={nativeRuntime}
             deviceFlow={deviceFlow}
             showAdvancedOAuth={showAdvancedOAuth}
             clientIdInput={clientIdInput}
@@ -136,6 +138,7 @@ export function SyncModal({ open, onClose }: SyncModalProps) {
             onToggleAdvancedOAuth={() => setShowAdvancedOAuth((v) => !v)}
             onSignIn={() => void handleNativeSignIn()}
             onDisconnect={() => void handleNativeDisconnect()}
+            onCancelDeviceFlow={handleCancelDeviceFlow}
             onSaveClientConfig={() => void handleSaveClientConfig()}
             onCopiedCode={(userCode) =>
               setFeedback({ ok: true, text: `Copied code ${userCode}` })

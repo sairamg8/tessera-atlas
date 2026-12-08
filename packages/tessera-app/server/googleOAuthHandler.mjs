@@ -149,7 +149,7 @@ export async function handleGoogleOAuthRequest(req, res) {
 
   if (url.pathname === "/api/oauth/google/device/start" && req.method === "POST") {
     if (!creds) {
-      sendJson(res, 400, { error: "Google OAuth JSON not found at ~/.config/tessera-flow/google_oauth.json" });
+      sendJson(res, 400, { error: "Google OAuth JSON not found at ~/.config/tessera-atlas/google_oauth.json" });
       return true;
     }
     try {

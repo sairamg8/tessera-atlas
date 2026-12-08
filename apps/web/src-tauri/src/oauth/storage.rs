@@ -132,6 +132,25 @@ pub fn write_private_file(path: &Path, content: &str) -> Result<(), String> {
     fs::rename(&tmp, path).map_err(|e| format!("Rename failed: {}", e))
 }
 
+fn has_loopback_redirect(uris: &[String]) -> bool {
+    uris.iter().any(|u| {
+        let lower = u.trim().to_ascii_lowercase();
+        lower.starts_with("http://localhost") || lower.starts_with("http://127.0.0.1")
+    })
+}
+
+fn is_truthy_env(var_name: &str) -> bool {
+    std::env::var(var_name)
+        .ok()
+        .map(|s| {
+            matches!(
+                s.trim().to_ascii_lowercase().as_str(),
+                "1" | "true" | "yes"
+            )
+        })
+        .unwrap_or(false)
+}
+
 pub fn parse_oauth_creds_json(
     raw: &str,
     source_label: &str,
@@ -160,6 +179,7 @@ pub fn parse_oauth_creds_json(
         client_id,
         client_secret,
         token_uri,
+        supports_loopback: has_loopback_redirect(&creds.redirect_uris),
         source: source_label.to_string(),
     })
 }
@@ -190,6 +210,7 @@ pub fn resolve_oauth_config() -> Option<OAuthClientConfig> {
                 client_id: cid,
                 client_secret: secret,
                 token_uri: GOOGLE_TOKEN_URI.to_string(),
+                supports_loopback: is_truthy_env("LOREWEFT_GOOGLE_SUPPORTS_LOOPBACK"),
                 source: "env:LOREWEFT_GOOGLE_CLIENT_ID".to_string(),
             });
         }
@@ -211,6 +232,7 @@ pub fn resolve_oauth_config() -> Option<OAuthClientConfig> {
                 client_id: cid,
                 client_secret: secret,
                 token_uri,
+                supports_loopback: is_truthy_env("TESSERA_GOOGLE_SUPPORTS_LOOPBACK"),
                 source: "env:TESSERA_GOOGLE_CLIENT_ID".to_string(),
             });
         }
@@ -248,10 +270,13 @@ pub fn resolve_oauth_config() -> Option<OAuthClientConfig> {
                 .filter(|s| !s.trim().is_empty())
                 .unwrap_or(GOOGLE_TOKEN_URI)
                 .to_string();
+            let supports_loopback =
+                option_env!("LOREWEFT_EMBEDDED_GOOGLE_SUPPORTS_LOOPBACK") == Some("1");
             return Some(OAuthClientConfig {
                 client_id: cid,
                 client_secret: secret,
                 token_uri,
+                supports_loopback,
                 source: "built-in Google OAuth".to_string(),
             });
         }
@@ -316,10 +341,17 @@ mod tests {
         assert_eq!(parsed_i.client_id, "cid-1");
         assert_eq!(parsed_i.client_secret, "sec-1");
         assert_eq!(parsed_i.token_uri, GOOGLE_TOKEN_URI);
+        assert!(!parsed_i.supports_loopback);
+
+        let installed_loopback = r#"{"installed":{"client_id":"cid-1b","client_secret":"sec-1b","redirect_uris":["http://localhost"]}}"#;
+        let parsed_lb =
+            parse_oauth_creds_json(installed_loopback, "test", true).expect("loopback valid");
+        assert!(parsed_lb.supports_loopback);
 
         let web = r#"{"web":{"client_id":"cid-2","client_secret":"sec-2","token_uri":"https://example.com/tok"}}"#;
         let parsed_w = parse_oauth_creds_json(web, "test", true).expect("web valid");
         assert_eq!(parsed_w.token_uri, "https://example.com/tok");
+        assert!(!parsed_w.supports_loopback);
 
         let flat_no_sec = r#"{"client_id":"cid-3"}"#;
         assert!(parse_oauth_creds_json(flat_no_sec, "test", true).is_none());

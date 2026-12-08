@@ -149,7 +149,7 @@ fn wait_for_loopback_code(
                 let code = params.get("code").cloned();
 
                 if !state_ok || code.is_none() {
-                    let html = "<!doctype html><html><body style=\"font-family:system-ui;padding:40px\"><h2>Invalid OAuth state</h2><p>Please retry from Loreweft.</p></body></html>";
+                    let html = "<!doctype html><html><body style=\"font-family:system-ui;padding:40px\"><h2>Invalid OAuth state</h2><p>Please retry from Tessera Atlas.</p></body></html>";
                     let resp = format!(
                         "HTTP/1.1 400 Bad Request\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                         html.len(),
@@ -159,7 +159,7 @@ fn wait_for_loopback_code(
                     return Err("OAuth state verification failed.".to_string());
                 }
 
-                let html = "<!doctype html><html><body style=\"font-family:system-ui;background:#1b1816;color:#dfd7ca;display:grid;place-items:center;height:100vh;margin:0\"><div style=\"text-align:center;max-width:420px;padding:24px;border:1px solid #332d28;border-radius:14px;background:#231f1c\"><h2 style=\"color:#d49b54;margin-top:0\">Loreweft Connected</h2><p>Google Drive (appDataFolder) authorization succeeded. You can close this tab and return to Loreweft.</p></div></body></html>";
+                let html = "<!doctype html><html><body style=\"font-family:system-ui;background:#1b1816;color:#dfd7ca;display:grid;place-items:center;height:100vh;margin:0\"><div style=\"text-align:center;max-width:420px;padding:24px;border:1px solid #332d28;border-radius:14px;background:#231f1c\"><h2 style=\"color:#d49b54;margin-top:0\">Tessera Atlas Connected</h2><p>Google Drive authorization succeeded. You can close this tab and return to Tessera Atlas.</p></div></body></html>";
                 let resp = format!(
                     "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                     html.len(),
@@ -178,9 +178,15 @@ fn wait_for_loopback_code(
 
 pub(crate) async fn sign_in_desktop_pkce() -> Result<String, String> {
     let cfg = resolve_oauth_config().ok_or_else(|| {
-        "No Google OAuth client configured. Save your Client ID or place google_oauth.json in ~/.config/loreweft/."
+        "No Google OAuth client configured. Save your Client ID or place google_oauth.json in ~/.config/tessera-atlas/."
             .to_string()
     })?;
+    if !cfg.supports_loopback {
+        return Err(
+            "Configured Google OAuth client does not support browser loopback redirects; use Device Code sign-in instead."
+                .to_string(),
+        );
+    }
 
     let listener = TcpListener::bind("127.0.0.1:0")
         .map_err(|e| format!("Failed to bind local OAuth callback port: {}", e))?;

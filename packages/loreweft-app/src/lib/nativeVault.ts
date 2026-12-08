@@ -337,6 +337,7 @@ export async function openDiskAttachmentExternal(
 export interface GoogleOAuthStatusDto {
   configured: boolean;
   connected: boolean;
+  supportsLoopback?: boolean;
   configSource: string | null;
   clientIdHint: string | null;
   expiresAtMs: number | null;
@@ -441,14 +442,27 @@ export function syncAndroidSystemBarTheme(theme: "light" | "warm-light" | "dark"
   bridge.setSystemBarTheme(isLight, bgMap[theme]);
 }
 
-export function openAndroidExternalUrl(url: string): boolean {
+export async function openExternalUrl(url: string): Promise<boolean> {
   const bridge = getAndroidBridge();
   if (bridge?.openExternalUrl) {
     bridge.openExternalUrl(url);
     return true;
   }
+  if (isDesktopRuntime() && !isAndroidTauriRuntime()) {
+    try {
+      await invoke("open_external_url", { url });
+      return true;
+    } catch {
+      // Fallback to window.open below
+    }
+  }
   window.open(url, "_blank", "noopener,noreferrer");
-  return false;
+  return true;
+}
+
+export function openAndroidExternalUrl(url: string): boolean {
+  void openExternalUrl(url);
+  return Boolean(getAndroidBridge()?.openExternalUrl);
 }
 
 export function copyTextWithNativeFallback(text: string): void {

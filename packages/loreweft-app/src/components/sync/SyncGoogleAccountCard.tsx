@@ -1,7 +1,7 @@
 import { CheckCircle2, Copy, ExternalLink, KeyRound, LogIn, LogOut } from "lucide-react";
 import {
   copyTextWithNativeFallback,
-  openAndroidExternalUrl,
+  openExternalUrl,
   type DeviceFlowStartDto,
   type GoogleOAuthStatusDto,
 } from "../../lib/nativeVault";
@@ -10,6 +10,7 @@ interface SyncGoogleAccountCardProps {
   oauthStatus: GoogleOAuthStatusDto | null;
   busy: boolean;
   offline: boolean;
+  allowCustomOverride?: boolean;
   deviceFlow: DeviceFlowStartDto | null;
   showAdvancedOAuth: boolean;
   clientIdInput: string;
@@ -19,6 +20,7 @@ interface SyncGoogleAccountCardProps {
   onToggleAdvancedOAuth: () => void;
   onSignIn: () => void;
   onDisconnect: () => void;
+  onCancelDeviceFlow?: () => void;
   onSaveClientConfig: () => void;
   onCopiedCode: (userCode: string) => void;
 }
@@ -27,6 +29,7 @@ export function SyncGoogleAccountCard({
   oauthStatus,
   busy,
   offline,
+  allowCustomOverride = true,
   deviceFlow,
   showAdvancedOAuth,
   clientIdInput,
@@ -36,6 +39,7 @@ export function SyncGoogleAccountCard({
   onToggleAdvancedOAuth,
   onSignIn,
   onDisconnect,
+  onCancelDeviceFlow,
   onSaveClientConfig,
   onCopiedCode,
 }: SyncGoogleAccountCardProps) {
@@ -142,10 +146,20 @@ export function SyncGoogleAccountCard({
                 type="button"
                 className="icon-btn bordered active"
                 style={{ height: 30, fontSize: "var(--text-meta)" }}
-                onClick={() => openAndroidExternalUrl(deviceFlow.verificationUrl)}
+                onClick={() => void openExternalUrl(deviceFlow.verificationUrl)}
               >
                 <ExternalLink size={12} /> Open Page
               </button>
+              {onCancelDeviceFlow && (
+                <button
+                  type="button"
+                  className="icon-btn bordered"
+                  style={{ height: 30, fontSize: "var(--text-meta)" }}
+                  onClick={onCancelDeviceFlow}
+                >
+                  Cancel
+                </button>
+              )}
             </div>
           </div>
           <div style={{ fontSize: "var(--text-micro)", color: "var(--text-secondary)" }}>
@@ -155,7 +169,7 @@ export function SyncGoogleAccountCard({
       )}
 
       {/* Advanced override only shown on request or if unconfigured */}
-      {(!oauthStatus?.configured || showAdvancedOAuth) && (
+      {allowCustomOverride && (!oauthStatus?.configured || showAdvancedOAuth) && (
         <div style={{ display: "grid", gap: 8, paddingTop: 6, borderTop: "1px solid var(--border-subtle)" }}>
           <input
             type="text"
@@ -184,7 +198,7 @@ export function SyncGoogleAccountCard({
         </div>
       )}
 
-      {oauthStatus?.configured && (
+      {allowCustomOverride && oauthStatus?.configured && (
         <button
           type="button"
           onClick={onToggleAdvancedOAuth}
