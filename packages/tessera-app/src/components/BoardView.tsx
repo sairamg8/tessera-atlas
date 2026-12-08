@@ -360,7 +360,7 @@ export function BoardView({
                             : `▶ ${item.estimatedMin || 25}m`}
                         </button>
                       </div>
-                      <div style={{ fontWeight: 600, fontSize: "var(--text-secondary)" }}>{item.title}</div>
+                      <div style={{ fontWeight: 600, fontSize: "var(--fs-secondary)" }}>{item.title}</div>
                       <div style={{ display: "flex", justifyContent: "space-between", fontSize: "var(--text-micro)", color: "var(--text-muted)" }}>
                         <span className={`vitality-pill ${item.vitality}`}>{item.vitality}</span>
                         <span>{getTimeBucketLabel(item.updatedAt || item.createdAt)}</span>

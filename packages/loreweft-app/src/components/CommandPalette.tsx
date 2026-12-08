@@ -213,7 +213,7 @@ export function CommandPalette({ open, onClose, onOpenSync, onOpenSettings }: Co
               minWidth: 0,
               border: "none",
               background: "transparent",
-              fontSize: "var(--text-secondary)",
+              fontSize: "var(--fs-secondary)",
               outline: "none",
             }}
           />
@@ -227,7 +227,7 @@ export function CommandPalette({ open, onClose, onOpenSync, onOpenSettings }: Co
 
         <div ref={listRef} style={{ flex: 1, minHeight: 0, maxHeight: "min(340px, 55dvh)", overflowY: "auto", padding: 6, display: "grid", gap: 2 }}>
           {items.length === 0 ? (
-            <div style={{ padding: "14px 12px", fontSize: "var(--text-secondary)", color: "var(--text-muted)" }}>
+            <div style={{ padding: "14px 12px", fontSize: "var(--fs-secondary)", color: "var(--text-muted)" }}>
               No results for “{query}”
             </div>
           ) : (
@@ -252,7 +252,7 @@ export function CommandPalette({ open, onClose, onOpenSync, onOpenSettings }: Co
                   background: idx === selectedIndex ? "var(--bg-surface-hover)" : "transparent",
                   cursor: "pointer",
                   textAlign: "left",
-                  fontSize: "var(--text-secondary)",
+                  fontSize: "var(--fs-secondary)",
                   minWidth: 0,
                 }}
               >

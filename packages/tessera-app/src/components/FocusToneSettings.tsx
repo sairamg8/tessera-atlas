@@ -184,7 +184,7 @@ export function FocusToneSettings({
           />
         </div>
 
-        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--text-secondary)", cursor: "pointer" }}>
+        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--fs-secondary)", cursor: "pointer" }}>
           <input
             type="checkbox"
             checked={toneSettings.overtimeNudge15m}

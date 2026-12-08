@@ -36,7 +36,7 @@ export function SettingsPanel({
   return (
     <>
         {prefs.view === "settings" && (
-          <Suspense fallback={<div style={{ padding: 24, fontSize: "var(--text-secondary)", color: "var(--text-muted)" }}>Loading Settings…</div>}>
+          <Suspense fallback={<div style={{ padding: 24, fontSize: "var(--fs-secondary)", color: "var(--text-muted)" }}>Loading Settings…</div>}>
             <SettingsView
               prefs={prefs}
               toneSettings={toneSettings}

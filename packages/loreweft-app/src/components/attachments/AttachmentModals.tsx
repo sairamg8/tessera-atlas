@@ -79,7 +79,7 @@ export function AttachmentModals({
                   return <iframe src={src} title={att.name} style={{ width: "100%", height: "60vh", border: "none", borderRadius: 10 }} />;
                 }
                 return (
-                  <div style={{ padding: 20, textAlign: "center", color: "var(--text-secondary)", fontSize: "var(--text-secondary)" }}>
+                  <div style={{ padding: 20, textAlign: "center", color: "var(--text-secondary)", fontSize: "var(--fs-secondary)" }}>
                     Stored on Action task {previewActionEntry.itemKey} ({formatFileSize(att.size || 0)}). Open the task to inspect or download.
                   </div>
                 );

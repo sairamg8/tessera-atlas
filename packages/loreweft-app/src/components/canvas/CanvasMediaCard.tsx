@@ -158,7 +158,7 @@ export function CanvasMediaCard({ node }: CanvasMediaCardProps) {
         <div style={{ minWidth: 0, flex: 1 }}>
           <div
             style={{
-              fontSize: "var(--text-secondary)",
+              fontSize: "var(--fs-secondary)",
               fontWeight: 600,
               overflow: "hidden",
               textOverflow: "ellipsis",

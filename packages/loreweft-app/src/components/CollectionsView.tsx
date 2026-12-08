@@ -177,7 +177,7 @@ export function CollectionsView() {
             <h2 style={{ margin: 0, fontSize: "var(--text-headline)", fontWeight: 650, letterSpacing: "-0.02em" }}>
               Vault Collection — Roadmap &amp; Knowledge
             </h2>
-            <p style={{ margin: "4px 0 0", fontSize: "var(--text-secondary)", color: "var(--text-secondary)" }}>
+            <p style={{ margin: "4px 0 0", fontSize: "var(--fs-secondary)", color: "var(--text-secondary)" }}>
               Live SQL-style view over YAML frontmatter. Mutating status updates the underlying note directly.
             </p>
           </div>
@@ -479,7 +479,7 @@ export function CollectionsView() {
                     alignContent: "start",
                   }}
                 >
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "var(--text-secondary)", fontWeight: 600 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "var(--fs-secondary)", fontWeight: 600 }}>
                     <span>{statusLabel[status]}</span>
                     <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                       <span style={{ fontFamily: "var(--font-mono)", fontSize: "var(--text-micro)", color: "var(--text-muted)" }}>
@@ -530,7 +530,7 @@ export function CollectionsView() {
                               padding: 0,
                               textAlign: "left",
                               fontWeight: 600,
-                              fontSize: "var(--text-secondary)",
+                              fontSize: "var(--fs-secondary)",
                               cursor: "pointer",
                               color: "var(--text-primary)",
                               flex: 1,

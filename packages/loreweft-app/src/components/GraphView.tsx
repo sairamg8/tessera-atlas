@@ -419,7 +419,7 @@ export function GraphView() {
               background: "var(--bg-elevated)",
               border: "1px solid var(--border-subtle)",
               color: "var(--text-secondary)",
-              fontSize: "var(--text-secondary)",
+              fontSize: "var(--fs-secondary)",
               textAlign: "center",
               maxWidth: 320,
             }}

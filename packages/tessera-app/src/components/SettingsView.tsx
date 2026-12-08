@@ -83,7 +83,7 @@ export function SettingsView({
         <h2 style={{ margin: 0, fontFamily: "var(--font-display)", fontSize: "var(--text-headline)", lineHeight: 1.25 }}>
           Action Settings
         </h2>
-        <p style={{ margin: "4px 0 0", fontSize: "var(--text-secondary)", color: "var(--text-secondary)" }}>
+        <p style={{ margin: "4px 0 0", fontSize: "var(--fs-secondary)", color: "var(--text-secondary)" }}>
           Configure FlexPomo tones, Android permissions, workflow layout, and local JSON backups.
         </p>
       </div>
@@ -159,7 +159,7 @@ export function SettingsView({
           />
         </label>
 
-        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--text-secondary)", cursor: "pointer" }}>
+        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--fs-secondary)", cursor: "pointer" }}>
           <input
             type="checkbox"
             checked={prefs.singleWipMode !== false}
@@ -168,7 +168,7 @@ export function SettingsView({
           <span>Single-WIP Auto-Hold (automatically pause &amp; hold previous In Progress task)</span>
         </label>
 
-        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--text-secondary)", cursor: "pointer" }}>
+        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--fs-secondary)", cursor: "pointer" }}>
           <input
             type="checkbox"
             checked={prefs.autoStartNewTasks !== false}
@@ -180,7 +180,7 @@ export function SettingsView({
           Default when adding a task while no focus session is active (can also be toggled per task while creating).
         </p>
 
-        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--text-secondary)", cursor: "pointer" }}>
+        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--fs-secondary)", cursor: "pointer" }}>
           <input
             type="checkbox"
             checked={prefs.controlsHidden}

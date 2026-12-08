@@ -23,7 +23,7 @@ export function FactoryResetSection({
           alignItems: "center",
           gap: 6,
           fontWeight: 600,
-          fontSize: "var(--text-secondary)",
+          fontSize: "var(--fs-secondary)",
           color: "var(--carry-t3-fg)",
         }}
       >
@@ -81,7 +81,7 @@ export function FactoryResetSection({
                 background: "#c83254",
                 color: "#fff",
                 fontWeight: 600,
-                fontSize: "var(--text-secondary)",
+                fontSize: "var(--fs-secondary)",
                 cursor: "pointer",
               }}
             >

@@ -197,7 +197,7 @@ export function CanvasToolDock({
               background: "transparent",
               border: "none",
               fontWeight: 600,
-              fontSize: "var(--text-secondary)",
+              fontSize: "var(--fs-secondary)",
               outline: "none",
               cursor: "pointer",
               maxWidth: 130,

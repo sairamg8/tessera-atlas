@@ -1,0 +1,260 @@
+/* ==========================================================================
+   Tessera Flow — Android Native Touch Contract, Motion Curves & Top Chrome
+   ========================================================================== */
+
+@keyframes androidSheetSlideUp {
+  from {
+    transform: translate3d(0, 100%, 0);
+    opacity: 0.7;
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+}
+
+@keyframes androidFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes androidPulseDot {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.35);
+    opacity: 0.65;
+  }
+}
+
+.app-root.is-android-ui {
+  height: 100%;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  overscroll-behavior: contain;
+  font-size: var(--text-body);
+  line-height: 1.45;
+  --android-nav-height: 62px;
+  --android-focus-height: 60px;
+}
+
+.app-root.is-android-ui :where(h1, h2) {
+  font-size: var(--text-headline);
+  line-height: 1.25;
+}
+
+.app-root.is-android-ui h3 {
+  font-size: var(--text-title);
+  line-height: 1.25;
+}
+
+/* Balanced Android Touch Ergonomics: 34-40px visual controls with >=46px ::after touch hit area */
+.app-root.is-android-ui button:not(.river-heatmap-cell),
+.app-root.is-android-ui select,
+.app-root.is-android-ui [role="button"]:not(.river-heatmap-cell) {
+  min-height: 34px;
+}
+
+.app-root.is-android-ui .excalidraw button,
+.app-root.is-android-ui .excalidraw [role="button"] {
+  min-height: 0;
+}
+
+.app-root.is-android-ui input:not([type="checkbox"]):not([type="radio"]),
+.app-root.is-android-ui .primary-btn {
+  min-height: 40px;
+}
+
+.app-root.is-android-ui input:not([type="checkbox"]):not([type="radio"]),
+.app-root.is-android-ui select,
+.app-root.is-android-ui textarea {
+  font-size: max(16px, var(--fs-secondary));
+  line-height: 1.4;
+}
+
+.app-root.is-android-ui button:not(.excalidraw button):not(.toast-undo-btn):not(.android-fab):not(.river-heatmap-cell):not(.atlas-select-option) {
+  position: relative;
+}
+
+.app-root.is-android-ui :where(
+  .icon-btn,
+  .pill-btn,
+  .cmd-btn,
+  .ws-switch-btn,
+  .ws-date-clear-btn,
+  .wip-indicator-btn,
+  .focus-btn,
+  .android-focus-mini-btn,
+  .android-board-col-pill,
+  .mobile-complete-btn,
+  .table-filter-toggle-btn,
+  .atlas-select-trigger,
+  .tab-del-x
+):not(.excalidraw *)::after {
+  content: "";
+  position: absolute;
+  inset: -6px -4px;
+}
+
+/* Universal sleek rounded pill corners */
+.app-root.is-android-ui :where(
+  .primary-btn,
+  .pill-btn,
+  .icon-btn,
+  .cmd-btn,
+  .ws-switch-btn,
+  .ws-date-clear-btn,
+  .wip-indicator-btn,
+  .status-select,
+  .select-pill,
+  .focus-btn,
+  .mobile-complete-btn,
+  .mobile-complete-state,
+  .search-input-box,
+  .key-badge,
+  .zen-tag-chip,
+  .vitality-pill,
+  .theme-choice
+):not(.excalidraw *) {
+  border-radius: 999px;
+}
+
+/* GPU-composited M3 press feedback */
+.app-root.is-android-ui button:not(.excalidraw button):not(.river-heatmap-cell),
+.app-root.is-android-ui [role="button"]:not(.excalidraw [role="button"]):not(.river-heatmap-cell) {
+  transition:
+    transform 150ms var(--ease-fast-effects),
+    background-color 150ms var(--ease-fast-effects),
+    border-color 150ms var(--ease-fast-effects),
+    opacity 150ms var(--ease-fast-effects);
+}
+
+.app-root.is-android-ui button:not(.excalidraw button):not(.river-heatmap-cell):active:not(:disabled),
+.app-root.is-android-ui [role="button"]:not(.excalidraw [role="button"]):not(.river-heatmap-cell):active {
+  transform: scale(0.97);
+}
+
+/* Streamlined Top Chrome */
+.app-root.is-android-ui .lens-switcher,
+.app-root.is-android-ui .restore-chrome-btn {
+  display: none;
+}
+
+.app-root.is-android-ui.has-hidden-controls .stage-main {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+.atlas-shell .app-root.is-android-ui.has-hidden-controls .stage-main {
+  padding-top: 0;
+}
+
+.app-root.is-android-ui .top-chrome {
+  padding: calc(6px + env(safe-area-inset-top, 0px)) 12px 7px;
+  gap: 6px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--surface-solid);
+  backdrop-filter: none;
+}
+.atlas-shell .app-root.is-android-ui .top-chrome {
+  padding-top: 6px;
+}
+
+.app-root.is-android-ui .top-nav-row {
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+
+.app-root.is-android-ui .brand-group {
+  min-width: 0;
+  flex: 1;
+  gap: 8px;
+}
+
+.app-root.is-android-ui .app-logo {
+  flex-shrink: 0;
+  font-size: var(--text-title);
+  line-height: 1.25;
+}
+
+.app-root.is-android-ui .cmd-btn {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  min-height: 36px;
+  justify-content: flex-start;
+  border-radius: 999px;
+  background: var(--surface-card);
+  border-color: var(--border-subtle);
+  padding: 0 13px;
+  font-size: var(--text-meta);
+}
+
+.app-root.is-android-ui .icon-btn {
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0;
+  border-radius: 999px;
+  background: var(--surface-card);
+  border-color: var(--border-subtle);
+}
+
+.app-root.is-android-ui .workspace-tabs-row {
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.app-root.is-android-ui .workspace-tabs-row .count-badge,
+.app-root.is-android-ui .workspace-tabs-row .count-short {
+  display: none;
+}
+
+.app-root.is-android-ui .ws-controls-left {
+  display: flex;
+  align-items: center;
+  flex: 1 1 0;
+  min-width: 0;
+  flex-wrap: nowrap;
+  gap: 5px;
+}
+
+.app-root.is-android-ui .ws-controls-left > .ws-switcher-wrap:first-child,
+.app-root.is-android-ui .ws-controls-left > .ws-switcher-wrap:not(:first-child) {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.app-root.is-android-ui .ws-switch-btn,
+.app-root.is-android-ui .ws-date-clear-btn,
+.app-root.is-android-ui .wip-indicator-btn {
+  height: 32px;
+  min-height: 32px;
+  padding: 0 10px;
+  gap: 5px;
+  font-size: var(--text-meta);
+  white-space: nowrap;
+  border-radius: 999px;
+  background: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+  box-shadow: none;
+}
+
+.app-root.is-android-ui .ws-date-clear-btn {
+  min-width: 32px;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.app-root.is-android-ui .ws-date-clear-label {
+  display: none;
+}
+
+.app-root.is-android-ui .wip-indicator-btn.active {
+  background: var(--accent-glow);
+  color: var(--accent-primary);
+  border-color: transparent;
+}

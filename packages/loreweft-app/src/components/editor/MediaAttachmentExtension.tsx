@@ -138,7 +138,7 @@ function MediaAttachmentView({ node, updateAttributes, deleteNode, selected }: N
                 }}
               />
             ) : (
-              <div style={{ padding: 24, fontSize: "var(--text-secondary)", color: "var(--text-muted)" }}>
+              <div style={{ padding: 24, fontSize: "var(--fs-secondary)", color: "var(--text-muted)" }}>
                 Missing image: {src}
               </div>
             )}
@@ -228,7 +228,7 @@ function MediaAttachmentView({ node, updateAttributes, deleteNode, selected }: N
           }}
         >
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-            <span style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--text-secondary)", fontWeight: 500 }}>
+            <span style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--fs-secondary)", fontWeight: 500 }}>
               <FileAudio size={15} style={{ color: "var(--accent)" }} />
               <span>{fileName}</span>
             </span>
@@ -302,7 +302,7 @@ function MediaAttachmentView({ node, updateAttributes, deleteNode, selected }: N
             <div style={{ minWidth: 0 }}>
               <div
                 style={{
-                  fontSize: "var(--text-secondary)",
+                  fontSize: "var(--fs-secondary)",
                   fontWeight: 550,
                   overflow: "hidden",
                   textOverflow: "ellipsis",
@@ -388,7 +388,7 @@ function MediaAttachmentView({ node, updateAttributes, deleteNode, selected }: N
                   justifyContent: "space-between",
                   alignItems: "center",
                   gap: 12,
-                  fontSize: "var(--text-secondary)",
+                  fontSize: "var(--fs-secondary)",
                 }}
               >
                 <span style={{ fontWeight: 500 }}>{fileName}</span>
@@ -404,7 +404,7 @@ function MediaAttachmentView({ node, updateAttributes, deleteNode, selected }: N
                 isAndroidTauriRuntime() || !isSafePdfIframeUrl(resolvedUrl) ? (
                   <div style={{ padding: 28, display: "grid", gap: 12, placeItems: "center", textAlign: "center" }}>
                     <FileText size={32} style={{ color: "var(--accent)" }} />
-                    <div style={{ fontSize: "var(--text-secondary)", color: "var(--text-secondary)" }}>
+                    <div style={{ fontSize: "var(--fs-secondary)", color: "var(--text-secondary)" }}>
                       {isAndroidTauriRuntime()
                         ? "Android WebView opens PDFs in your device PDF viewer."
                         : "External or untrusted PDF URL — open externally to view."}

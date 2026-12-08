@@ -43,7 +43,7 @@ export function SyncGoogleAccountCard({
     <div className="lw-sync-card">
       <div className="lw-sync-account-row">
         <div style={{ minWidth: 0, flex: 1 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 600, fontSize: "var(--text-secondary)" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 600, fontSize: "var(--fs-secondary)" }}>
             {oauthStatus?.connected ? (
               <>
                 <CheckCircle2 size={15} style={{ color: "var(--status-ok)", flexShrink: 0 }} />
@@ -89,7 +89,7 @@ export function SyncGoogleAccountCard({
             style={{
               height: 34,
               padding: "0 14px",
-              fontSize: "var(--text-secondary)",
+              fontSize: "var(--fs-secondary)",
               flexShrink: 0,
               opacity: !oauthStatus?.configured || offline ? 0.5 : 1,
             }}

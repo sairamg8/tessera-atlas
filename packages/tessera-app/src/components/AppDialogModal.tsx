@@ -110,7 +110,7 @@ export function AppDialogModal({
       >
         <h3 id={titleId} style={{ margin: 0, fontFamily: "var(--font-display)" }}>{config.title}</h3>
         {config.message && (
-          <p style={{ margin: 0, fontSize: "var(--text-secondary)", color: "var(--text-secondary)", lineHeight: 1.45 }}>
+          <p style={{ margin: 0, fontSize: "var(--fs-secondary)", color: "var(--text-secondary)", lineHeight: 1.45 }}>
             {config.message}
           </p>
         )}

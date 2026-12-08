@@ -495,7 +495,7 @@ export function PageEditor() {
           <div style={{ fontSize: "var(--text-headline)", fontWeight: 650, color: "var(--text-primary)" }}>
             No notes yet
           </div>
-          <div style={{ fontSize: "var(--text-secondary)", color: "var(--text-secondary)", lineHeight: 1.5 }}>
+          <div style={{ fontSize: "var(--fs-secondary)", color: "var(--text-secondary)", lineHeight: 1.5 }}>
             Create a new note to begin writing, or restore a deleted note from Trash in the sidebar.
           </div>
           <div style={{ display: "flex", justifyContent: "center" }}>

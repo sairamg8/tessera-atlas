@@ -162,7 +162,7 @@ export function RiverView({
                       </div>
                       <span className="vitality-pill crystallized">FQS {s.fqs}</span>
                     </div>
-                    <div style={{ fontWeight: 600, fontSize: "var(--text-secondary)" }}>{s.itemTitle}</div>
+                    <div style={{ fontWeight: 600, fontSize: "var(--fs-secondary)" }}>{s.itemTitle}</div>
                     <div style={{ fontSize: "var(--text-meta)", fontVariantNumeric: "tabular-nums", color: "var(--text-secondary)" }}>
                       {s.actualMinutes}m actual / {s.plannedMinutes}m planned · {s.interruptions.length} pauses · {formatTimeAgo(s.endTime)}
                     </div>
@@ -190,7 +190,7 @@ export function RiverView({
                         <span className="key-badge">{item.key} {ws?.icon}</span>
                         <span style={{ color: "var(--text-muted)" }}>{formatTimeAgo(item.updatedAt)}</span>
                       </div>
-                      <div style={{ fontWeight: 600, fontSize: "var(--text-secondary)" }}>{item.title}</div>
+                      <div style={{ fontWeight: 600, fontSize: "var(--fs-secondary)" }}>{item.title}</div>
                       <div style={{ fontSize: "var(--text-meta)", color: "var(--text-secondary)" }}>{item.body.slice(0, 120)}</div>
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "auto" }}>
                         <span style={{ fontSize: "var(--text-micro)", fontVariantNumeric: "tabular-nums", color: "var(--text-muted)" }}>{item.loggedMin}m logged</span>

@@ -1,0 +1,239 @@
+/* ============================================================================
+   Mobile Drawers, Responsive Topbar, Editor Strip & Bottom Navigation
+   ============================================================================ */
+
+@media (max-width: 900px) {
+  .lw-sidebar-resizer {
+    display: none;
+  }
+  .drawer-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.55);
+    z-index: 90;
+    animation: lw-backdrop-in var(--ease-default-effects) both;
+  }
+  .sidebar {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: min(324px, 86vw);
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    z-index: 95;
+    box-shadow: var(--shadow-lg);
+    animation: lw-drawer-left-in var(--ease-default-spatial) both;
+    will-change: transform;
+  }
+  .inspector {
+    display: flex;
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    right: 0;
+    width: min(324px, 86vw);
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    z-index: 95;
+    box-shadow: var(--shadow-lg);
+    animation: lw-drawer-right-in var(--ease-default-spatial) both;
+    will-change: transform;
+  }
+}
+
+@media (max-width: 768px) {
+  .only-desktop,
+  .topbar .only-desktop,
+  .topbar .icon-btn.only-desktop {
+    display: none;
+  }
+  .only-mobile {
+    display: inline-flex;
+  }
+  .topbar-title-stack.only-mobile {
+    display: flex;
+  }
+  .topbar {
+    min-height: calc(var(--topbar-mobile-h) + env(safe-area-inset-top, 0px));
+    padding: env(safe-area-inset-top, 0px) 4px 0 4px;
+    gap: 4px;
+    background: var(--bg-app);
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .atlas-shell .topbar {
+    min-height: var(--topbar-mobile-h);
+    padding-top: 0;
+  }
+  .topbar-group {
+    gap: 2px;
+  }
+  .topbar-group:first-child {
+    flex: 1;
+    min-width: 0;
+  }
+  .topbar .icon-btn {
+    width: var(--touch-target);
+    height: var(--touch-target);
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
+    padding: 0;
+    border-radius: var(--radius-md);
+    border: none;
+    background: transparent;
+  }
+  .topbar-desktop-only,
+  .topbar-breadcrumb-sep,
+  .topbar-folder-crumb,
+  .topbar-search-label,
+  .topbar-search-kbd {
+    display: none;
+  }
+  .topbar-title-stack {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 1px;
+    padding-left: 2px;
+  }
+  .topbar-title-primary {
+    font-size: var(--text-title);
+    line-height: 1.25;
+    font-weight: 600;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .topbar-title-sub {
+    display: block;
+    font-size: var(--text-micro);
+    line-height: 1.2;
+    color: var(--text-muted);
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .topbar .mode-bar {
+    display: none;
+  }
+  .page-scroll {
+    padding: 18px 16px 104px;
+  }
+  .collections-shell,
+  .attachments-shell {
+    padding: 14px 14px 96px;
+  }
+  .affine-editor-wrap {
+    padding-left: 0;
+    margin-left: 0;
+  }
+  .affine-block-gutter {
+    display: none;
+  }
+  .mobile-editor-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2px;
+    height: 60px;
+    padding: 6px 6px;
+    border-top: 1px solid var(--border-subtle);
+    background: var(--bg-sidebar);
+    overflow-x: auto;
+    flex-shrink: 0;
+    -webkit-overflow-scrolling: touch;
+  }
+  .mobile-editor-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--touch-target);
+    height: var(--touch-target);
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
+    padding: 0;
+    border-radius: var(--radius-md);
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-primary);
+    font-size: var(--text-meta);
+    line-height: 1;
+    font-weight: 500;
+    white-space: nowrap;
+    flex-shrink: 0;
+    cursor: pointer;
+    transition: background-color var(--ease-fast-effects), transform var(--ease-fast-effects);
+  }
+  .mobile-editor-chip:active {
+    background: var(--bg-surface-hover);
+    transform: scale(0.95);
+  }
+  .mobile-bottom-nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+    min-height: calc(var(--bottomnav-mobile-h) + env(safe-area-inset-bottom, 0px));
+    flex-shrink: 0;
+    background: var(--bg-sidebar);
+    border-top: 1px solid var(--border-subtle);
+    padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
+    z-index: 30;
+  }
+  .atlas-ime-open .mobile-bottom-nav {
+    display: none;
+  }
+  .mobile-nav-btn {
+    flex: 1;
+    min-height: 60px;
+    min-width: var(--touch-target);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 2px 0;
+    border: none;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--text-muted);
+    font-size: var(--text-meta);
+    line-height: 1.25;
+    font-weight: 500;
+    cursor: pointer;
+    transition: color var(--ease-fast-effects), transform var(--ease-fast-effects);
+  }
+  .mobile-nav-btn:active {
+    transform: scale(0.95);
+  }
+  .mobile-nav-pill {
+    width: 64px;
+    height: 32px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    transition: background-color var(--ease-fast-effects), color var(--ease-fast-effects);
+  }
+  .mobile-nav-btn.active {
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .mobile-nav-btn.active .mobile-nav-pill {
+    color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .lore-title-input {
+    font-size: 1.55em;
+  }
+}
+
+@media (max-width: 640px) {
+  .topbar-group .icon-btn.bordered > span,
+  .topbar-group .icon-btn.bordered > kbd {
+    display: none;
+  }
+}

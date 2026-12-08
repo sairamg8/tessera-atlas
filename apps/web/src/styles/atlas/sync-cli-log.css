@@ -1,0 +1,168 @@
+/* Sync Console Log Viewport & Footer */
+
+.atlas-cli-viewport {
+  flex: 1 1 auto;
+  min-height: 220px;
+  max-height: 360px;
+  overflow-y: auto;
+  padding: 12px 14px;
+  background: #0b1020;
+  color: #e2e8f0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.55;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.atlas-cli-empty {
+  color: #94a3b8;
+  padding: 12px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.atlas-cli-empty-hint {
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  color: #94a3b8;
+}
+
+.atlas-cli-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  word-break: break-word;
+}
+
+.atlas-cli-ts {
+  color: #94a3b8;
+  flex-shrink: 0;
+}
+
+.atlas-cli-src {
+  font-weight: 700;
+  flex-shrink: 0;
+  color: #cbd5e1;
+}
+
+.atlas-cli-src.is-action {
+  color: #93c5fd;
+}
+
+.atlas-cli-src.is-knowledge {
+  color: #34d399;
+}
+
+.atlas-cli-src.is-atlas {
+  color: #38bdf8;
+}
+
+.atlas-cli-msg {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: #e2e8f0;
+}
+
+.atlas-cli-line.is-item .atlas-cli-msg {
+  color: #cbd5e1;
+}
+
+.atlas-cli-line.is-success .atlas-cli-msg {
+  color: #4ade80;
+}
+
+.atlas-cli-line.is-warn .atlas-cli-msg {
+  color: #fbbf24;
+}
+
+.atlas-cli-line.is-error .atlas-cli-msg {
+  color: #f87171;
+  font-weight: 600;
+}
+
+.atlas-cli-detail {
+  margin-top: 2px;
+  font-weight: 400;
+  font-size: 11.5px;
+  color: #fca5a5;
+  opacity: 0.94;
+}
+
+.atlas-cli-line.is-success .atlas-cli-detail {
+  color: #bbf7d0;
+}
+
+.atlas-cli-line.is-warn .atlas-cli-detail {
+  color: #fde68a;
+}
+
+.atlas-cli-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--atlas-palette-border, rgba(15, 23, 42, 0.12));
+}
+
+.atlas-cli-secondary-btn,
+.atlas-cli-primary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.atlas-cli-secondary-btn {
+  border: 1px solid var(--atlas-action-border, rgba(148, 163, 184, 0.28));
+  background: transparent;
+  color: inherit;
+}
+
+.atlas-cli-primary-btn {
+  border: none;
+  background: var(--accent-primary, #4f46e5);
+  color: var(--on-accent, #ffffff);
+}
+
+.atlas-cli-primary-btn.is-warn {
+  background: #d97706;
+  color: #ffffff;
+}
+
+.atlas-cli-primary-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+@media (max-width: 600px) {
+  .atlas-cli-backdrop {
+    padding: 8px;
+  }
+  .atlas-cli-card {
+    max-height: 90dvh;
+  }
+  .atlas-cli-viewport {
+    min-height: 200px;
+    font-size: 11.5px;
+  }
+  .atlas-cli-line {
+    gap: 6px;
+  }
+  .atlas-cli-footer {
+    flex-wrap: wrap;
+  }
+  .atlas-cli-secondary-btn,
+  .atlas-cli-primary-btn {
+    flex: 1 1 auto;
+  }
+}

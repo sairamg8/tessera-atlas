@@ -9,7 +9,7 @@
 .kanban-col {
   flex: 1 0 235px;
   min-width: 235px;
-  max-height: max(300px, calc(100vh - 235px));
+  max-height: max(300px, calc(100dvh - 235px));
   overflow-y: auto;
   border-radius: 16px;
   background: var(--surface-1);

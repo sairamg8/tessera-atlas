@@ -36,7 +36,7 @@ const rowStyle: CSSProperties = {
   alignItems: "center",
   gap: 12,
   flexWrap: "wrap",
-  fontSize: "var(--text-secondary)"
+  fontSize: "var(--fs-secondary)"
 };
 
 export function AndroidPermissionSettings({

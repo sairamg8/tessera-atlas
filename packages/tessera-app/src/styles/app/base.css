@@ -43,6 +43,9 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
   border-bottom: 1px solid var(--border-subtle);
   flex-shrink: 0;
 }
+.atlas-shell .top-chrome {
+  padding-top: 10px;
+}
 .app-root:not(.is-android-ui) .top-chrome {
   z-index: 75;
   backdrop-filter: blur(16px);

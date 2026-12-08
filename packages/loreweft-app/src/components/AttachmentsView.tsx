@@ -338,7 +338,7 @@ export function AttachmentsView() {
           <h2 style={{ margin: 0, fontSize: "var(--text-headline)", fontWeight: 700, letterSpacing: "-0.02em" }}>
             Global Files &amp; Attachments
           </h2>
-          <div style={{ fontSize: "var(--text-secondary)", color: "var(--text-muted)", marginTop: 3 }}>
+          <div style={{ fontSize: "var(--fs-secondary)", color: "var(--text-muted)", marginTop: 3 }}>
             {activeWs?.name}: {attachments.length} Knowledge · {actionFiles.length} Action ·{" "}
             {formatFileSize(totalBytes)} total
           </div>
@@ -359,7 +359,7 @@ export function AttachmentsView() {
             className="icon-btn bordered active"
             onClick={() => void handlePickerClick()}
             disabled={uploading}
-            style={{ fontSize: "var(--text-secondary)", fontWeight: 600, padding: "0 14px", height: 34 }}
+            style={{ fontSize: "var(--fs-secondary)", fontWeight: 600, padding: "0 14px", height: 34 }}
           >
             <Upload size={14} /> {uploading ? "Uploading..." : "Upload Files"}
           </button>
@@ -397,7 +397,7 @@ export function AttachmentsView() {
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <Upload size={18} style={{ color: "var(--accent)" }} />
           <div>
-            <div style={{ fontSize: "var(--text-secondary)", fontWeight: 550 }}>
+            <div style={{ fontSize: "var(--fs-secondary)", fontWeight: 550 }}>
               {draggingOver ? "Release to upload into workspace" : "Drop images, PDFs, audio, videos, or documents here"}
             </div>
             <div style={{ fontSize: "var(--text-meta)", color: "var(--text-muted)" }}>
@@ -466,7 +466,7 @@ export function AttachmentsView() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Filter attachments..."
-            style={{ border: "none", background: "transparent", outline: "none", fontSize: "var(--text-secondary)", flex: 1 }}
+            style={{ border: "none", background: "transparent", outline: "none", fontSize: "var(--fs-secondary)", flex: 1 }}
           />
         </div>
       </div>
@@ -479,7 +479,7 @@ export function AttachmentsView() {
             background: "var(--accent-soft)",
             border: "1px solid var(--accent)",
             color: "var(--text-primary)",
-            fontSize: "var(--text-secondary)",
+            fontSize: "var(--fs-secondary)",
           }}
         >
           {toast}

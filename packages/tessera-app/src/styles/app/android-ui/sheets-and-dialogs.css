@@ -1,0 +1,240 @@
+/* Android Bottom Sheets, More Menu, Expanded Focus Sheet & Modal Sheets */
+
+.android-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  background: rgba(12, 16, 24, 0.52);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  animation: androidFadeIn 200ms var(--ease-default-effects);
+}
+
+.android-sheet-panel {
+  width: 100%;
+  max-width: 540px;
+  max-height: 85dvh;
+  overflow-y: auto;
+  touch-action: pan-y;
+  border-radius: 28px 28px 0 0;
+  background: var(--surface-solid);
+  border-top: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-float);
+  padding: 10px 16px calc(18px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  animation: androidSheetSlideUp 380ms var(--ease-default-spatial);
+}
+
+.android-sheet-handle {
+  width: 40px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--border-strong);
+  margin: 2px auto;
+}
+
+.android-sheet-title {
+  font-size: var(--text-meta);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  padding: 0 2px;
+}
+
+.android-more-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.android-more-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-height: 48px;
+  padding: 14px;
+  border-radius: 20px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-2);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.android-more-card.active {
+  border-color: var(--accent-primary);
+  background: var(--accent-glow);
+}
+
+.android-more-icon {
+  color: var(--accent-primary);
+  margin-bottom: 4px;
+}
+
+.android-more-label {
+  font-size: var(--text-body);
+  font-weight: 700;
+}
+
+.android-more-sub {
+  font-size: var(--text-meta);
+  color: var(--text-muted);
+}
+
+.android-more-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.android-more-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 48px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-2);
+  color: var(--text-primary);
+  font-size: var(--text-meta);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Expanded Focus Sheet */
+.android-focus-sheet-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 4px;
+  padding: 4px 0 6px;
+}
+
+.android-focus-badge {
+  font-size: var(--text-micro);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(5, 150, 105, 0.14);
+  color: var(--crystal);
+}
+
+.android-focus-badge.overtime {
+  background: rgba(217, 119, 6, 0.16);
+  color: var(--spark);
+}
+
+.android-focus-sheet-clock {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-display);
+  font-weight: 800;
+  line-height: 1.15;
+  color: var(--crystal);
+}
+
+.android-focus-sheet-clock.overtime {
+  color: var(--spark);
+}
+
+.android-focus-sheet-task {
+  font-size: var(--text-body);
+  font-weight: 700;
+  color: var(--text-primary);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.android-focus-sheet-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.android-focus-action-btn {
+  min-height: 48px;
+  justify-content: center;
+  border-radius: 999px;
+  font-size: var(--text-subtitle);
+  font-weight: 700;
+}
+
+.android-focus-sheet-footer {
+  display: flex;
+  gap: 10px;
+}
+
+.android-focus-complete-btn {
+  flex: 1;
+  min-height: 48px;
+  justify-content: center;
+  border-radius: 999px;
+  font-size: var(--text-subtitle);
+}
+
+.android-focus-stop-btn {
+  min-height: 48px;
+  padding: 0 18px;
+  border-radius: 999px;
+  font-size: var(--text-subtitle);
+  justify-content: center;
+}
+
+.app-root.is-android-ui .modal-backdrop {
+  align-items: flex-end;
+  padding: 16px 0 0;
+  animation: androidFadeIn 200ms var(--ease-default-effects);
+}
+
+.app-root.is-android-ui .modal-card {
+  width: 100%;
+  max-width: 560px;
+  max-height: calc(100dvh - 36px - env(safe-area-inset-top, 0px));
+  margin: 0 auto;
+  border-radius: 28px 28px 0 0;
+  border-bottom: none;
+  padding: 18px 16px calc(20px + env(safe-area-inset-bottom, 0px));
+  animation: androidSheetSlideUp 380ms var(--ease-default-spatial);
+}
+
+/* Viewport-Clamped Popover Menus */
+.app-root.is-android-ui .desk-top-overlay:has(.popover-menu),
+.app-root.is-android-ui .desk-tabs-bar:has(.popover-menu) {
+  z-index: 105;
+}
+
+.app-root.is-android-ui .popover-menu {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  top: auto;
+  bottom: calc(var(--android-nav-height) + 12px + env(safe-area-inset-bottom, 0px));
+  width: auto;
+  max-width: calc(100vw - 24px);
+  max-height: 60dvh;
+  overflow-y: auto;
+  z-index: 105;
+  border-radius: 20px;
+  border: 1px solid var(--border-strong);
+  padding: 12px;
+  box-shadow: 0 -8px 28px rgba(15, 23, 42, 0.2), var(--shadow-float);
+  animation: androidSheetSlideUp 320ms var(--ease-default-spatial);
+}
+
+.app-root.is-android-ui .popover-menu button {
+  min-height: 48px;
+  border-radius: 12px;
+  padding: 10px 12px;
+}

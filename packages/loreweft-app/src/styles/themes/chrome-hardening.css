@@ -1,0 +1,124 @@
+/* ============================================================================
+   Chrome Hardening, Editor Hit Zone, Action Rows & Responsive Bounds
+   ============================================================================ */
+
+select option {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+}
+
+.lore-title-input {
+  width: 100%;
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 1.9em;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  line-height: 1.24;
+  margin: 0 0 12px;
+  padding: 0;
+  outline: none;
+}
+
+/* Expanded left hit zone on wide viewports so gutter hover stays smooth */
+.affine-editor-wrap {
+  position: relative;
+  min-height: 420px;
+  padding-left: 48px;
+  margin-left: -48px;
+}
+
+@media (max-width: 980px) {
+  .affine-editor-wrap {
+    padding-left: 28px;
+    margin-left: 0;
+  }
+}
+
+.popover {
+  max-width: calc(100vw - 24px);
+}
+
+.drawer-backdrop {
+  display: none;
+}
+
+.mobile-bottom-nav,
+.mobile-editor-bar,
+.lw-sheet-handle {
+  display: none;
+}
+
+.topbar-title-stack {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+}
+
+.only-mobile,
+.topbar-title-stack.only-mobile {
+  display: none;
+}
+
+.topbar .icon-btn {
+  white-space: nowrap;
+}
+
+.topbar-title-primary {
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.topbar-title-sub {
+  display: none;
+}
+
+.lw-action-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 58px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--ease-fast-effects), border-color var(--ease-fast-effects), transform var(--ease-fast-effects);
+}
+
+.lw-action-row:hover {
+  background: var(--bg-surface-hover);
+  border-color: var(--border-strong);
+}
+
+.lw-action-row:active {
+  transform: scale(0.98);
+}
+
+.collections-shell {
+  flex: 1;
+  overflow-y: auto;
+  padding: 28px 36px;
+  user-select: text;
+}
+
+.attachments-shell {
+  flex: 1;
+  overflow-y: auto;
+  padding: 22px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}

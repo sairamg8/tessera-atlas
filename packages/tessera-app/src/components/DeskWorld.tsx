@@ -108,7 +108,7 @@ export function DeskWorld({
                 <span className="key-badge">{item.key} {ws?.icon}</span>
               </div>
 
-              <div style={{ fontWeight: 650, fontSize: "var(--text-secondary)" }}>{item.title}</div>
+              <div style={{ fontWeight: 650, fontSize: "var(--fs-secondary)" }}>{item.title}</div>
 
               {item.type === "checklist" && item.items ? (
                 <div style={{ display: "flex", flexDirection: "column", gap: 4 }} onPointerDown={(e) => e.stopPropagation()}>

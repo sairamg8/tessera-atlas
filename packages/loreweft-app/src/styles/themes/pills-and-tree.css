@@ -1,0 +1,237 @@
+/* ============================================================================
+   Carry-Forward Urgency Pills, Schedule Pills & Folder Tree Drag Controls
+   ============================================================================ */
+
+.lw-task-token-raw {
+  font-size: 0;
+  opacity: 0;
+  letter-spacing: -1em;
+  pointer-events: none;
+}
+
+.lw-carry-pill,
+.lw-sched-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: var(--text-micro);
+  font-weight: 600;
+  line-height: 1.45;
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+  vertical-align: middle;
+  user-select: none;
+  border: 1px solid transparent;
+  transition: background-color var(--ease-fast-effects), color var(--ease-fast-effects), border-color var(--ease-fast-effects), opacity var(--ease-fast-effects);
+}
+
+.lw-carry-pill.tier-1 {
+  background: var(--carry-t1-bg);
+  color: var(--carry-t1-fg);
+  border-color: var(--carry-t1-border);
+}
+
+.lw-carry-pill.tier-2 {
+  background: var(--carry-t2-bg);
+  color: var(--carry-t2-fg);
+  border-color: var(--carry-t2-border);
+}
+
+.lw-carry-pill.tier-3 {
+  background: var(--carry-t3-bg);
+  color: var(--carry-t3-fg);
+  border-color: var(--carry-t3-border);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--carry-t3-border) 45%, transparent);
+}
+
+.lw-sched-pill.future {
+  background: color-mix(in srgb, var(--status-info) 14%, transparent);
+  color: var(--status-info);
+  border-color: color-mix(in srgb, var(--status-info) 34%, transparent);
+}
+
+.lw-sched-pill.today {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 42%, transparent);
+}
+
+li[data-type="taskItem"][data-checked="true"] .lw-carry-pill,
+li[data-type="taskItem"][data-checked="true"] .lw-sched-pill {
+  background: var(--bg-surface-hover);
+  color: var(--text-muted);
+  border-color: var(--border-subtle);
+  box-shadow: none;
+  opacity: 0.65;
+}
+
+.lw-daily-bubble {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  min-height: 18px;
+  padding: 2px 5px;
+  border-radius: 999px;
+  font-size: var(--text-micro);
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  border: 1px solid transparent;
+}
+
+.lw-daily-bubble.tier-0 {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.lw-daily-bubble.tier-1 {
+  background: var(--carry-t1-bg);
+  color: var(--carry-t1-fg);
+  border-color: var(--carry-t1-border);
+}
+
+.lw-daily-bubble.tier-2 {
+  background: var(--carry-t2-bg);
+  color: var(--carry-t2-fg);
+  border-color: var(--carry-t2-border);
+}
+
+.lw-daily-bubble.tier-3 {
+  background: var(--carry-t3-bg);
+  color: var(--carry-t3-fg);
+  border-color: var(--carry-t3-border);
+}
+
+/* Folder Tree Drag & Hover Controls */
+.lw-folder-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-height: 32px;
+  padding: 4px 6px;
+  border-radius: 7px;
+  font-size: var(--text-meta);
+  line-height: 1.45;
+  color: var(--text-secondary);
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: background-color var(--ease-fast-effects), border-color var(--ease-fast-effects);
+}
+
+.lw-folder-row:hover {
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+}
+
+.lw-folder-row.drag-over {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--text-primary);
+}
+
+.lw-folder-actions,
+.lw-note-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity var(--ease-fast-effects);
+  flex-shrink: 0;
+}
+
+.lw-folder-actions button,
+.lw-note-actions button,
+.lw-folder-more,
+.lw-note-more {
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color var(--ease-fast-effects), color var(--ease-fast-effects);
+}
+
+.lw-folder-actions button {
+  min-width: 24px;
+}
+
+.lw-folder-actions button:hover,
+.lw-note-actions button:hover,
+.lw-folder-more:hover,
+.lw-note-more:hover {
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+}
+
+.lw-folder-row:hover .lw-folder-actions,
+.lw-folder-row:focus-within .lw-folder-actions,
+.lw-note-row:hover .lw-note-actions,
+.lw-note-row:focus-within .lw-note-actions {
+  opacity: 1;
+}
+
+.lw-note-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  transition: background-color var(--ease-fast-effects), border-color var(--ease-fast-effects);
+}
+
+.lw-note-row:hover {
+  background: var(--bg-surface-hover);
+}
+
+.lw-note-row.active {
+  background: var(--bg-surface);
+  border-color: var(--border-subtle);
+}
+
+@media (max-width: 900px) {
+  .lw-folder-row,
+  .lw-note-row {
+    min-height: 44px;
+  }
+  .lw-folder-actions,
+  .lw-note-actions {
+    opacity: 1;
+  }
+  .lw-note-actions button,
+  .lw-note-more,
+  .lw-folder-more {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .lw-folder-actions button {
+    min-width: 34px;
+    min-height: 44px;
+  }
+}
+
+@media (hover: none), (pointer: coarse) {
+  .lw-folder-actions,
+  .lw-note-actions {
+    opacity: 0.92;
+  }
+}
+
+.lw-sidebar-resizer {
+  width: 4px;
+  cursor: col-resize;
+  background: transparent;
+  flex-shrink: 0;
+  transition: background-color var(--ease-fast-effects);
+}
+
+.lw-sidebar-resizer:hover {
+  background: var(--accent);
+}

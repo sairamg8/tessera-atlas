@@ -466,7 +466,7 @@ export function SlashMenu({
                       <Icon size={15} />
                     </span>
                     <div style={{ minWidth: 0 }}>
-                      <div style={{ fontWeight: 500, fontSize: "var(--text-secondary)", color: "var(--text-primary)" }}>
+                      <div style={{ fontWeight: 500, fontSize: "var(--fs-secondary)", color: "var(--text-primary)" }}>
                         {item.label}
                       </div>
                       <div style={{ fontSize: "var(--text-micro)", color: "var(--text-muted)" }}>{item.desc}</div>

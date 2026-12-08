@@ -236,7 +236,7 @@ export function GlobalSettingsModal({
         </div>
 
         <section className="lw-sync-card">
-          <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 600, fontSize: "var(--text-secondary)" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 600, fontSize: "var(--fs-secondary)" }}>
             <Palette size={14} style={{ color: "var(--accent)" }} />
             Theme
           </div>
@@ -284,7 +284,7 @@ export function GlobalSettingsModal({
 
         <section className="lw-sync-card">
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-            <span style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 600, fontSize: "var(--text-secondary)" }}>
+            <span style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 600, fontSize: "var(--fs-secondary)" }}>
               {sync.offline ? <CloudOff size={14} style={{ color: "var(--status-warn)" }} /> : <Cloud size={14} style={{ color: "var(--accent)" }} />}
               Google Drive Sync
             </span>

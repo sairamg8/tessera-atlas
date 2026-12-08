@@ -94,7 +94,7 @@ export function MediaStorageSettings({
         </h3>
       </div>
 
-      <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--text-secondary)", cursor: "pointer" }}>
+      <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--fs-secondary)", cursor: "pointer" }}>
         <input
           type="checkbox"
           checked={media.enableCameraCapture}
@@ -103,7 +103,7 @@ export function MediaStorageSettings({
         <span>Enable Camera Capture in Files (Take Photo &amp; Record Video)</span>
       </label>
 
-      <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--text-secondary)", cursor: "pointer" }}>
+      <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--fs-secondary)", cursor: "pointer" }}>
         <input
           type="checkbox"
           checked={media.useDedicatedStorage}
@@ -112,7 +112,7 @@ export function MediaStorageSettings({
         <span>Store Files &amp; Camera Captures in Dedicated Folder</span>
       </label>
 
-      <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--text-secondary)", cursor: "pointer" }}>
+      <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--fs-secondary)", cursor: "pointer" }}>
         <input
           type="checkbox"
           checked={media.hideFromGallery}

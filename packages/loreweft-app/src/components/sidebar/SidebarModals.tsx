@@ -105,7 +105,7 @@ export function SidebarModals({
                       <X size={20} />
                     </button>
                   </div>
-                  <div style={{ fontSize: "var(--text-secondary)", color: "var(--text-secondary)", lineHeight: 1.5 }}>
+                  <div style={{ fontSize: "var(--fs-secondary)", color: "var(--text-secondary)", lineHeight: 1.5 }}>
                     Choose what happens to notes inside this folder and its subfolders:
                   </div>
                   <div style={{ display: "grid", gap: 8 }}>
@@ -113,7 +113,7 @@ export function SidebarModals({
                       <button
                         type="button"
                         className="icon-btn bordered"
-                        style={{ justifyContent: "flex-start", fontSize: "var(--text-secondary)" }}
+                        style={{ justifyContent: "flex-start", fontSize: "var(--fs-secondary)" }}
                         onClick={async () => {
                           await deleteFolder(folderDialog.folderPath, "move-to-inbox");
                           setFolderDialog(null);
@@ -127,7 +127,7 @@ export function SidebarModals({
                       className="icon-btn bordered"
                       style={{
                         justifyContent: "flex-start",
-                        fontSize: "var(--text-secondary)",
+                        fontSize: "var(--fs-secondary)",
                         color: "var(--status-warn)",
                       }}
                       onClick={async () => {
@@ -188,7 +188,7 @@ export function SidebarModals({
                       borderRadius: 8,
                       border: "1px solid var(--border-subtle)",
                       background: "var(--bg-surface)",
-                      fontSize: "var(--text-secondary)",
+                      fontSize: "var(--fs-secondary)",
                       outline: "none",
                     }}
                   />
@@ -375,7 +375,7 @@ export function SidebarModals({
                       borderRadius: 8,
                       border: "1px solid var(--border-subtle)",
                       background: "var(--bg-surface)",
-                      fontSize: "var(--text-secondary)",
+                      fontSize: "var(--fs-secondary)",
                       outline: "none",
                     }}
                   />
@@ -489,7 +489,7 @@ export function SidebarModals({
                   <X size={20} />
                 </button>
               </div>
-              <div style={{ fontSize: "var(--text-secondary)", color: "var(--text-secondary)", lineHeight: 1.5 }}>
+              <div style={{ fontSize: "var(--fs-secondary)", color: "var(--text-secondary)", lineHeight: 1.5 }}>
                 {confirmTrash.kind === "empty"
                   ? "This permanently deletes all trashed notes from this workspace and removes their .md files from disk. This cannot be undone."
                   : "This permanently deletes the note and removes its .md file from disk. This cannot be undone."}

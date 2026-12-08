@@ -1,0 +1,110 @@
+/* ============================================================================
+   ProseMirror Floating Gutter, Slash/Wikilink Menus & Selection Bubble Toolbar
+   ============================================================================ */
+
+.affine-block-gutter {
+  position: absolute;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  z-index: 10;
+}
+
+.affine-gutter-btn {
+  width: 22px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: background-color var(--ease-fast-effects), color var(--ease-fast-effects);
+}
+
+.affine-gutter-btn:hover {
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+}
+
+.affine-floating-menu {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  box-shadow: var(--shadow-lg);
+  animation: lw-popover-in var(--ease-fast-spatial-std) both;
+}
+
+.affine-menu-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  min-height: 40px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--ease-fast-effects);
+}
+
+.affine-menu-item.selected,
+.affine-menu-item:hover {
+  background: var(--bg-surface-hover);
+}
+
+.affine-menu-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.affine-bubble-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  max-width: calc(100vw - 24px);
+  gap: 2px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-lg);
+  animation: lw-popover-in var(--ease-fast-spatial-std) both;
+}
+
+.affine-bubble-btn {
+  min-width: 30px;
+  min-height: 30px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color var(--ease-fast-effects), color var(--ease-fast-effects);
+}
+
+.affine-bubble-btn:hover {
+  background: var(--bg-surface-hover);
+  color: var(--text-primary);
+}
+
+.affine-bubble-btn.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}

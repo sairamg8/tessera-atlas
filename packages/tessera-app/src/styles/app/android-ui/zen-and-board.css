@@ -1,0 +1,287 @@
+/* Android Card States, Status Selects, Quick-Add, Zen Editor & Board Pills */
+
+.app-root.is-android-ui .mobile-note-card.is-focusing {
+  border: 1.5px solid var(--accent-primary);
+  box-shadow: 0 0 0 3px var(--accent-glow), var(--shadow-card);
+}
+
+.app-root.is-android-ui .mobile-note-card.is-overdue {
+  border-color: color-mix(in srgb, var(--danger) 48%, var(--border-subtle));
+}
+
+.app-root.is-android-ui .mobile-note-title {
+  font-size: var(--text-body);
+  font-weight: 700;
+  line-height: 1.35;
+  min-width: 0;
+}
+
+.app-root.is-android-ui .mobile-note-excerpt {
+  font-size: var(--text-meta);
+  line-height: 1.45;
+  color: var(--text-secondary);
+  min-width: 0;
+}
+
+.app-root.is-android-ui .key-badge {
+  font-size: var(--text-micro);
+  font-variant-numeric: tabular-nums;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.app-root.is-android-ui .vitality-pill,
+.app-root.is-android-ui .zen-tag-chip {
+  font-size: var(--text-micro);
+  padding: 2px 9px;
+  border-radius: 999px;
+}
+
+.app-root.is-android-ui .focus-btn {
+  min-height: 36px;
+  padding: 4px 12px;
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  border-radius: 999px;
+}
+
+.app-root.is-android-ui .focus-btn.running {
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+  color: var(--on-accent);
+}
+
+.app-root.is-android-ui .status-select[data-s="inprogress"] {
+  background-color: color-mix(in srgb, var(--active) 12%, var(--surface-solid));
+}
+.app-root.is-android-ui .status-select[data-s="on_hold"] {
+  background-color: color-mix(in srgb, var(--spark) 12%, var(--surface-solid));
+}
+.app-root.is-android-ui .status-select[data-s="blocked"] {
+  background-color: color-mix(in srgb, var(--danger) 12%, var(--surface-solid));
+}
+.app-root.is-android-ui .status-select[data-s="done"] {
+  background-color: color-mix(in srgb, var(--crystal) 12%, var(--surface-solid));
+}
+
+.app-root.is-android-ui .status-select,
+.app-root.is-android-ui .select-pill {
+  height: 34px;
+  min-height: 34px;
+  border-radius: 999px;
+  font-size: var(--text-meta);
+}
+
+.app-root.is-android-ui select.status-select,
+.app-root.is-android-ui select.select-pill {
+  appearance: none;
+  -webkit-appearance: none;
+  padding: 0 28px 0 12px;
+  line-height: 32px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+}
+
+.app-root.is-android-ui .mobile-complete-btn,
+.app-root.is-android-ui .mobile-complete-state {
+  flex: 0 0 auto;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 13px;
+  font-size: var(--text-meta);
+  font-weight: 650;
+  border-radius: 999px;
+}
+
+.app-root.is-android-ui .mobile-quick-add {
+  border-radius: 14px;
+  padding: 4px 10px;
+  min-height: 40px;
+  gap: 8px;
+  background: var(--surface-solid);
+  border: 1px solid var(--border-subtle);
+  box-shadow: none;
+}
+
+.app-root.is-android-ui select::picker-icon {
+  display: none;
+}
+
+.app-root.is-android-ui .mobile-quick-add select {
+  appearance: none;
+  -webkit-appearance: none;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 24px 0 10px;
+  line-height: 34px;
+  font-size: var(--text-meta);
+  border-radius: 999px;
+  max-width: 112px;
+  text-overflow: ellipsis;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+}
+
+.app-root.is-android-ui .mobile-quick-add-input {
+  min-height: 36px;
+  padding: 6px 0;
+  font-size: max(16px, var(--fs-secondary));
+}
+
+.app-root.is-android-ui .mobile-quick-add-start {
+  min-height: 44px;
+  padding: 0 12px;
+  font-size: var(--text-meta);
+}
+
+.app-root.is-android-ui .mobile-quick-add-btn {
+  min-height: 44px;
+  padding: 0 14px;
+  font-size: var(--text-meta);
+  font-weight: 700;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.app-root.is-android-ui .zen-title-input {
+  font-size: var(--text-headline);
+  line-height: 1.25;
+  min-height: 48px;
+}
+
+.app-root.is-android-ui .zen-header {
+  flex-shrink: 0;
+}
+
+.app-root.is-android-ui .zen-description {
+  font-size: var(--doc-font-size);
+  line-height: 1.65;
+  border-radius: 16px;
+  min-height: 120px;
+}
+
+.app-root.is-android-ui .zen-sheet-content {
+  min-height: 0;
+  padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+}
+
+.app-root.is-android-ui .zen-section-toggle {
+  min-height: 48px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  font-size: var(--text-meta);
+}
+
+.app-root.is-android-ui .zen-tag-composer {
+  border-radius: 16px;
+  padding: 6px 8px;
+}
+
+.app-root.is-android-ui .zen-tag-add-btn,
+.app-root.is-android-ui .zen-attach-add-btn {
+  min-height: 44px;
+  padding: 6px 14px;
+  font-size: var(--text-meta);
+}
+
+.app-root.is-android-ui .zen-attach-menu {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  padding: 8px;
+  border-radius: 16px;
+}
+
+.app-root.is-android-ui .zen-attach-menu-btn {
+  min-height: 48px;
+  padding: 8px 10px;
+  font-size: var(--text-meta);
+  font-weight: 600;
+  border-radius: 12px;
+}
+
+.app-root.is-android-ui .zen-accent-row {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.app-root.is-android-ui .zen-accent-swatches {
+  gap: 4px;
+}
+
+.app-root.is-android-ui .zen-accent-swatch {
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
+  min-height: 48px;
+  padding: 0;
+}
+
+.app-root.is-android-ui .zen-accent-dot {
+  width: 26px;
+  height: 26px;
+}
+
+/* Board View Column Quick-Jump Pills */
+.android-board-col-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 4px 0 6px;
+}
+
+.android-board-col-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.android-board-col-pill {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-card);
+  color: var(--text-secondary);
+  font-size: var(--text-meta);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.android-board-col-pill.active {
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+  color: var(--on-accent);
+}
+
+.android-board-col-count {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-micro);
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-secondary);
+}
+
+.android-board-col-pill.active .android-board-col-count {
+  background: rgba(255, 255, 255, 0.22);
+  color: var(--on-accent);
+}
+
+.app-root.is-android-ui .kanban-col {
+  border-radius: 18px;
+  max-height: max(260px, calc(100dvh - 300px));
+}
+
+.app-root.is-android-ui.has-active-focus .kanban-col {
+  max-height: max(220px, calc(100dvh - 360px));
+}

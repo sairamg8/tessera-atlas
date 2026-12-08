@@ -35,7 +35,7 @@ export function WorkspaceDeleteModal({
             <X size={20} />
           </button>
         </div>
-        <div style={{ fontSize: "var(--text-secondary)", color: "var(--text-secondary)", lineHeight: 1.5 }}>
+        <div style={{ fontSize: "var(--fs-secondary)", color: "var(--text-secondary)", lineHeight: 1.5 }}>
           {target.storageKind === "local-folder"
             ? "This removes the workspace shortcut from Loreweft. Your local Markdown files and attachments on disk will NOT be deleted."
             : "This permanently deletes this browser workspace and all of its stored notes and attachments."}

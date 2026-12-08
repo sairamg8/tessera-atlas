@@ -149,7 +149,7 @@ export function WikilinkMenu({
             <div
               style={{
                 fontWeight: 500,
-                fontSize: "var(--text-secondary)",
+                fontSize: "var(--fs-secondary)",
                 color: "var(--text-primary)",
                 overflow: "hidden",
                 textOverflow: "ellipsis",
@@ -183,7 +183,7 @@ export function WikilinkMenu({
             <Plus size={14} />
           </span>
           <div>
-            <div style={{ fontWeight: 500, fontSize: "var(--text-secondary)", color: "var(--accent)" }}>
+            <div style={{ fontWeight: 500, fontSize: "var(--fs-secondary)", color: "var(--accent)" }}>
               Create “{query.trim()}”
             </div>
             <div style={{ fontSize: "var(--text-micro)", color: "var(--text-muted)" }}>New vault note</div>

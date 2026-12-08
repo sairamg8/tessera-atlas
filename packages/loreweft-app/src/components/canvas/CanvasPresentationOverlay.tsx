@@ -33,7 +33,7 @@ export function CanvasPresentationOverlay({
         background: "var(--bg-elevated)",
         border: "1px solid var(--accent)",
         boxShadow: "var(--shadow-lg)",
-        fontSize: "var(--text-secondary)",
+        fontSize: "var(--fs-secondary)",
       }}
     >
       <button

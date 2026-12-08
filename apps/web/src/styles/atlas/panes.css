@@ -1,0 +1,68 @@
+/* Modal portal hosts & pane containers */
+
+.atlas-modal-host,
+.atlas-shell .atlas-scope-loreweft.atlas-modal-host {
+  position: fixed;
+  top: 0;
+  left: 0;
+  flex: 0 0 0;
+  width: 0;
+  height: 0;
+  min-height: 0;
+  overflow: visible;
+  background: transparent;
+  z-index: 1000;
+}
+
+.atlas-shell-modal-host {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  min-height: 0;
+  overflow: visible;
+  background: transparent;
+  z-index: var(--z-popover, 11000);
+}
+
+.atlas-knowledge-modal-host.is-hidden {
+  display: none;
+}
+
+.atlas-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  width: 100%;
+  overflow: hidden;
+}
+
+.atlas-pane {
+  position: relative;
+  flex: 1 1 100%;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.atlas-pane.is-hidden {
+  display: none;
+}
+
+.atlas-pane > .atlas-scope-tessera,
+.atlas-pane > .atlas-scope-loreweft:not(.atlas-modal-host) {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+}
+
+.atlas-shell .atlas-scope-tessera .app-root,
+.atlas-shell .atlas-scope-loreweft .app-shell {
+  height: 100%;
+  min-height: 0;
+}

@@ -1,0 +1,138 @@
+/* ============================================================================
+   Mobile Sheet Modals, Coarse Pointer Touch Rules & Small Screen Overrides
+   ============================================================================ */
+
+@media (max-width: 768px) {
+  .lw-modal-backdrop {
+    align-items: flex-end;
+    padding: 0;
+  }
+  .lw-modal-card {
+    max-width: 100%;
+    border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+    padding: 0 16px calc(20px + env(safe-area-inset-bottom, 0px));
+    max-height: 90dvh;
+  }
+  .lw-sheet-handle {
+    display: block;
+    width: 36px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--border-strong);
+    margin: 10px auto 2px;
+    flex-shrink: 0;
+  }
+  .lw-modal-header {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background: var(--bg-elevated);
+    padding: 6px 0 8px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .lw-modal-header .icon-btn {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
+    border-radius: 9px;
+  }
+  .lw-primary-btn {
+    min-height: 38px;
+    border-radius: 10px;
+  }
+  .lw-btn-grid-2 .icon-btn,
+  .lw-modal-card .lw-sync-card button {
+    min-height: 36px;
+    border-radius: 9px;
+  }
+  .lw-btn-grid-2 .icon-btn {
+    height: 36px;
+  }
+}
+
+@media (pointer: coarse) {
+  .icon-btn {
+    position: relative;
+    min-width: 34px;
+    min-height: 34px;
+  }
+  .topbar .icon-btn::after,
+  .canvas-top-pill .icon-btn::after {
+    content: "";
+    position: absolute;
+    inset: -4px;
+  }
+  .affine-bubble-btn {
+    min-width: 38px;
+    min-height: 38px;
+  }
+  .lw-primary-btn {
+    min-height: 38px;
+  }
+  .lw-input {
+    min-height: 38px;
+  }
+  .affine-prosemirror ul[data-type="taskList"] li > label {
+    min-width: 48px;
+    min-height: 48px;
+    margin: -11px 0 -11px -14px;
+  }
+  .lw-folder-row,
+  .lw-note-row {
+    min-height: 48px;
+  }
+  .lw-folder-actions button,
+  .lw-note-actions button,
+  .lw-folder-more,
+  .lw-note-more {
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+}
+
+@media (max-width: 640px) {
+  .canvas-top-pill {
+    padding: 4px 6px;
+    gap: 2px;
+    max-width: 100%;
+  }
+  .canvas-top-pill select,
+  .canvas-top-pill .atlas-select-trigger {
+    max-width: 120px;
+  }
+  .canvas-top-pill .canvas-btn-label {
+    display: none;
+  }
+  .canvas-top-pill .icon-btn,
+  .canvas-bottom-dock .icon-btn,
+  .canvas-selection-bar .icon-btn {
+    min-width: 38px;
+    min-height: 44px;
+    padding: 0 6px;
+  }
+  .canvas-bottom-dock {
+    flex-wrap: wrap;
+    justify-content: center;
+    width: max-content;
+    max-width: calc(100vw - 20px);
+    overflow-x: visible;
+    bottom: 10px;
+    padding: 4px 6px;
+    gap: 3px;
+  }
+  .canvas-bottom-dock .canvas-dock-sep {
+    display: none;
+  }
+  .canvas-dock-submenu,
+  .canvas-connector-pill {
+    bottom: 118px;
+  }
+  .canvas-selection-bar {
+    top: 116px;
+    max-width: calc(100vw - 20px);
+  }
+}

@@ -143,7 +143,7 @@ export function SyncEncryptionAndBackupSection({
           disabled={busy || offline}
           onClick={onPull}
           className="icon-btn bordered"
-          style={{ height: 38, width: "100%", fontWeight: 500, fontSize: "var(--text-secondary)" }}
+          style={{ height: 38, width: "100%", fontWeight: 500, fontSize: "var(--fs-secondary)" }}
         >
           <CloudDownload size={15} /> Pull from Drive
         </button>
@@ -159,7 +159,7 @@ export function SyncEncryptionAndBackupSection({
             disabled={busy}
             onClick={onExportEncrypted}
             className="icon-btn bordered"
-            style={{ height: 36, width: "100%", fontSize: "var(--text-secondary)" }}
+            style={{ height: 36, width: "100%", fontSize: "var(--fs-secondary)" }}
           >
             <Download size={14} /> Export Encrypted
           </button>
@@ -167,7 +167,7 @@ export function SyncEncryptionAndBackupSection({
             disabled={busy}
             onClick={() => fileInputRef.current?.click()}
             className="icon-btn bordered"
-            style={{ height: 36, width: "100%", fontSize: "var(--text-secondary)" }}
+            style={{ height: 36, width: "100%", fontSize: "var(--fs-secondary)" }}
           >
             <Upload size={14} /> Import Encrypted
           </button>

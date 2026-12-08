@@ -52,7 +52,7 @@ export function AttachmentCardGrid({
           padding: 40,
           textAlign: "center",
           color: "var(--text-muted)",
-          fontSize: "var(--text-secondary)",
+          fontSize: "var(--fs-secondary)",
           borderRadius: 12,
           border: "1px solid var(--border-subtle)",
           background: "var(--bg-surface)",
@@ -102,7 +102,7 @@ export function AttachmentCardGrid({
               <div
                 title={att.fileName}
                 style={{
-                  fontSize: "var(--text-secondary)",
+                  fontSize: "var(--fs-secondary)",
                   fontWeight: 600,
                   overflow: "hidden",
                   textOverflow: "ellipsis",
@@ -269,7 +269,7 @@ export function AttachmentCardGrid({
               <div
                 title={att.name}
                 style={{
-                  fontSize: "var(--text-secondary)",
+                  fontSize: "var(--fs-secondary)",
                   fontWeight: 600,
                   overflow: "hidden",
                   textOverflow: "ellipsis",

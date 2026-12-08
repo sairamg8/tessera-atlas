@@ -126,15 +126,15 @@ export function RightInspector() {
               }}
             >
               <div>
-                <div className="lw-tabular" style={{ fontWeight: 700, fontSize: "var(--text-secondary)", fontFamily: "var(--font-mono)" }}>{words}</div>
+                <div className="lw-tabular" style={{ fontWeight: 700, fontSize: "var(--fs-secondary)", fontFamily: "var(--font-mono)" }}>{words}</div>
                 <div style={{ fontSize: "var(--text-micro)", color: "var(--text-muted)" }}>Words</div>
               </div>
               <div>
-                <div className="lw-tabular" style={{ fontWeight: 700, fontSize: "var(--text-secondary)", fontFamily: "var(--font-mono)" }}>{chars}</div>
+                <div className="lw-tabular" style={{ fontWeight: 700, fontSize: "var(--fs-secondary)", fontFamily: "var(--font-mono)" }}>{chars}</div>
                 <div style={{ fontSize: "var(--text-micro)", color: "var(--text-muted)" }}>Chars</div>
               </div>
               <div>
-                <div className="lw-tabular" style={{ fontWeight: 700, fontSize: "var(--text-secondary)", fontFamily: "var(--font-mono)" }}>{readMins}m</div>
+                <div className="lw-tabular" style={{ fontWeight: 700, fontSize: "var(--fs-secondary)", fontFamily: "var(--font-mono)" }}>{readMins}m</div>
                 <div style={{ fontSize: "var(--text-micro)", color: "var(--text-muted)" }}>Read</div>
               </div>
             </div>

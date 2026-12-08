@@ -1,0 +1,233 @@
+/* Android Workspace Controls, Scroll Stage, Table Toolbar & Cards */
+
+.app-root.is-android-ui .ws-switch-btn {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.app-root.is-android-ui .ws-controls-left > .ws-switcher-wrap:first-child .ws-switch-btn {
+  overflow: hidden;
+}
+
+.app-root.is-android-ui .ws-switch-btn > span:first-child,
+.app-root.is-android-ui .ws-switch-btn .ws-count,
+.app-root.is-android-ui .ws-switch-btn svg {
+  flex-shrink: 0;
+}
+
+.app-root.is-android-ui .ws-switch-btn .ws-switch-name {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-root.is-android-ui .wip-indicator-btn {
+  flex: 0 0 auto;
+}
+
+.app-root.is-android-ui .view-toolbar:not(.table-toolbar) {
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  align-items: center;
+}
+
+.app-root.is-android-ui .view-toolbar:not(.table-toolbar) > div:first-child {
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.app-root.is-android-ui .view-toolbar:not(.table-toolbar) .view-title {
+  font-size: var(--text-subtitle);
+  white-space: nowrap;
+}
+
+.app-root.is-android-ui .view-toolbar:not(.table-toolbar) .ws-switch-btn {
+  padding: 4px 8px;
+}
+
+.app-root.is-android-ui .view-toolbar .pill-btn {
+  height: 32px;
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: var(--text-meta);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.app-root.is-android-ui .table-toolbar-right > .primary-btn,
+.app-root.is-android-ui .board-toolbar-create-btn {
+  display: none;
+}
+
+.app-root.is-android-ui .scroll-view {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  padding: 12px 14px calc(var(--android-nav-height) + 86px + env(safe-area-inset-bottom, 0px));
+}
+
+.app-root.is-android-ui.has-active-focus .scroll-view {
+  padding-bottom: calc(var(--android-nav-height) + var(--android-focus-height) + 96px + env(safe-area-inset-bottom, 0px));
+}
+
+.app-root.is-android-ui .settings-view {
+  padding: 14px 14px calc(var(--android-nav-height) + 32px + env(safe-area-inset-bottom, 0px));
+}
+
+.app-root.is-android-ui.has-active-focus .settings-view {
+  padding-bottom: calc(var(--android-nav-height) + var(--android-focus-height) + 42px + env(safe-area-inset-bottom, 0px));
+}
+
+.app-root.is-android-ui .whiteboard-shell {
+  padding-bottom: calc(var(--android-nav-height) + env(safe-area-inset-bottom, 0px));
+}
+
+.app-root.is-android-ui.has-active-focus .whiteboard-shell {
+  padding-bottom: calc(var(--android-nav-height) + var(--android-focus-height) + 12px + env(safe-area-inset-bottom, 0px));
+}
+
+.app-root.is-android-ui .view-title {
+  font-size: var(--text-title);
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+.app-root.is-android-ui .table-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.app-root.is-android-ui .table-toolbar-left {
+  width: auto;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 8px;
+}
+
+.app-root.is-android-ui .view-title-desktop { display: none; }
+.app-root.is-android-ui .view-title-mobile { display: inline; }
+
+.app-root.is-android-ui .table-toolbar-right {
+  width: auto;
+  margin-left: auto;
+  flex-wrap: nowrap;
+  gap: 6px;
+  font-size: var(--text-meta);
+}
+
+.app-root.is-android-ui .table-toolbar .search-input-box {
+  display: none;
+  min-height: 44px;
+  padding: 4px 12px;
+  border-radius: 14px;
+}
+
+.app-root.is-android-ui .table-toolbar.has-mobile-search .table-toolbar-left {
+  display: contents;
+}
+
+.app-root.is-android-ui .table-toolbar .search-input-box.is-open {
+  display: flex;
+  flex: 1 1 100%;
+  width: 100%;
+  order: 3;
+}
+
+.app-root.is-android-ui .table-toolbar .search-input-box input {
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
+  font-size: max(16px, var(--fs-secondary));
+}
+
+.app-root.is-android-ui .table-filter-toggle-btn {
+  display: inline-flex;
+  height: 32px;
+  min-height: 32px;
+  padding: 0 10px;
+  gap: 5px;
+  font-size: var(--text-meta);
+  background: var(--surface-card);
+  border-color: var(--border-subtle);
+}
+
+.app-root.is-android-ui .table-filter-toggle-btn.active {
+  background: var(--accent-glow);
+  color: var(--accent-primary);
+}
+
+.app-root.is-android-ui .table-group-prefix { display: none; }
+.app-root.is-android-ui .table-group-label { flex: 0 0 auto; width: fit-content; }
+
+.app-root.is-android-ui .table-toolbar-right select,
+.app-root.is-android-ui .table-toolbar-right .table-group-select {
+  appearance: none;
+  -webkit-appearance: none;
+  width: fit-content;
+  max-width: 152px;
+  height: 32px;
+  min-height: 32px;
+  font-size: var(--text-meta);
+  border-radius: 999px;
+  background-color: var(--surface-card);
+  border: 1px solid var(--border-subtle);
+}
+
+.app-root.is-android-ui .table-toolbar-right select {
+  padding: 0 26px 0 11px;
+  line-height: 30px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+}
+
+.app-root.is-android-ui .mobile-table-list { gap: 8px; }
+.app-root.is-android-ui .mobile-swipe-slot { border-radius: 14px; }
+.app-root.is-android-ui .mobile-swipe-complete-bg {
+  opacity: 0;
+  transition: opacity 120ms var(--ease-fast-effects);
+}
+.app-root.is-android-ui .mobile-swipe-slot[data-swiping="true"] .mobile-swipe-complete-bg {
+  opacity: 1;
+}
+.app-root.is-android-ui .mobile-note-card {
+  padding: 10px 12px 10px 2px;
+  gap: 4px;
+  border-radius: 14px;
+  background: var(--surface-solid);
+  border: 1px solid var(--border-subtle);
+  box-shadow: none;
+  min-width: 0;
+}
+.app-root.is-android-ui .kanban-card {
+  padding: 14px 15px;
+  gap: 8px;
+  border-radius: 18px;
+  background: var(--surface-solid);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-card);
+  min-width: 0;
+}
+.app-root.is-android-ui .mobile-status-check {
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
+  min-height: 48px;
+  margin-top: -8px;
+}
+.app-root.is-android-ui .mobile-focus-chip { min-height: 34px; padding: 4px 10px; }
+.app-root.is-android-ui .pagination-bar.is-single-page { display: none; }
+.app-root.is-android-ui .pagination-bar {
+  background: transparent;
+  border: none;
+  padding: 8px 4px 16px;
+  justify-content: center;
+}
+.app-root.is-android-ui .pagination-rows-meta { display: none; }

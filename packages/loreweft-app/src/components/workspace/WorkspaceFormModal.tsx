@@ -77,7 +77,7 @@ export function WorkspaceFormModal({
               borderRadius: 8,
               border: "1px solid var(--border-subtle)",
               background: "var(--bg-surface)",
-              fontSize: "var(--text-secondary)",
+              fontSize: "var(--fs-secondary)",
               outline: "none",
             }}
           />
@@ -141,7 +141,7 @@ export function WorkspaceFormModal({
               borderRadius: 8,
               border: "1px solid var(--border-subtle)",
               background: "var(--bg-surface)",
-              fontSize: "var(--text-secondary)",
+              fontSize: "var(--fs-secondary)",
               fontFamily: "var(--font-mono)",
               outline: "none",
             }}

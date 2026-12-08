@@ -4,18 +4,40 @@ import path from "node:path";
 import type { Plugin as PostcssPlugin } from "postcss";
 import { tesseraGoogleOAuthPlugin } from "../../packages/tessera-app/server/googleOAuthPlugin.ts";
 
+const OUTER_ANCESTOR_RE = /^(?:\[data-atlas-theme=[^\]]+\]|\.atlas-shell|\.atlas-ime-open)(?=(?:$|[\s>+~.[:#]))/;
+
 function rewriteScopedSelector(sel: string, scopeClass: string): string {
-  let out = sel.trim();
+  const out = sel.trim();
   if (!out) return out;
   const rootTarget = scopeClass === ".atlas-scope-loreweft" ? `${scopeClass}:not(.atlas-modal-host)` : scopeClass;
   if (out === ":root" || out === "html" || out === "body" || out === "#root") {
     return rootTarget;
   }
-  out = out.replace(/^(?:html|body|:root|#root)(?=(?:$|[\s>+~.:[#]))/, rootTarget);
-  if (!out.startsWith(scopeClass)) {
-    out = `${scopeClass} ${out}`;
+
+  let prefix = "";
+  let rest = out;
+  while (rest) {
+    const match = rest.match(OUTER_ANCESTOR_RE);
+    if (!match) break;
+    prefix += match[0];
+    rest = rest.slice(match[0].length);
+    const sepMatch = rest.match(/^\s*[>+~]?\s*/);
+    if (sepMatch?.[0]) {
+      prefix += sepMatch[0];
+      rest = rest.slice(sepMatch[0].length);
+    } else if (rest) {
+      prefix += " ";
+    }
   }
-  return out;
+
+  if (prefix && !rest) {
+    return `${prefix.replace(/\s*$/, "")} ${rootTarget}`;
+  }
+  rest = rest.replace(/^(?:html|body|:root|#root)(?=(?:$|[\s>+~.:[#]))/, rootTarget);
+  if (!rest.startsWith(scopeClass)) {
+    rest = `${scopeClass} ${rest}`;
+  }
+  return `${prefix}${rest}`;
 }
 
 const atlasCssScopePlugin: PostcssPlugin = {

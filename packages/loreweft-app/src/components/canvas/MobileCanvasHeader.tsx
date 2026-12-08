@@ -39,7 +39,7 @@ export function MobileCanvasHeader({
           <span
             style={{
               fontWeight: 600,
-              fontSize: "var(--text-secondary)",
+              fontSize: "var(--fs-secondary)",
               maxWidth: 160,
               overflow: "hidden",
               textOverflow: "ellipsis",

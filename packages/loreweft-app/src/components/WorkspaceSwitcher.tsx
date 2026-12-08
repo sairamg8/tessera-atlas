@@ -195,7 +195,7 @@ export function WorkspaceSwitcher({ onSwitched }: WorkspaceSwitcherProps) {
             display: "inline-flex",
             alignItems: "center",
             justifyContent: "center",
-            fontSize: "var(--text-secondary)",
+            fontSize: "var(--fs-secondary)",
             flexShrink: 0,
           }}
         >
@@ -204,7 +204,7 @@ export function WorkspaceSwitcher({ onSwitched }: WorkspaceSwitcherProps) {
         <div style={{ minWidth: 0, flex: 1 }}>
           <div
             style={{
-              fontSize: "var(--text-secondary)",
+              fontSize: "var(--fs-secondary)",
               fontWeight: 650,
               display: "flex",
               alignItems: "center",
@@ -339,7 +339,7 @@ export function WorkspaceSwitcher({ onSwitched }: WorkspaceSwitcherProps) {
                     <div style={{ minWidth: 0, flex: 1 }}>
                       <div
                         style={{
-                          fontSize: "var(--text-secondary)",
+                          fontSize: "var(--fs-secondary)",
                           fontWeight: active ? 600 : 500,
                           color: "var(--text-primary)",
                           overflow: "hidden",

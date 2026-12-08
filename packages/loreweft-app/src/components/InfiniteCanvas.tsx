@@ -645,7 +645,7 @@ export function InfiniteCanvas() {
               gap: 6,
             }}
           >
-            <div style={{ fontWeight: 600, fontSize: "var(--text-secondary)", color: "var(--text-primary)" }}>
+            <div style={{ fontWeight: 600, fontSize: "var(--fs-secondary)", color: "var(--text-primary)" }}>
               Canvas board is empty
             </div>
             <div style={{ fontSize: "var(--text-meta)", color: "var(--text-muted)", lineHeight: 1.45 }}>
@@ -1063,7 +1063,7 @@ export function InfiniteCanvas() {
                             border: "none",
                             background: "transparent",
                             fontFamily: "var(--lore-font-family)",
-                            fontSize: "var(--text-secondary)",
+                            fontSize: "var(--fs-secondary)",
                             lineHeight: 1.65,
                             color: "var(--text-primary)",
                             resize: "none",
@@ -1126,7 +1126,7 @@ export function InfiniteCanvas() {
                           padding: 12,
                           border: "none",
                           background: "transparent",
-                          fontSize: "var(--text-secondary)",
+                          fontSize: "var(--fs-secondary)",
                           lineHeight: 1.6,
                           resize: "none",
                           outline: "none",

@@ -82,7 +82,7 @@ export function CommandPaletteModal({
             autoFocus
             type="text"
             placeholder="Jump to note, switch view, or open Whiteboard…"
-            style={{ flex: 1, border: "none", background: "transparent", outline: "none", fontSize: "var(--text-secondary)" }}
+            style={{ flex: 1, border: "none", background: "transparent", outline: "none", fontSize: "var(--fs-secondary)" }}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
