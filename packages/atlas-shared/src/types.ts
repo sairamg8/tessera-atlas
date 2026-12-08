@@ -106,6 +106,7 @@ export interface AtlasEventMap {
   "open-sync": void;
   "open-sync-cli": void;
   "sync-status-changed": void;
+  "sync-telemetry-changed": void;
   "sync-log-updated": void;
   "tessera-state-updated": void;
   "offline-changed": { offline: boolean };

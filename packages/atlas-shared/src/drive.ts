@@ -1,3 +1,5 @@
+import { resilientFetch } from "./sync/resilientFetch.ts";
+
 export const GOOGLE_DRIVE_FILES_API = "https://www.googleapis.com/drive/v3/files";
 export const GOOGLE_DRIVE_UPLOAD_API = "https://www.googleapis.com/upload/drive/v3/files";
 
@@ -70,7 +72,7 @@ export function createDriveAuthedFetch(
     init: RequestInit = {},
     allowRetry = true
   ): Promise<Response> => {
-    const res = await fetch(url, {
+    const res = await resilientFetch(url, {
       ...init,
       headers: {
         ...(init.headers || {}),

@@ -69,7 +69,7 @@ export interface AtlasWindowGlobals {
     online: boolean;
     validated?: boolean;
     metered?: boolean;
-    transport?: string;
+    transport?: string | null;
   }) => void;
 }
 

@@ -67,3 +67,47 @@ export {
   type TauriInvokeFn,
   type TesseraAndroidBridge,
 } from "./nativePlatform.ts";
+
+export type {
+  ClassifiedSyncError,
+  ReachabilityState,
+  ReachabilityStatus,
+  SmartSyncPreferences,
+  SyncErrorKind,
+  SyncPausedReason,
+  SyncRunContext,
+  SyncTabAdapter,
+  SyncTabId,
+  SyncTabRuntimeState,
+  SyncTelemetrySnapshot,
+  SyncTriggerReason,
+} from "./sync/types.ts";
+
+export {
+  ATLAS_SMART_SYNC_DIRTY_KEY,
+  ATLAS_SMART_SYNC_PREFS_KEY,
+  DEFAULT_SMART_SYNC_PREFS,
+  loadPersistedDirtyTabs,
+  loadSmartSyncPrefs,
+  normalizeSmartSyncPrefs,
+  savePersistedDirtyTabs,
+  saveSmartSyncPrefs,
+} from "./sync/prefs.ts";
+export { ReachabilityMonitor, type ReachabilityOptions } from "./sync/reachability.ts";
+export {
+  classifySyncError,
+  parseRetryAfterMs,
+  resilientFetch,
+  type ResilientFetchInit,
+} from "./sync/resilientFetch.ts";
+export {
+  getCachedAtlasDriveFolderId,
+  invalidateAtlasDriveFolderCache,
+  resolveAtlasDriveFolderId,
+} from "./sync/folderCache.ts";
+export {
+  AtlasSyncCoordinator,
+  atlasSyncCoordinator,
+  type CoordinatorOptions,
+} from "./sync/coordinator.ts";
+
