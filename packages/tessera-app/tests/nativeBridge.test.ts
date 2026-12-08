@@ -179,10 +179,10 @@ test("Desktop Tauri bridge routes OAuth config, backup export, focus alarm, and 
       core: {
         invoke: async (cmd: string, args?: Record<string, unknown>) => {
           invokes.push({ cmd, args });
-          if (cmd === "oauth_save_config") {
+          if (cmd === "tessera_oauth_save_config") {
             return { configured: true, clientId: "desk-id", hasRefreshToken: false, email: null };
           }
-          if (cmd === "oauth_clear_config") {
+          if (cmd === "tessera_oauth_clear_config") {
             return { configured: false, clientId: null, hasRefreshToken: false, email: null };
           }
           if (cmd === "save_backup_file") {
@@ -216,8 +216,8 @@ test("Desktop Tauri bridge routes OAuth config, backup export, focus alarm, and 
     assert.deepEqual(
       invokes.map((i) => i.cmd),
       [
-        "oauth_save_config",
-        "oauth_clear_config",
+        "tessera_oauth_save_config",
+        "tessera_oauth_clear_config",
         "sync_desktop_focus_alarm",
         "sync_desktop_focus_alarm",
         "dismiss_desktop_focus_alarm",

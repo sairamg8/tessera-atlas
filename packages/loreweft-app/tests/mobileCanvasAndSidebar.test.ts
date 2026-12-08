@@ -19,6 +19,18 @@ function readSrc(relPath: string): string {
   return fs.readFileSync(path.join(SRC_DIR, relPath), "utf8");
 }
 
+function readCssWithImports(relPath: string, seen = new Set<string>()): string {
+  const resolved = path.resolve(SRC_DIR, relPath);
+  if (seen.has(resolved)) return "";
+  seen.add(resolved);
+  const raw = fs.readFileSync(resolved, "utf8");
+  return raw.replace(/^\s*@import\s+["'](\.[^"']+)["']\s*;\s*$/gm, (_m, relImport: string) => {
+    const target = path.resolve(path.dirname(resolved), relImport);
+    if (!fs.existsSync(target)) return _m;
+    return readCssWithImports(path.relative(SRC_DIR, target), seen);
+  });
+}
+
 function makeNode(overrides: Partial<CanvasNode> = {}): CanvasNode {
   return {
     id: "node_1",
@@ -149,7 +161,7 @@ test("isCanvasEdgeInteractive disables connector hit interception on mobile read
 });
 
 test("themes.css enforces >=28px fine targets, >=44px mobile/coarse 3-dots targets in cascade order, and canvas touch-action", () => {
-  const css = readSrc("styles/themes.css");
+  const css = readCssWithImports("styles/themes.css");
 
   assert.match(css, /\.canvas-viewport\s*\{[^}]*touch-action:\s*none;/s);
 

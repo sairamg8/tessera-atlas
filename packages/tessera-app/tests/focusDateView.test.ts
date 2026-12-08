@@ -10,6 +10,18 @@ function readSrc(relPath: string): string {
   return fs.readFileSync(path.join(REPO_ROOT, relPath), "utf8");
 }
 
+function readCssWithImports(relPath: string, seen = new Set<string>()): string {
+  const resolved = path.resolve(REPO_ROOT, relPath);
+  if (seen.has(resolved)) return "";
+  seen.add(resolved);
+  const raw = fs.readFileSync(resolved, "utf8");
+  return raw.replace(/^\s*@import\s+["'](\.[^"']+)["']\s*;\s*$/gm, (_m, relImport: string) => {
+    const target = path.resolve(path.dirname(resolved), relImport);
+    if (!fs.existsSync(target)) return _m;
+    return readCssWithImports(path.relative(REPO_ROOT, target), seen);
+  });
+}
+
 function withMockLocalStorage(fn: (store: Map<string, string>) => void) {
   const prev = (globalThis as { localStorage?: unknown }).localStorage;
   const map = new Map<string, string>();
@@ -117,8 +129,8 @@ test("Item 10: RiverView and FocusIntelligenceGrid scope telemetry, sessions, an
 
 test("Item 10: WorkspaceTabs avoids false Today checkmark and duplicated date label in mobile nowrap header", () => {
   const src = readSrc("packages/tessera-app/src/components/WorkspaceTabs.tsx");
-  const respCss = readSrc("packages/tessera-app/src/styles/app/responsive.css");
-  const androidCss = readSrc("packages/tessera-app/src/styles/app/android-ui.css");
+  const respCss = readCssWithImports("packages/tessera-app/src/styles/app/responsive.css");
+  const androidCss = readCssWithImports("packages/tessera-app/src/styles/app/android-ui.css");
   assert.ok(src.includes("const isActiveOption = !activeDateIso && timeFilter === opt.key;"), "WorkspaceTabs must not highlight Today when activeDateIso is set");
   assert.equal(src.includes("Date: {selectedDateIso}"), false, "WorkspaceTabs must not duplicate selectedDateIso in a second pill");
   assert.ok(src.includes("ws-date-clear-label") && respCss.includes(".ws-date-clear-label") && androidCss.includes(".ws-date-clear-label"), "Mobile/Android must compact the clear-date button label");

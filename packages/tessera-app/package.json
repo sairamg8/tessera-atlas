@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --experimental-strip-types --test tests/driveSync.test.ts tests/driveConflictHelpers.test.ts tests/zenDraftRecovery.test.ts tests/androidUi.test.ts tests/alarmBridge.test.ts tests/focusPlatform.test.ts tests/mediaStorage.test.ts tests/persistenceHydration.test.ts tests/itemCreationPolicy.test.ts tests/heatmapAndModalCss.test.ts tests/crossPaneShortcutIsolation.test.ts tests/focusDateView.test.ts",
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {

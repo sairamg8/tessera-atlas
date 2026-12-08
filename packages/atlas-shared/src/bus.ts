@@ -11,12 +11,11 @@ import type {
   SyncLogSource,
   SyncSourceProgress,
   TesseraActions,
-  TesseraSyncStatus
+  TesseraSyncStatus,
 } from "./types.ts";
+import { createSyncLogStore } from "./syncLogStore.ts";
 
 type AnyListener = (payload: unknown) => void;
-
-const MAX_SYNC_LOG_ENTRIES = 250;
 
 export interface AtlasShellBus {
   on<K extends keyof AtlasEventMap>(event: K, listener: (payload: AtlasEventMap[K]) => void): () => void;
@@ -52,14 +51,12 @@ export interface AtlasShellBus {
 
 export function createAtlasBus(): AtlasShellBus {
   const listeners = new Map<keyof AtlasEventMap, Set<AnyListener>>();
+  const logStore = createSyncLogStore();
   let tesseraState: AtlasTesseraState<unknown> | null = null;
   let tesseraSyncStatus: TesseraSyncStatus | null = null;
   let loreweftSyncStatus: LoreweftSyncStatus | null = null;
   let offlineMode = false;
   let autoSyncEnabled = false;
-  let syncLogSeq = 0;
-  let syncLogs: SyncLogEntry[] = [];
-  const syncProgressBySource = new Map<SyncLogSource, SyncSourceProgress>();
   const tesseraActions: TesseraActions = {};
   const loreweftActions: LoreweftActions = {};
 
@@ -70,9 +67,7 @@ export function createAtlasBus(): AtlasShellBus {
     const set = listeners.get(event);
     if (!set || set.size === 0) return;
     const payload = args[0] as unknown;
-    for (const fn of Array.from(set)) {
-      fn(payload);
-    }
+    for (const fn of Array.from(set)) fn(payload);
   }
 
   return {
@@ -91,122 +86,60 @@ export function createAtlasBus(): AtlasShellBus {
         if (current.size === 0) listeners.delete(event);
       };
     },
-
     emit,
-
     getTesseraState<TSnap = AtlasTesseraSnapshotLike>() {
       return tesseraState as AtlasTesseraState<TSnap> | null;
     },
-
     setTesseraState(state) {
       tesseraState = state as AtlasTesseraState<unknown> | null;
       emit("tessera-state-updated");
     },
-
-    getTesseraSyncStatus() {
-      return tesseraSyncStatus;
-    },
-
+    getTesseraSyncStatus: () => tesseraSyncStatus,
     setTesseraSyncStatus(status) {
       tesseraSyncStatus = status;
       emit("sync-status-changed");
     },
-
-    getLoreweftSyncStatus() {
-      return loreweftSyncStatus;
-    },
-
+    getLoreweftSyncStatus: () => loreweftSyncStatus,
     setLoreweftSyncStatus(status) {
       loreweftSyncStatus = status;
       emit("sync-status-changed");
     },
-
-    isOffline() {
-      return offlineMode;
-    },
-
+    isOffline: () => offlineMode,
     setOffline(offline) {
       const next = Boolean(offline);
       if (offlineMode === next) return;
       offlineMode = next;
       emit("offline-changed", { offline: next });
     },
-
-    isAutoSyncEnabled() {
-      return autoSyncEnabled;
-    },
-
+    isAutoSyncEnabled: () => autoSyncEnabled,
     setAutoSyncEnabled(enabled) {
       const next = Boolean(enabled);
       if (autoSyncEnabled === next) return;
       autoSyncEnabled = next;
       emit("auto-sync-changed", { enabled: next });
     },
-
-    getSyncLogs() {
-      return syncLogs;
-    },
-
+    getSyncLogs: () => logStore.getSyncLogs(),
     appendSyncLog(input) {
-      const entry: SyncLogEntry = {
-        id: `synclog-${++syncLogSeq}`,
-        timestamp: input.timestamp ?? Date.now(),
-        source: input.source,
-        level: input.level,
-        message: input.message,
-        ...(input.detail ? { detail: input.detail } : {})
-      };
-      syncLogs =
-        syncLogs.length >= MAX_SYNC_LOG_ENTRIES
-          ? [...syncLogs.slice(-(MAX_SYNC_LOG_ENTRIES - 1)), entry]
-          : [...syncLogs, entry];
+      const entry = logStore.appendSyncLog(input);
       emit("sync-log-updated");
       return entry;
     },
-
     clearSyncLogs() {
-      if (syncLogs.length === 0) return;
-      syncLogs = [];
-      emit("sync-log-updated");
+      if (logStore.clearSyncLogs()) emit("sync-log-updated");
     },
-
-    getSyncProgress() {
-      return Array.from(syncProgressBySource.values());
-    },
-
+    getSyncProgress: () => logStore.getSyncProgress(),
     setSyncProgress(source, progress) {
-      if (progress === null) {
-        if (!syncProgressBySource.has(source)) return;
-        syncProgressBySource.delete(source);
-      } else {
-        syncProgressBySource.set(source, {
-          source,
-          phase: progress.phase,
-          currentItem: progress.currentItem ?? null,
-          processed: progress.processed,
-          total: progress.total,
-          updatedAt: Date.now()
-        });
-      }
-      emit("sync-log-updated");
+      if (logStore.setSyncProgress(source, progress)) emit("sync-log-updated");
     },
-
     registerTesseraActions(actions) {
       if (actions.sync !== undefined) tesseraActions.sync = actions.sync;
       if (actions.reset !== undefined) tesseraActions.reset = actions.reset;
       if (actions.previewAttachment !== undefined) tesseraActions.previewAttachment = actions.previewAttachment;
       if (actions.handleBack !== undefined) tesseraActions.handleBack = actions.handleBack;
       return () => {
-        if (actions.sync !== undefined && tesseraActions.sync === actions.sync) {
-          delete tesseraActions.sync;
-        }
-        if (actions.reset !== undefined && tesseraActions.reset === actions.reset) {
-          delete tesseraActions.reset;
-        }
-        if (
-          actions.previewAttachment !== undefined &&
-          tesseraActions.previewAttachment === actions.previewAttachment
-        ) {
+        if (actions.sync !== undefined && tesseraActions.sync === actions.sync) delete tesseraActions.sync;
+        if (actions.reset !== undefined && tesseraActions.reset === actions.reset) delete tesseraActions.reset;
+        if (actions.previewAttachment !== undefined && tesseraActions.previewAttachment === actions.previewAttachment) {
           delete tesseraActions.previewAttachment;
         }
         if (actions.handleBack !== undefined && tesseraActions.handleBack === actions.handleBack) {
@@ -214,46 +147,26 @@ export function createAtlasBus(): AtlasShellBus {
         }
       };
     },
-
     registerLoreweftActions(actions) {
       if (actions.sync !== undefined) loreweftActions.sync = actions.sync;
       if (actions.handleBack !== undefined) loreweftActions.handleBack = actions.handleBack;
       return () => {
-        if (actions.sync !== undefined && loreweftActions.sync === actions.sync) {
-          delete loreweftActions.sync;
-        }
+        if (actions.sync !== undefined && loreweftActions.sync === actions.sync) delete loreweftActions.sync;
         if (actions.handleBack !== undefined && loreweftActions.handleBack === actions.handleBack) {
           delete loreweftActions.handleBack;
         }
       };
     },
-
-    async syncTessera(opts?: { silent?: boolean }) {
-      if (!tesseraActions.sync) return null;
-      return await tesseraActions.sync(opts);
-    },
-
-    async syncLoreweft() {
-      if (!loreweftActions.sync) return null;
-      return await loreweftActions.sync();
-    },
-
+    syncTessera: async (opts) => (tesseraActions.sync ? await tesseraActions.sync(opts) : null),
+    syncLoreweft: async () => (loreweftActions.sync ? await loreweftActions.sync() : null),
     resetTessera() {
       tesseraActions.reset?.();
     },
-
     previewTesseraAttachment(att) {
       tesseraActions.previewAttachment?.(att);
     },
-
-    handleTesseraBack() {
-      return Boolean(tesseraActions.handleBack?.());
-    },
-
-    handleLoreweftBack() {
-      return Boolean(loreweftActions.handleBack?.());
-    },
-
+    handleTesseraBack: () => Boolean(tesseraActions.handleBack?.()),
+    handleLoreweftBack: () => Boolean(loreweftActions.handleBack?.()),
     reset() {
       listeners.clear();
       tesseraState = null;
@@ -261,16 +174,14 @@ export function createAtlasBus(): AtlasShellBus {
       loreweftSyncStatus = null;
       offlineMode = false;
       autoSyncEnabled = false;
-      syncLogSeq = 0;
-      syncLogs = [];
-      syncProgressBySource.clear();
+      logStore.reset();
       delete tesseraActions.sync;
       delete tesseraActions.reset;
       delete tesseraActions.previewAttachment;
       delete tesseraActions.handleBack;
       delete loreweftActions.sync;
       delete loreweftActions.handleBack;
-    }
+    },
   };
 }
 

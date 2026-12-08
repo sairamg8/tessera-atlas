@@ -38,3 +38,32 @@ export {
   escapeDriveQueryValue,
   type DriveFetch
 } from "./drive.ts";
+
+export { warnIgnored } from "./logger.ts";
+export { diffCalendarDays, isIsoDateString, shiftLocalIsoDate, toLocalIsoDate } from "./dateIso.ts";
+export { sha256HexSync } from "./sha256Fallback.ts";
+export {
+  base64ToBytes,
+  bytesToBase64,
+  hashStringFnv1a,
+  inferMimeType,
+  sha256DataUrl,
+  sha256HexBytes,
+} from "./encoding.ts";
+export {
+  copyTextWithNativeFallback,
+  getAndroidClampedFontScale,
+  getLoreweftAndroidBridge,
+  getTauriInvoke,
+  getTesseraAndroidBridge,
+  isAndroidTauriRuntime,
+  isDesktopRuntime,
+  openAndroidExternalUrl,
+  readAndroidNetworkOnline,
+  syncAndroidSystemBarTheme,
+  triggerAndroidHaptic,
+  type AtlasWindowGlobals,
+  type LoreweftAndroidBridge,
+  type TauriInvokeFn,
+  type TesseraAndroidBridge,
+} from "./nativePlatform.ts";

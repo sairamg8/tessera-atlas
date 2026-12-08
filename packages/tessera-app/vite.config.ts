@@ -8,7 +8,7 @@ export default defineConfig({
   resolve: {
     dedupe: ["react", "react-dom"],
     alias: {
-      "@tessera/core": path.resolve(import.meta.dirname, "../../packages/core/src/index.ts")
+      "@tessera/core": path.resolve(import.meta.dirname, "../../packages/tessera-core/src/index.ts")
     }
   },
   define: {

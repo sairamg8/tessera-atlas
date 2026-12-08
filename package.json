@@ -12,6 +12,8 @@
   ],
   "scripts": {
     "dev": "npm --workspace=apps/web run dev",
+    "check:lines": "node scripts/check-file-lines.mjs",
+    "check": "npm run check:lines && npm run typecheck && npm test",
     "build": "npm --workspace=packages/tessera-core run build && npm --workspace=apps/web run build",
     "typecheck": "npm --workspace=packages/atlas-shared run typecheck && npm --workspace=packages/atlas-theme run typecheck && npm --workspace=packages/tessera-core run typecheck && npm --workspace=packages/tessera-app run typecheck && npm --workspace=packages/loreweft-app run typecheck && npm --workspace=apps/web run typecheck",
     "test": "npm --workspace=packages/atlas-shared run test && npm --workspace=packages/atlas-theme run test && npm --workspace=packages/tessera-core run test && npm --workspace=packages/tessera-app run test && npm --workspace=packages/loreweft-app run test && npm --workspace=apps/web run test && cargo test --workspace",

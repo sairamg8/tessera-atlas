@@ -100,9 +100,20 @@ test("@atlas/theme getAtlasPortalHost resolves knowledge and global portal targe
   assert.equal(getAtlasPortalHost("global", docFallback), bodyEl);
 });
 
+function readCssWithImports(entryPath: string, seen = new Set<string>()): string {
+  const resolved = path.resolve(entryPath);
+  if (seen.has(resolved)) return "";
+  seen.add(resolved);
+  const raw = fs.readFileSync(resolved, "utf8");
+  return raw.replace(/^\s*@import\s+["'](\.[^"']+)["']\s*;\s*$/gm, (_m, relImport: string) => {
+    const target = path.resolve(path.dirname(resolved), relImport);
+    return fs.existsSync(target) ? readCssWithImports(target, seen) : _m;
+  });
+}
+
 test("@atlas/theme tokens.css defines light, obsidian, and scope-safe motion tokens", () => {
   const tokensPath = path.join(REPO_ROOT, "packages/atlas-theme/src/tokens.css");
-  const root = postcss.parse(fs.readFileSync(tokensPath, "utf8"), { from: tokensPath });
+  const root = postcss.parse(readCssWithImports(tokensPath), { from: tokensPath });
 
   const collectDecls = (selectorSubstring: string) => {
     const map = new Map<string, string>();
