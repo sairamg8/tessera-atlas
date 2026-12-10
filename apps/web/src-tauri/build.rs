@@ -55,11 +55,43 @@ fn extract_json_str(raw: &str, key: &str) -> Option<String> {
 }
 
 fn has_loopback_redirect_uri(raw: &str) -> bool {
-    let lower = raw.to_ascii_lowercase();
-    lower.contains("\"redirect_uris\"")
-        && (lower.contains("http://localhost")
-            || lower.contains("http://127.0.0.1")
-            || lower.contains("http://[::1]"))
+    let Some(idx) = raw.find("\"redirect_uris\"") else {
+        return false;
+    };
+    let after = &raw[idx + "\"redirect_uris\"".len()..];
+    let Some(colon) = after.find(':') else {
+        return false;
+    };
+    let val_part = after[colon + 1..].trim_start();
+    if !val_part.starts_with('[') {
+        return false;
+    }
+    let mut in_str = false;
+    let mut escaped = false;
+    let mut end_idx = None;
+    for (i, ch) in val_part.char_indices() {
+        if in_str {
+            if escaped {
+                escaped = false;
+            } else if ch == '\\' {
+                escaped = true;
+            } else if ch == '"' {
+                in_str = false;
+            }
+        } else if ch == '"' {
+            in_str = true;
+        } else if ch == ']' {
+            end_idx = Some(i);
+            break;
+        }
+    }
+    let Some(end) = end_idx else {
+        return false;
+    };
+    let lower = val_part[..=end].to_ascii_lowercase();
+    lower.contains("http://localhost")
+        || lower.contains("http://127.0.0.1")
+        || lower.contains("http://[::1]")
 }
 
 fn read_oauth_json(path: &Path) -> Option<(String, String, String, bool)> {
