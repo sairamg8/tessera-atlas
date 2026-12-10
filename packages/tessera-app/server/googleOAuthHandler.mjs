@@ -1,121 +1,59 @@
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
+import {
+  DEVICE_SCOPES,
+  clearStoredTokens,
+  loadOAuthCredentials,
+  loadStoredTokens,
+  readJsonBody,
+  saveStoredTokens,
+  sendJson,
+} from "./googleOAuthStore.mjs";
 
-const CONFIG_DIR = path.join(os.homedir(), ".config", "tessera-atlas");
-const DEFAULT_CREDS_PATH = path.join(CONFIG_DIR, "google_oauth.json");
-const LEGACY_CREDS_PATHS = [
-  path.join(os.homedir(), ".config", "tessera-flow", "google_oauth.json"),
-  path.join(os.homedir(), ".config", "loreweft", "google_oauth.json")
-];
-const TOKENS_PATH = path.join(CONFIG_DIR, "google_tokens.json");
-const DEVICE_SCOPES = "https://www.googleapis.com/auth/drive.file email profile";
+let refreshInFlight = null;
 
-function loadDotEnvVars() {
-  const candidates = [
-    path.resolve(process.cwd(), ".env"),
-    path.resolve(process.cwd(), "../..", ".env")
-  ];
-  const out = {};
-  for (const filePath of candidates) {
-    if (!fs.existsSync(filePath)) continue;
+/**
+ * Single-flight refresh: concurrent callers (Action + Knowledge tabs) share one Google request.
+ * Google 5xx / network errors return 503 and keep the refresh token; only invalid_grant clears it.
+ */
+function refreshAccessTokenShared(creds, saved) {
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = (async () => {
     try {
-      const lines = fs.readFileSync(filePath, "utf8").split(/\r?\n/);
-      for (const rawLine of lines) {
-        const line = rawLine.trim();
-        if (!line || line.startsWith("#")) continue;
-        const eq = line.indexOf("=");
-        if (eq <= 0) continue;
-        const k = line.slice(0, eq).trim();
-        let v = line.slice(eq + 1).trim();
-        if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
-          if (v.length >= 2) v = v.slice(1, -1);
-        }
-        if (k && !(k in out)) out[k] = v;
-      }
-      break;
-    } catch {
-      // Ignore unreadable .env
-    }
-  }
-  return out;
-}
-
-function loadOAuthCredentials() {
-  const candidates = [
-    process.env.TESSERA_GOOGLE_OAUTH_PATH,
-    DEFAULT_CREDS_PATH,
-    ...LEGACY_CREDS_PATHS
-  ].filter(Boolean);
-  for (const credsPath of candidates) {
-    if (!fs.existsSync(credsPath)) continue;
-    try {
-      const raw = JSON.parse(fs.readFileSync(credsPath, "utf8"));
-      const cfg = raw.installed ?? raw.web ?? raw;
-      if (cfg?.client_id && cfg?.client_secret) {
+      const tokenRes = await fetch(creds.tokenUri, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          client_id: creds.clientId,
+          client_secret: creds.clientSecret,
+          refresh_token: saved.refresh_token,
+          grant_type: "refresh_token"
+        })
+      });
+      const tokenData = await tokenRes.json().catch(() => ({}));
+      if (tokenRes.ok && tokenData.access_token) {
         return {
-          clientId: cfg.client_id,
-          clientSecret: cfg.client_secret,
-          tokenUri: cfg.token_uri || "https://oauth2.googleapis.com/token"
+          status: 200,
+          body: {
+            accessToken: tokenData.access_token,
+            expiresAt: Date.now() + (tokenData.expires_in ?? 3600) * 1000,
+            email: saved.email
+          }
         };
       }
-    } catch {
-      // Fall through to next candidate or env/.env
-    }
-  }
-  const dotEnv = loadDotEnvVars();
-  const clientId = (process.env.TESSERA_GOOGLE_CLIENT_ID || dotEnv.TESSERA_GOOGLE_CLIENT_ID || "").trim();
-  const clientSecret = (process.env.TESSERA_GOOGLE_CLIENT_SECRET || dotEnv.TESSERA_GOOGLE_CLIENT_SECRET || "").trim();
-  if (clientId && clientSecret) {
-    return {
-      clientId,
-      clientSecret,
-      tokenUri: (process.env.TESSERA_GOOGLE_TOKEN_URI || dotEnv.TESSERA_GOOGLE_TOKEN_URI || "").trim() || "https://oauth2.googleapis.com/token"
-    };
-  }
-  return null;
-}
-
-function loadStoredTokens() {
-  if (!fs.existsSync(TOKENS_PATH)) return null;
-  try {
-    const parsed = JSON.parse(fs.readFileSync(TOKENS_PATH, "utf8"));
-    return parsed?.refresh_token ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
-function saveStoredTokens(tokens) {
-  fs.mkdirSync(CONFIG_DIR, { recursive: true, mode: 0o700 });
-  fs.writeFileSync(TOKENS_PATH, JSON.stringify(tokens, null, 2), { mode: 0o600 });
-}
-
-function clearStoredTokens() {
-  if (fs.existsSync(TOKENS_PATH)) fs.unlinkSync(TOKENS_PATH);
-}
-
-function sendJson(res, status, payload) {
-  res.statusCode = status;
-  res.setHeader("Content-Type", "application/json; charset=utf-8");
-  res.setHeader("Cache-Control", "no-store");
-  res.end(JSON.stringify(payload));
-}
-
-function readJsonBody(req) {
-  return new Promise((resolve) => {
-    const chunks = [];
-    req.on("data", (c) => chunks.push(c));
-    req.on("end", () => {
-      try {
-        const text = Buffer.concat(chunks).toString("utf8").trim();
-        resolve(text ? JSON.parse(text) : {});
-      } catch {
-        resolve({});
+      if (tokenRes.status >= 500) {
+        return { status: 503, body: { error: "Google token service unavailable", retryable: true } };
       }
-    });
-    req.on("error", () => resolve({}));
+      if (tokenData.error === "invalid_grant") clearStoredTokens();
+      return { status: 401, body: { error: tokenData.error || "Token refresh failed" } };
+    } catch (err) {
+      return {
+        status: 503,
+        body: { error: err instanceof Error ? err.message : "Refresh failed", retryable: true }
+      };
+    }
+  })().finally(() => {
+    refreshInFlight = null;
   });
+  return refreshInFlight;
 }
 
 /**
@@ -268,33 +206,9 @@ export async function handleGoogleOAuthRequest(req, res) {
       sendJson(res, 401, { error: "Not signed in to Google Drive" });
       return true;
     }
-    try {
-      const tokenRes = await fetch(creds.tokenUri, {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({
-          client_id: creds.clientId,
-          client_secret: creds.clientSecret,
-          refresh_token: saved.refresh_token,
-          grant_type: "refresh_token"
-        })
-      });
-      const tokenData = await tokenRes.json();
-      if (!tokenRes.ok || !tokenData.access_token) {
-        if (tokenData.error === "invalid_grant") clearStoredTokens();
-        sendJson(res, 401, { error: tokenData.error || "Token refresh failed" });
-        return true;
-      }
-      sendJson(res, 200, {
-        accessToken: tokenData.access_token,
-        expiresAt: Date.now() + (tokenData.expires_in ?? 3600) * 1000,
-        email: saved.email
-      });
-      return true;
-    } catch (err) {
-      sendJson(res, 500, { error: err instanceof Error ? err.message : "Refresh failed" });
-      return true;
-    }
+    const result = await refreshAccessTokenShared(creds, saved);
+    sendJson(res, result.status, result.body);
+    return true;
   }
 
   sendJson(res, 404, { error: "Unknown OAuth endpoint" });
