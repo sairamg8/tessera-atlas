@@ -4,6 +4,7 @@ export * from "./nativeVaultOAuth.ts";
 export {
   copyTextWithNativeFallback,
   getAndroidClampedFontScale,
+  mirrorAndroidAutoBackup,
   moveAndroidTaskToBack,
   openAndroidExternalUrl,
   syncAndroidSystemBarTheme,

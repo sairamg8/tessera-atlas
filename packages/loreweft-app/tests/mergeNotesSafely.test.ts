@@ -179,3 +179,14 @@ test("mergeCanvasBoardsSafely merges distinct nodes and mergeCollectionsSafely r
   );
   assert.equal(mergedCols[0]?.name, "Newer Local");
 });
+
+test("mergeNotesSafely preserves conflict copy on unbaselined first sync when same note id differs", () => {
+  const local = [makeNote({ id: "shared-id", body: "Local unsynced body", updatedAt: 1000 })];
+  const remote = [makeNote({ id: "shared-id", body: "Remote body", updatedAt: 2000 })];
+
+  const { merged, conflictCount } = mergeNotesSafely(local, remote, null, {}, null, {});
+  assert.equal(conflictCount, 1);
+  assert.equal(merged.length, 2);
+  assert.ok(merged.some((n) => n.body === "Remote body"));
+  assert.ok(merged.some((n) => n.body === "Local unsynced body" && n.tags.includes("sync-conflict")));
+});

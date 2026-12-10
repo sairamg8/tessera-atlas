@@ -10,7 +10,7 @@ import {
   ensureAtlasDriveFolderId,
   type DriveFetch
 } from "@atlas/shared";
-import { isSnapshotEquivalent, mergeSnapshots3Way, sanitizeSnapshot } from "@tessera/core";
+import { createInitialSnapshot, isSnapshotEquivalent, mergeSnapshots3Way, sanitizeSnapshot } from "@tessera/core";
 import type { ConflictPolicy, PersistedSyncState, SyncConflict, SyncDirectionStats, TesseraSnapshot } from "@tessera/core";
 import { idbGetBlob, idbSaveBlob } from "./idbStore.ts";
 
@@ -142,6 +142,22 @@ async function syncActionBlobs(
       }
     }
   }
+}
+
+function isUneditedSeedOrBlankSnapshot(local: TesseraSnapshot): boolean {
+  const hasRealContent =
+    local.items.length > 0 ||
+    local.sessions.length > 0 ||
+    local.workspaces.filter((w) => !w.deletedAt).length > 1 ||
+    (local.clusters ?? []).some((c) => !c.deletedAt) ||
+    (local.whiteboards ?? []).some((wb) => !wb.deletedAt && Boolean(wb.sceneJson && wb.sceneJson !== "{}" && wb.sceneJson !== "[]"));
+  if (!hasRealContent) return true;
+  const seedEpoch = createInitialSnapshot().updatedAt;
+  return (
+    local.updatedAt === seedEpoch &&
+    local.items.every((it) => it.updatedAt <= seedEpoch) &&
+    local.sessions.every((s) => s.updatedAt <= seedEpoch)
+  );
 }
 
 /**
@@ -308,7 +324,11 @@ export async function syncWithGoogleDrive(params: {
     });
   }
 
-  const isUneditedFreshInstall = Boolean(remoteSnapshot) && syncState.localSeq === 0 && !syncState.baseSnapshot;
+  const isUneditedFreshInstall =
+    Boolean(remoteSnapshot) &&
+    syncState.localSeq === 0 &&
+    !syncState.baseSnapshot &&
+    isUneditedSeedOrBlankSnapshot(local);
   const { merged, conflicts, stats } = isUneditedFreshInstall && remoteSnapshot
     ? {
         merged: remoteSnapshot,

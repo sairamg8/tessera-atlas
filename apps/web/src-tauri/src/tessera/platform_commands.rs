@@ -172,10 +172,42 @@ fn read_optional_text(path: &Path) -> Result<Option<String>, String> {
         .map_err(|e| format!("Failed to read file: {}", e))
 }
 
+fn snapshot_has_nonempty_items(raw: &str) -> bool {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    if let Ok(val) = serde_json::from_str::<serde_json::Value>(trimmed) {
+        let has_items = val
+            .get("items")
+            .and_then(|v| v.as_array())
+            .is_some_and(|a| !a.is_empty());
+        let has_sessions = val
+            .get("sessions")
+            .and_then(|v| v.as_array())
+            .is_some_and(|a| !a.is_empty());
+        return has_items || has_sessions;
+    }
+    false
+}
+
 #[tauri::command]
 pub(crate) async fn tessera_load_snapshot() -> Result<Option<String>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        read_optional_text(&config_dir().join("tessera_snapshot.json"))
+        let dir = config_dir();
+        let primary = dir.join("tessera_snapshot.json");
+        if let Ok(Some(raw)) = read_optional_text(&primary) {
+            if !raw.trim().is_empty() && serde_json::from_str::<serde_json::Value>(&raw).is_ok() {
+                return Ok(Some(raw));
+            }
+        }
+        let backup = dir.join("tessera_snapshot.bak.json");
+        if let Ok(Some(bak)) = read_optional_text(&backup) {
+            if !bak.trim().is_empty() && serde_json::from_str::<serde_json::Value>(&bak).is_ok() {
+                return Ok(Some(bak));
+            }
+        }
+        read_optional_text(&primary)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -184,7 +216,14 @@ pub(crate) async fn tessera_load_snapshot() -> Result<Option<String>, String> {
 #[tauri::command]
 pub(crate) async fn tessera_save_snapshot(snapshot_json: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        write_atomic_private_text(&config_dir().join("tessera_snapshot.json"), &snapshot_json)
+        let dir = config_dir();
+        let primary = dir.join("tessera_snapshot.json");
+        if let Ok(Some(existing)) = read_optional_text(&primary) {
+            if existing != snapshot_json && snapshot_has_nonempty_items(&existing) {
+                let _ = write_atomic_private_text(&dir.join("tessera_snapshot.bak.json"), &existing);
+            }
+        }
+        write_atomic_private_text(&primary, &snapshot_json)
     })
     .await
     .map_err(|e| e.to_string())?

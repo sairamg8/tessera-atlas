@@ -217,7 +217,7 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
   }, [driveMeta.connected, isOnline, oauthStatusReady, runDriveSync, storageHydrated]);
 
   useDriveSyncEffects({
-    pendingSync, syncState, driveConnected: driveMeta.connected, hasPendingDeviceAuth: Boolean(pendingDeviceAuth),
+    storageHydrated, pendingSync, syncState, driveConnected: driveMeta.connected, hasPendingDeviceAuth: Boolean(pendingDeviceAuth),
     hasPendingConflicts: pendingConflicts.length > 0, isOnline, setIsOnline,
     setActiveFocus, driveConnectedRef, syncStateRef, backoffAttemptRef, lastPullAtRef,
     retryTimerRef, runDriveSync

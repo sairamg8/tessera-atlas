@@ -294,3 +294,50 @@ test("Action sync emits onProgress events for folder check and snapshot upload",
     restore();
   }
 });
+
+test("Action sync never discards unsynced local tasks when localSeq is 0 and baseSnapshot is null", async () => {
+  const { local, syncState } = fixtures();
+  const remoteOnly = createInitialSnapshot(1_700_000_000_000);
+  const template = remoteOnly.items[0]!;
+  remoteOnly.items = [
+    { ...template, id: "remote-task", key: "TES-201", title: "Remote Task", updatedAt: 1_700_000_000_100 }
+  ];
+  local.items = [
+    { ...template, id: "unsynced-local-task", key: "TES-202", title: "Unsynced Local Task", updatedAt: 1_700_000_000_200 }
+  ];
+
+  const restore = withFetch((url, init) => {
+    const method = (init?.method ?? "GET").toUpperCase();
+    if (url.includes("application%2Fvnd.google-apps.folder")) {
+      return okJson({ files: [{ id: "atlas-folder-merge" }] });
+    }
+    if (url.includes("/drive/v3/files?")) {
+      return okJson({ files: [{ id: "file-merge-1", headRevisionId: "rev-m1", modifiedTime: "2026-12-09T00:00:00Z" }] });
+    }
+    if (url.includes("/drive/v3/files/file-merge-1?fields=")) {
+      return okJson({ id: "file-merge-1", headRevisionId: "rev-m1", modifiedTime: "2026-12-09T00:00:00Z" });
+    }
+    if (url.includes("/drive/v3/files/file-merge-1?alt=media")) {
+      return new Response(JSON.stringify(remoteOnly), { status: 200, headers: { etag: '"etag-m1"' } });
+    }
+    if (url.includes("/upload/drive/v3/files/file-merge-1") && method === "PATCH") {
+      return okJson({ id: "file-merge-1", headRevisionId: "rev-m2" });
+    }
+    return new Response("unexpected", { status: 500 });
+  });
+
+  try {
+    const res = await syncWithGoogleDrive({
+      local,
+      syncState: { ...syncState, localSeq: 0, lastSyncedSeq: 0, baseSnapshot: null },
+      accessToken: "merge-token"
+    });
+    assert.equal(res.status, "synced");
+    const ids = res.merged.items.map((i) => i.id);
+    assert.ok(ids.includes("remote-task"));
+    assert.ok(ids.includes("unsynced-local-task"));
+    assert.equal(res.uploaded, true);
+  } finally {
+    restore();
+  }
+});

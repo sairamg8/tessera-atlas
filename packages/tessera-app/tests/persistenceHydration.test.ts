@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createInitialSnapshot, type PersistedSyncState } from "@tessera/core";
-import { reconcileHydratedSnapshot, shouldHydrateSnapshot, shouldHydrateSyncState } from "../src/hooks/persistenceHydration.ts";
+import {
+  reconcileHydratedSnapshot,
+  reconcilePersistedSnapshots,
+  shouldHydrateSnapshot,
+  shouldHydrateSyncState
+} from "../src/hooks/persistenceHydration.ts";
 
 function makeSync(overrides: Partial<PersistedSyncState> = {}): PersistedSyncState {
   return {
@@ -59,4 +64,36 @@ test("reconcileHydratedSnapshot merges in-flight mount edits with persisted IDB/
   const ids = reconciled.items.map((i) => i.id);
   assert.ok(ids.includes("offline-idb-note"));
   assert.ok(ids.includes("early-mount-note"));
+});
+
+test("reconcilePersistedSnapshots and reconcileHydratedSnapshot preserve unsynced items across native, IDB, and localStorage tiers", () => {
+  const base = createInitialSnapshot(1_700_000_000_000);
+  const template = base.items[0]!;
+  const nativeSnap = {
+    ...base,
+    updatedAt: 1_700_000_001_000,
+    items: [{ ...template, id: "native-only", key: "TES-101", title: "Native Only", updatedAt: 1_700_000_001_000 }]
+  };
+  const idbSnap = {
+    ...base,
+    updatedAt: 1_700_000_002_000,
+    items: [{ ...template, id: "idb-only", key: "TES-102", title: "IDB Only", updatedAt: 1_700_000_002_000 }]
+  };
+  const mergedPersisted = reconcilePersistedSnapshots(nativeSnap, idbSnap);
+  assert.ok(mergedPersisted);
+  const persistedIds = mergedPersisted.items.map((i) => i.id);
+  assert.ok(persistedIds.includes("native-only"));
+  assert.ok(persistedIds.includes("idb-only"));
+
+  const localSnap = {
+    ...base,
+    updatedAt: 1_700_000_000_500,
+    items: [{ ...template, id: "local-only", key: "TES-103", title: "Local Only", updatedAt: 1_700_000_000_500 }]
+  };
+  const finalSnap = reconcileHydratedSnapshot(localSnap, mergedPersisted, true, 0, 0);
+  assert.ok(finalSnap);
+  const finalIds = finalSnap.items.map((i) => i.id);
+  assert.ok(finalIds.includes("native-only"));
+  assert.ok(finalIds.includes("idb-only"));
+  assert.ok(finalIds.includes("local-only"));
 });

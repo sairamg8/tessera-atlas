@@ -1,6 +1,8 @@
 import { idbPutWorkspace, idbPutWorkspaceRecord } from "../lib/indexedDbStorage.ts";
 import {
+  isAndroidTauriRuntime,
   isDesktopRuntime,
+  mirrorAndroidAutoBackup,
   saveDiskAttachmentsMeta,
   saveDiskBoards,
   saveDiskCanvas,
@@ -256,10 +258,32 @@ export function scheduleIdbWorkspaceSave(snapshot: WorkspaceSnapshotData): void 
   }, 250);
 }
 
+let latestKnowledgeMirrorPayload: { key: string; json: string } | null = null;
+let lastMirroredKnowledgeKey: string | null = null;
+
 export function persistActiveWorkspaceSnapshot(s: VaultStore): void {
   const activeWs = s.workspaces.find((w) => w.id === s.activeWorkspaceId);
   if (activeWs?.storageKind === "browser-local" || !isDesktopRuntime() || !s.diskVaultPath) {
     scheduleIdbWorkspaceSave(buildSnapshotFromState(s));
+  }
+  if (isAndroidTauriRuntime() && s.notes.length > 0) {
+    const key = `${s.activeWorkspaceId}:${s.notes.length}:${s.notes.reduce((acc, n) => Math.max(acc, n.updatedAt), 0)}`;
+    if (key !== latestKnowledgeMirrorPayload?.key) {
+      latestKnowledgeMirrorPayload = {
+        key,
+        json: JSON.stringify({
+          workspaceId: s.activeWorkspaceId,
+          notes: s.notes,
+          deletedNotes: s.deletedNotes,
+          resetAt: s.resetAt ?? null,
+          folders: s.folders,
+          canvasBoards: s.canvasBoards,
+          savedCollections: s.savedCollections,
+          attachments: s.attachments,
+          exportedAt: Date.now(),
+        }),
+      };
+    }
   }
 }
 
@@ -383,6 +407,15 @@ export async function flushAllPendingWrites(): Promise<void> {
   }
 
   await Promise.all([...notePromises, ...Array.from(inFlightWrites)]);
+  if (
+    isAndroidTauriRuntime() &&
+    latestKnowledgeMirrorPayload &&
+    latestKnowledgeMirrorPayload.key !== lastMirroredKnowledgeKey
+  ) {
+    if (mirrorAndroidAutoBackup("tessera-atlas-knowledge-autobackup.json", latestKnowledgeMirrorPayload.json)) {
+      lastMirroredKnowledgeKey = latestKnowledgeMirrorPayload.key;
+    }
+  }
 }
 
 if (typeof window !== "undefined") {

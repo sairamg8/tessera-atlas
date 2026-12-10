@@ -182,6 +182,11 @@ function tryBuildAndroid() {
     return null;
   }
   const androidEnv = resolveAndroidEnv();
+  if (!androidEnv.TESSERA_ANDROID_VERSION_CODE) {
+    // Monotonically increasing minute-granularity versionCode (> 1000) so APKs upgrade in-place without wiping data.
+    androidEnv.TESSERA_ANDROID_VERSION_CODE = String(Math.max(1001, Math.floor(Date.now() / 60000)));
+  }
+  console.log(`\n[android] Using TESSERA_ANDROID_VERSION_CODE=${androidEnv.TESSERA_ANDROID_VERSION_CODE}`);
   run(
     "Building Tessera Atlas Android APK via Tauri v2",
     "npm",

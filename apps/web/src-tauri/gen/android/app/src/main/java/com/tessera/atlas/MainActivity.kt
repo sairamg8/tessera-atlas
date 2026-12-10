@@ -560,6 +560,11 @@ class MainActivity : TauriActivity() {
     }
 
     @JavascriptInterface
+    fun mirrorAutoBackup(fileName: String, content: String): Boolean {
+      return AndroidBackupMirror.writeBackup(this@MainActivity, fileName, content)
+    }
+
+    @JavascriptInterface
     fun copyText(text: String) {
       runOnUiThread {
         try {
@@ -635,6 +640,11 @@ class MainActivity : TauriActivity() {
       } catch (_: Exception) {
         false
       }
+    }
+
+    @JavascriptInterface
+    fun mirrorAutoBackup(fileName: String, content: String): Boolean {
+      return AndroidBackupMirror.writeBackup(this@MainActivity, fileName, content)
     }
 
     @JavascriptInterface

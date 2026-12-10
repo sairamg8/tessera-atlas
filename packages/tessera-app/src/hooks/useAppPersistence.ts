@@ -36,7 +36,7 @@ import {
   syncAndroidMediaStorage,
   syncAndroidSystemBarTheme
 } from "../services/storage";
-import { reconcileHydratedSnapshot, shouldHydrateSyncState } from "./persistenceHydration";
+import { reconcileHydratedSnapshot, reconcilePersistedSnapshots, shouldHydrateSyncState } from "./persistenceHydration";
 
 interface AppPersistenceDependencies {
   snapshot: TesseraSnapshot;
@@ -238,10 +238,7 @@ export function useAppPersistence(deps: AppPersistenceDependencies) {
           setSyncState(bestPersistedSync);
         }
 
-        const bestPersistedSnap =
-          nativeSnap && (!idbSnap || nativeSnap.updatedAt >= idbSnap.updatedAt)
-            ? nativeSnap
-            : idbSnap;
+        const bestPersistedSnap = reconcilePersistedSnapshots(nativeSnap, idbSnap);
         const reconciledSnap = reconcileHydratedSnapshot(
           snapshotRef.current,
           bestPersistedSnap,
@@ -272,6 +269,7 @@ export function useAppPersistence(deps: AppPersistenceDependencies) {
   // Expose synchronous + async flush hook for Android MainActivity.onPause() & Desktop tray quit/close
   const hydratedRef = useRef(storageHydrated);
   hydratedRef.current = storageHydrated;
+  const lastAndroidMirrorAtRef = useRef(0);
   useEffect(() => {
     const flushNow = () => {
       if (!hydratedRef.current) return;
@@ -279,6 +277,21 @@ export function useAppPersistence(deps: AppPersistenceDependencies) {
       saveSyncState(syncStateRef.current);
       saveActiveFocusUpdatedAt(activeFocusUpdatedAtRef.current);
       void flushNativeSnapshotSaves(snapshotRef.current, syncStateRef.current);
+      const snap = snapshotRef.current;
+      const now = Date.now();
+      if ((snap.items.length > 0 || snap.sessions.length > 0) && now - lastAndroidMirrorAtRef.current > 15_000) {
+        const android = (window as unknown as {
+          TesseraAndroid?: { mirrorAutoBackup?: (name: string, content: string) => boolean };
+        }).TesseraAndroid;
+        if (android?.mirrorAutoBackup) {
+          lastAndroidMirrorAtRef.current = now;
+          try {
+            android.mirrorAutoBackup("tessera-atlas-action-autobackup.json", JSON.stringify(snap));
+          } catch {
+            // Best-effort MediaStore backup mirror
+          }
+        }
+      }
     };
     const w = window as unknown as { __tesseraFlushPendingWrites?: () => void };
     w.__tesseraFlushPendingWrites = flushNow;

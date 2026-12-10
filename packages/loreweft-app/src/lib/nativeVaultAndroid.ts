@@ -2,6 +2,7 @@ interface AndroidNativeBridge {
   setSystemBarTheme?: (isLight: boolean, bgHex: string) => void;
   openExternalUrl?: (url: string) => void;
   openLocalFile?: (absPath: string) => boolean;
+  mirrorAutoBackup?: (fileName: String, content: String) => boolean;
   copyText?: (text: string) => void;
   getClampedFontScale?: () => number;
   hapticTick?: (kind: "tick" | "confirm" | "context") => void;
@@ -59,6 +60,16 @@ export function openAndroidExternalUrl(url: string): boolean {
   }
   window.open(url, "_blank", "noopener,noreferrer");
   return false;
+}
+
+export function mirrorAndroidAutoBackup(fileName: string, content: string): boolean {
+  const bridge = getAndroidBridge();
+  if (!bridge?.mirrorAutoBackup) return false;
+  try {
+    return bridge.mirrorAutoBackup(fileName, content);
+  } catch {
+    return false;
+  }
 }
 
 export function copyTextWithNativeFallback(text: string): void {

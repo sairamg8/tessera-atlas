@@ -62,9 +62,13 @@ export function mergeNotesSafely(
     if (baseHash) {
       localChanged = computeNoteContentDigest(ln) !== baseHash;
       remoteChanged = computeNoteContentDigest(rn) !== baseHash;
+    } else if (syncCutoff > 0) {
+      localChanged = ln.updatedAt > syncCutoff;
+      remoteChanged = rn.updatedAt > syncCutoff;
     } else {
-      localChanged = syncCutoff > 0 && ln.updatedAt > syncCutoff;
-      remoteChanged = syncCutoff > 0 && rn.updatedAt > syncCutoff;
+      // Unbaselined first sync with differing content on both sides: preserve both as a conflict copy.
+      localChanged = true;
+      remoteChanged = true;
     }
 
     if (localChanged && remoteChanged) {

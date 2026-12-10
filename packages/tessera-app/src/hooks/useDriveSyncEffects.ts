@@ -4,6 +4,7 @@ import type { ActiveFocusState, PersistedSyncState } from "@tessera/core";
 import { tickActiveFocus } from "@tessera/core";
 
 interface DriveSyncEffectDependencies {
+  storageHydrated?: boolean;
   pendingSync: boolean;
   syncState: PersistedSyncState;
   driveConnected: boolean;
@@ -21,10 +22,12 @@ interface DriveSyncEffectDependencies {
 }
 
 export function useDriveSyncEffects({
-  pendingSync, syncState, driveConnected, hasPendingDeviceAuth, hasPendingConflicts, isOnline, setIsOnline, setActiveFocus,
+  storageHydrated = true, pendingSync, syncState, driveConnected, hasPendingDeviceAuth, hasPendingConflicts, isOnline, setIsOnline, setActiveFocus,
   driveConnectedRef, syncStateRef, backoffAttemptRef, lastPullAtRef, retryTimerRef, runDriveSync
 }: DriveSyncEffectDependencies) {
   const [autoSyncEnabled, setAutoSyncEnabled] = useState(() => atlasBus.isAutoSyncEnabled());
+  const storageHydratedRef = useRef(storageHydrated);
+  storageHydratedRef.current = storageHydrated;
   const hasPendingDeviceAuthRef = useRef(hasPendingDeviceAuth);
   hasPendingDeviceAuthRef.current = hasPendingDeviceAuth;
   const hasPendingConflictsRef = useRef(hasPendingConflicts);
@@ -49,14 +52,14 @@ export function useDriveSyncEffects({
 
   // Action-based dirty-debounced auto-sync (only when Automatic Sync is enabled; paused while offline or conflict queue is active)
   useEffect(() => {
-    if (!autoSyncEnabled || !pendingSync || !driveConnected || !isOnline || hasPendingConflicts || atlasBus.isOffline()) return;
+    if (!storageHydrated || !autoSyncEnabled || !pendingSync || !driveConnected || !isOnline || hasPendingConflicts || atlasBus.isOffline()) return;
     const timer = window.setTimeout(() => {
-      if (atlasBus.isAutoSyncEnabled() && !atlasBus.isOffline()) {
+      if (storageHydratedRef.current && atlasBus.isAutoSyncEnabled() && !atlasBus.isOffline()) {
         void runDriveSync({ silent: true, uploadIfClean: true });
       }
     }, 3000);
     return () => window.clearTimeout(timer);
-  }, [autoSyncEnabled, pendingSync, syncState.localSeq, driveConnected, isOnline, hasPendingConflicts, runDriveSync]);
+  }, [storageHydrated, autoSyncEnabled, pendingSync, syncState.localSeq, driveConnected, isOnline, hasPendingConflicts, runDriveSync]);
 
   // Listen for unified Atlas offline toggle (Knowledge offline-changed) and foreground 60s poll
   useEffect(() => {
@@ -68,7 +71,7 @@ export function useDriveSyncEffects({
         }
         return;
       }
-      if (atlasBus.isAutoSyncEnabled() && driveConnectedRef.current && navigator.onLine && !hasPendingConflictsRef.current) {
+      if (storageHydratedRef.current && atlasBus.isAutoSyncEnabled() && driveConnectedRef.current && navigator.onLine && !hasPendingConflictsRef.current) {
         void runDriveSync({
           silent: true,
           uploadIfClean: syncStateRef.current.localSeq > syncStateRef.current.lastSyncedSeq
@@ -78,6 +81,7 @@ export function useDriveSyncEffects({
 
     const pollTimer = window.setInterval(() => {
       if (
+        !storageHydratedRef.current ||
         !atlasBus.isAutoSyncEnabled() ||
         document.visibilityState !== "visible" ||
         atlasBus.isOffline() ||
@@ -105,7 +109,7 @@ export function useDriveSyncEffects({
     const onOnline = () => {
       setIsOnline(true);
       backoffAttemptRef.current = 0;
-      if (atlasBus.isAutoSyncEnabled() && driveConnectedRef.current && !hasPendingConflictsRef.current) {
+      if (storageHydratedRef.current && atlasBus.isAutoSyncEnabled() && driveConnectedRef.current && !hasPendingConflictsRef.current) {
         void runDriveSync({ silent: true, uploadIfClean: syncStateRef.current.localSeq > syncStateRef.current.lastSyncedSeq });
       }
     };
@@ -113,6 +117,7 @@ export function useDriveSyncEffects({
     const onVisibility = () => {
       if (document.visibilityState === "hidden") {
         if (
+          storageHydratedRef.current &&
           atlasBus.isAutoSyncEnabled() &&
           !hasPendingDeviceAuthRef.current &&
           !hasPendingConflictsRef.current &&
@@ -127,6 +132,7 @@ export function useDriveSyncEffects({
       if (document.visibilityState === "visible") {
         setActiveFocus((cur) => (cur && cur.running ? tickActiveFocus(cur, Date.now()).next : cur));
         if (
+          storageHydratedRef.current &&
           atlasBus.isAutoSyncEnabled() &&
           !hasPendingConflictsRef.current &&
           driveConnectedRef.current &&
@@ -152,6 +158,7 @@ export function useDriveSyncEffects({
         .listen("tessera-hidden-to-tray", () => {
           if (!active) return;
           if (
+            storageHydratedRef.current &&
             atlasBus.isAutoSyncEnabled() &&
             !hasPendingDeviceAuthRef.current &&
             !hasPendingConflictsRef.current &&
