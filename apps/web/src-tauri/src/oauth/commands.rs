@@ -38,6 +38,7 @@ pub fn oauth_google_status() -> GoogleOAuthStatusDto {
     GoogleOAuthStatusDto {
         configured: cfg.is_some(),
         connected,
+        supports_loopback_pkce: cfg.as_ref().map(|c| c.supports_loopback_pkce).unwrap_or(false),
         config_source: cfg.as_ref().map(|c| c.source.clone()),
         client_id_hint: cfg.as_ref().map(|c| hint_client_id(&c.client_id)),
         expires_at_ms: tokens.as_ref().map(|t| t.expires_at_ms),

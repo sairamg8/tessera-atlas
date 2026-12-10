@@ -178,9 +178,15 @@ fn wait_for_loopback_code(
 
 pub(crate) async fn sign_in_desktop_pkce() -> Result<String, String> {
     let cfg = resolve_oauth_config().ok_or_else(|| {
-        "No Google OAuth client configured. Save your Client ID or place google_oauth.json in ~/.config/loreweft/."
+        "No Google OAuth client configured. Save your Client ID or place google_oauth.json in ~/.config/tessera-atlas/."
             .to_string()
     })?;
+    if !cfg.supports_loopback_pkce {
+        return Err(
+            "Configured Google OAuth client is a Device Flow client (no localhost redirect_uris). Use Device Flow sign-in instead."
+                .to_string(),
+        );
+    }
 
     let listener = TcpListener::bind("127.0.0.1:0")
         .map_err(|e| format!("Failed to bind local OAuth callback port: {}", e))?;

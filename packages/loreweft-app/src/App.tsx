@@ -14,8 +14,6 @@ import { TopBar } from "./components/TopBar";
 import {
   getAndroidClampedFontScale,
   getDesktopGoogleAccessToken,
-  getDesktopGoogleOAuthStatus,
-  isDesktopRuntime,
   syncAndroidSystemBarTheme,
   triggerAndroidHaptic,
 } from "./lib/nativeVault";
@@ -166,16 +164,13 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
         }
         return;
       }
-      if (isDesktopRuntime()) {
-        void getDesktopGoogleOAuthStatus()
-          .then(async (st) => {
-            if (st.connected) {
-              const tok = await getDesktopGoogleAccessToken();
-              const latest = useVaultStore.getState();
-              latest.configureSyncCredentials(tok, latest.vaultPassphrase);
-              if (latest.autoSyncEnabled && !latest.sync.offline && !latest.sync.passphraseRequired) {
-                void useVaultStore.getState().syncWithGoogleDrive("connect");
-              }
+      if (detail.connected) {
+        void getDesktopGoogleAccessToken()
+          .then((tok) => {
+            const latest = useVaultStore.getState();
+            latest.configureSyncCredentials(tok, latest.vaultPassphrase);
+            if (latest.autoSyncEnabled && !latest.sync.offline && !latest.sync.passphraseRequired) {
+              void useVaultStore.getState().syncWithGoogleDrive("connect");
             }
           })
           .catch(() => {});

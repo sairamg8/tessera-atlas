@@ -1,7 +1,9 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
+const SERVER_DIR = path.dirname(fileURLToPath(import.meta.url));
 const CONFIG_DIR = path.join(os.homedir(), ".config", "tessera-atlas");
 const DEFAULT_CREDS_PATH = path.join(CONFIG_DIR, "google_oauth.json");
 const LEGACY_CREDS_PATHS = [
@@ -14,22 +16,22 @@ const DEVICE_SCOPES = "https://www.googleapis.com/auth/drive.file email profile"
 function loadDotEnvVars() {
   const candidates = [
     path.resolve(process.cwd(), ".env"),
-    path.resolve(process.cwd(), "../..", ".env")
+    path.resolve(process.cwd(), "../..", ".env"),
+    path.resolve(SERVER_DIR, "../../..", ".env")
   ];
   const out = {};
   for (const filePath of candidates) {
     if (!fs.existsSync(filePath)) continue;
     try {
-      const lines = fs.readFileSync(filePath, "utf8").split(/\r?\n/);
-      for (const rawLine of lines) {
+      for (const rawLine of fs.readFileSync(filePath, "utf8").split(/\r?\n/)) {
         const line = rawLine.trim();
         if (!line || line.startsWith("#")) continue;
         const eq = line.indexOf("=");
         if (eq <= 0) continue;
         const k = line.slice(0, eq).trim();
         let v = line.slice(eq + 1).trim();
-        if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
-          if (v.length >= 2) v = v.slice(1, -1);
+        if (((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) && v.length >= 2) {
+          v = v.slice(1, -1);
         }
         if (k && !(k in out)) out[k] = v;
       }
@@ -64,13 +66,14 @@ function loadOAuthCredentials() {
     }
   }
   const dotEnv = loadDotEnvVars();
-  const clientId = (process.env.TESSERA_GOOGLE_CLIENT_ID || dotEnv.TESSERA_GOOGLE_CLIENT_ID || "").trim();
-  const clientSecret = (process.env.TESSERA_GOOGLE_CLIENT_SECRET || dotEnv.TESSERA_GOOGLE_CLIENT_SECRET || "").trim();
+  const pick = (k) => (process.env[k] || dotEnv[k] || "").trim();
+  const clientId = pick("TESSERA_GOOGLE_CLIENT_ID") || pick("LOREWEFT_GOOGLE_CLIENT_ID");
+  const clientSecret = pick("TESSERA_GOOGLE_CLIENT_SECRET") || pick("LOREWEFT_GOOGLE_CLIENT_SECRET");
   if (clientId && clientSecret) {
     return {
       clientId,
       clientSecret,
-      tokenUri: (process.env.TESSERA_GOOGLE_TOKEN_URI || dotEnv.TESSERA_GOOGLE_TOKEN_URI || "").trim() || "https://oauth2.googleapis.com/token"
+      tokenUri: pick("TESSERA_GOOGLE_TOKEN_URI") || pick("LOREWEFT_GOOGLE_TOKEN_URI") || "https://oauth2.googleapis.com/token"
     };
   }
   return null;
@@ -149,7 +152,7 @@ export async function handleGoogleOAuthRequest(req, res) {
 
   if (url.pathname === "/api/oauth/google/device/start" && req.method === "POST") {
     if (!creds) {
-      sendJson(res, 400, { error: "Google OAuth JSON not found at ~/.config/tessera-flow/google_oauth.json" });
+      sendJson(res, 400, { error: "Google OAuth credentials not found (.env or ~/.config/tessera-atlas/google_oauth.json)" });
       return true;
     }
     try {
@@ -238,10 +241,14 @@ export async function handleGoogleOAuthRequest(req, res) {
 
       const existing = loadStoredTokens();
       const refreshToken = tokenData.refresh_token || existing?.refresh_token;
+      const expiresAt = Date.now() + (tokenData.expires_in ?? 3600) * 1000;
+      const resolvedEmail = email ?? existing?.email ?? null;
       if (refreshToken) {
         saveStoredTokens({
+          access_token: tokenData.access_token,
           refresh_token: refreshToken,
-          email: email ?? existing?.email ?? null,
+          expires_at_ms: expiresAt,
+          email: resolvedEmail,
           updatedAt: Date.now()
         });
       }
@@ -249,8 +256,8 @@ export async function handleGoogleOAuthRequest(req, res) {
       sendJson(res, 200, {
         status: "authorized",
         accessToken: tokenData.access_token,
-        expiresAt: Date.now() + (tokenData.expires_in ?? 3600) * 1000,
-        email: email ?? existing?.email ?? null
+        expiresAt,
+        email: resolvedEmail
       });
       return true;
     } catch (err) {
@@ -266,6 +273,16 @@ export async function handleGoogleOAuthRequest(req, res) {
     const saved = loadStoredTokens();
     if (!creds || !saved?.refresh_token) {
       sendJson(res, 401, { error: "Not signed in to Google Drive" });
+      return true;
+    }
+    const body = await readJsonBody(req);
+    const forceRefresh = Boolean(body?.forceRefresh);
+    if (!forceRefresh && saved.access_token && typeof saved.expires_at_ms === "number" && saved.expires_at_ms > Date.now() + 60_000) {
+      sendJson(res, 200, {
+        accessToken: saved.access_token,
+        expiresAt: saved.expires_at_ms,
+        email: saved.email ?? null
+      });
       return true;
     }
     try {
@@ -285,10 +302,18 @@ export async function handleGoogleOAuthRequest(req, res) {
         sendJson(res, 401, { error: tokenData.error || "Token refresh failed" });
         return true;
       }
+      const expiresAt = Date.now() + (tokenData.expires_in ?? 3600) * 1000;
+      saveStoredTokens({
+        access_token: tokenData.access_token,
+        refresh_token: tokenData.refresh_token || saved.refresh_token,
+        expires_at_ms: expiresAt,
+        email: saved.email ?? null,
+        updatedAt: Date.now()
+      });
       sendJson(res, 200, {
         accessToken: tokenData.access_token,
-        expiresAt: Date.now() + (tokenData.expires_in ?? 3600) * 1000,
-        email: saved.email
+        expiresAt,
+        email: saved.email ?? null
       });
       return true;
     } catch (err) {

@@ -87,7 +87,7 @@ export function SyncOverlays({
             showToast(
               isAndroidNative() || isDesktopNative()
                 ? "Import or paste your OAuth JSON above first"
-                : "Place your OAuth JSON at ~/.config/tessera-flow/google_oauth.json"
+                : "Place your OAuth JSON at ~/.config/tessera-atlas/google_oauth.json (or .env)"
             );
             return;
           }

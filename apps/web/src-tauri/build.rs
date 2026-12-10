@@ -54,7 +54,15 @@ fn extract_json_str(raw: &str, key: &str) -> Option<String> {
     None
 }
 
-fn read_oauth_json(path: &Path) -> Option<(String, String, String)> {
+fn has_loopback_redirect_uri(raw: &str) -> bool {
+    let lower = raw.to_ascii_lowercase();
+    lower.contains("\"redirect_uris\"")
+        && (lower.contains("http://localhost")
+            || lower.contains("http://127.0.0.1")
+            || lower.contains("http://[::1]"))
+}
+
+fn read_oauth_json(path: &Path) -> Option<(String, String, String, bool)> {
     let raw = fs::read_to_string(path).ok()?;
     let cid = extract_json_str(&raw, "client_id")?.trim().to_string();
     if cid.is_empty() {
@@ -67,16 +75,24 @@ fn read_oauth_json(path: &Path) -> Option<(String, String, String)> {
     let token_uri = extract_json_str(&raw, "token_uri")
         .filter(|s| !s.trim().is_empty())
         .unwrap_or_else(|| "https://oauth2.googleapis.com/token".to_string());
-    Some((cid, secret, token_uri))
+    let supports_loopback = has_loopback_redirect_uri(&raw);
+    Some((cid, secret, token_uri, supports_loopback))
 }
 
-fn resolve_oauth_for_build() -> (String, String, String) {
+fn parse_bool_flag(val: Option<&str>) -> bool {
+    matches!(
+        val.map(|s| s.trim().to_ascii_lowercase()).as_deref(),
+        Some("1" | "true" | "yes")
+    )
+}
+
+fn resolve_oauth_for_build() -> (String, String, String, bool) {
     let env_vars = [
-        ("LOREWEFT_GOOGLE_CLIENT_ID", "LOREWEFT_GOOGLE_CLIENT_SECRET", "LOREWEFT_GOOGLE_TOKEN_URI"),
-        ("TESSERA_GOOGLE_CLIENT_ID", "TESSERA_GOOGLE_CLIENT_SECRET", "TESSERA_GOOGLE_TOKEN_URI"),
+        ("LOREWEFT_GOOGLE_CLIENT_ID", "LOREWEFT_GOOGLE_CLIENT_SECRET", "LOREWEFT_GOOGLE_TOKEN_URI", "LOREWEFT_GOOGLE_SUPPORTS_LOOPBACK"),
+        ("TESSERA_GOOGLE_CLIENT_ID", "TESSERA_GOOGLE_CLIENT_SECRET", "TESSERA_GOOGLE_TOKEN_URI", "TESSERA_GOOGLE_SUPPORTS_LOOPBACK"),
     ];
 
-    for (id_k, sec_k, uri_k) in env_vars {
+    for (id_k, sec_k, uri_k, lb_k) in env_vars {
         if let Ok(cid) = std::env::var(id_k) {
             if !cid.trim().is_empty() {
                 let sec = std::env::var(sec_k).unwrap_or_default();
@@ -84,7 +100,8 @@ fn resolve_oauth_for_build() -> (String, String, String) {
                     .ok()
                     .filter(|s| !s.trim().is_empty())
                     .unwrap_or_else(|| "https://oauth2.googleapis.com/token".to_string());
-                return (cid.trim().to_string(), sec.trim().to_string(), uri);
+                let lb = parse_bool_flag(std::env::var(lb_k).ok().as_deref());
+                return (cid.trim().to_string(), sec.trim().to_string(), uri, lb);
             }
         }
     }
@@ -92,7 +109,7 @@ fn resolve_oauth_for_build() -> (String, String, String) {
     let root_env = PathBuf::from("../../../.env");
     println!("cargo:rerun-if-changed=../../../.env");
     let dotenv = parse_dotenv(&root_env);
-    for (id_k, sec_k, uri_k) in env_vars {
+    for (id_k, sec_k, uri_k, lb_k) in env_vars {
         if let Some(cid) = dotenv.get(id_k).filter(|v| !v.trim().is_empty()) {
             let sec = dotenv.get(sec_k).cloned().unwrap_or_default();
             let uri = dotenv
@@ -100,12 +117,14 @@ fn resolve_oauth_for_build() -> (String, String, String) {
                 .filter(|v| !v.trim().is_empty())
                 .cloned()
                 .unwrap_or_else(|| "https://oauth2.googleapis.com/token".to_string());
-            return (cid.trim().to_string(), sec.trim().to_string(), uri);
+            let lb = parse_bool_flag(dotenv.get(lb_k).map(|s| s.as_str()));
+            return (cid.trim().to_string(), sec.trim().to_string(), uri, lb);
         }
     }
 
     if let Ok(home) = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")) {
         let candidates = [
+            PathBuf::from(&home).join(".config/tessera-atlas/google_oauth.json"),
             PathBuf::from(&home).join(".config/loreweft/google_oauth.json"),
             PathBuf::from(&home).join(".config/tessera-flow/google_oauth.json"),
         ];
@@ -121,20 +140,27 @@ fn resolve_oauth_for_build() -> (String, String, String) {
         String::new(),
         String::new(),
         "https://oauth2.googleapis.com/token".to_string(),
+        false,
     )
 }
 
 fn main() {
     println!("cargo:rerun-if-env-changed=LOREWEFT_GOOGLE_CLIENT_ID");
     println!("cargo:rerun-if-env-changed=LOREWEFT_GOOGLE_CLIENT_SECRET");
+    println!("cargo:rerun-if-env-changed=LOREWEFT_GOOGLE_SUPPORTS_LOOPBACK");
     println!("cargo:rerun-if-env-changed=TESSERA_GOOGLE_CLIENT_ID");
     println!("cargo:rerun-if-env-changed=TESSERA_GOOGLE_CLIENT_SECRET");
+    println!("cargo:rerun-if-env-changed=TESSERA_GOOGLE_SUPPORTS_LOOPBACK");
 
-    let (cid, secret, token_uri) = resolve_oauth_for_build();
+    let (cid, secret, token_uri, supports_loopback) = resolve_oauth_for_build();
     if !cid.is_empty() {
         println!("cargo:rustc-env=LOREWEFT_EMBEDDED_GOOGLE_CLIENT_ID={}", cid);
         println!("cargo:rustc-env=LOREWEFT_EMBEDDED_GOOGLE_CLIENT_SECRET={}", secret);
         println!("cargo:rustc-env=LOREWEFT_EMBEDDED_GOOGLE_TOKEN_URI={}", token_uri);
+        println!(
+            "cargo:rustc-env=LOREWEFT_EMBEDDED_GOOGLE_SUPPORTS_LOOPBACK={}",
+            if supports_loopback { "1" } else { "0" }
+        );
     }
 
     tauri_build::build()

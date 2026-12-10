@@ -7,6 +7,8 @@ pub(crate) struct InstalledCreds {
     pub(crate) client_secret: String,
     #[serde(default)]
     pub(crate) token_uri: Option<String>,
+    #[serde(default)]
+    pub(crate) redirect_uris: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -23,6 +25,7 @@ pub struct OAuthClientConfig {
     pub client_secret: String,
     pub token_uri: String,
     pub source: String,
+    pub supports_loopback_pkce: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -44,6 +47,7 @@ pub struct StoredTokens {
 pub struct GoogleOAuthStatusDto {
     pub configured: bool,
     pub connected: bool,
+    pub supports_loopback_pkce: bool,
     pub config_source: Option<String>,
     pub client_id_hint: Option<String>,
     pub expires_at_ms: Option<u64>,

@@ -13,6 +13,7 @@ export function SyncModal({ open, onClose }: SyncModalProps) {
     activeWs,
     attachmentCount,
     nativeRuntime,
+    webOAuthSupported,
     autoSyncEnabled,
     sync,
     setAutoSyncEnabled,
@@ -34,6 +35,8 @@ export function SyncModal({ open, onClose }: SyncModalProps) {
     fileInputRef,
     handleNativeSignIn,
     handleNativeDisconnect,
+    handleCancelDeviceFlow,
+    handleCheckDeviceFlowNow,
     handleSaveClientConfig,
     saveCreds,
     handleRemovePassword,
@@ -44,6 +47,7 @@ export function SyncModal({ open, onClose }: SyncModalProps) {
   } = useSyncModalController(open, onClose);
 
   if (!open) return null;
+  const oauthFlowAvailable = nativeRuntime || webOAuthSupported;
 
   return (
     <div className="lw-modal-backdrop" onClick={onClose}>
@@ -121,9 +125,10 @@ export function SyncModal({ open, onClose }: SyncModalProps) {
           </div>
         )}
 
-        {/* Google Account Card (Desktop PKCE or Android Device Flow) */}
-        {nativeRuntime && (
+        {/* Google Account Card (Desktop, Android, and Web local server OAuth) */}
+        {oauthFlowAvailable && (
           <SyncGoogleAccountCard
+            nativeRuntime={nativeRuntime}
             oauthStatus={oauthStatus}
             busy={busy}
             offline={sync.offline}
@@ -136,6 +141,8 @@ export function SyncModal({ open, onClose }: SyncModalProps) {
             onToggleAdvancedOAuth={() => setShowAdvancedOAuth((v) => !v)}
             onSignIn={() => void handleNativeSignIn()}
             onDisconnect={() => void handleNativeDisconnect()}
+            onCancelDeviceFlow={handleCancelDeviceFlow}
+            onCheckDeviceFlowNow={handleCheckDeviceFlowNow}
             onSaveClientConfig={() => void handleSaveClientConfig()}
             onCopiedCode={(userCode) =>
               setFeedback({ ok: true, text: `Copied code ${userCode}` })
@@ -144,7 +151,7 @@ export function SyncModal({ open, onClose }: SyncModalProps) {
         )}
 
         <SyncEncryptionAndBackupSection
-          nativeRuntime={nativeRuntime}
+          showManualTokenInput={!oauthFlowAvailable}
           autoSyncEnabled={autoSyncEnabled}
           passphrase={passphrase}
           token={token}

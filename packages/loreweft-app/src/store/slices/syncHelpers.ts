@@ -93,10 +93,14 @@ export async function runSerializedSync<
   }
 }
 
-async function fetchWebServerAccessToken(): Promise<string | null> {
+async function fetchWebServerAccessToken(forceRefresh = false): Promise<string | null> {
   if (typeof fetch !== "function" || typeof window === "undefined") return null;
   try {
-    const res = await fetch("/api/oauth/google/token", { method: "POST" });
+    const res = await fetch("/api/oauth/google/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ forceRefresh }),
+    });
     if (res.status === 401 || res.status === 400) {
       const body = (await res.json().catch(() => null)) as { error?: string } | null;
       const errMsg = String(body?.error ?? "").toLowerCase();
@@ -135,7 +139,7 @@ export async function runDriveOpWithRefresh<T>(
     if (!forceRefresh && existing) {
       return existing;
     }
-    const webToken = await fetchWebServerAccessToken();
+    const webToken = await fetchWebServerAccessToken(forceRefresh);
     if (webToken) {
       set({ gdriveAccessToken: webToken });
       return webToken;

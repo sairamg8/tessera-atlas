@@ -376,6 +376,6 @@ test("Item 11: focus overlay gate, permission recheck, break race guard, and neu
   assert.ok(globalSettings.includes("exactAlarm: null"));
   assert.ok(globalSettings.includes("batteryExempt: null"));
 
-  const nativeVault = read("packages/loreweft-app/src/lib/nativeVault.ts");
+  const nativeVault = read("packages/loreweft-app/src/lib/nativeVaultCore.ts");
   assert.ok(nativeVault.includes("w.TesseraAndroid || w.LoreweftAndroid"));
 });

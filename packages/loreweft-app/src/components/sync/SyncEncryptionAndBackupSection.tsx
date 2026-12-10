@@ -2,7 +2,7 @@ import type { RefObject } from "react";
 import { CloudDownload, CloudUpload, Download, Lock, Upload } from "lucide-react";
 
 interface SyncEncryptionAndBackupSectionProps {
-  nativeRuntime: boolean;
+  showManualTokenInput: boolean;
   autoSyncEnabled: boolean;
   passphrase: string;
   token: string;
@@ -22,7 +22,7 @@ interface SyncEncryptionAndBackupSectionProps {
 }
 
 export function SyncEncryptionAndBackupSection({
-  nativeRuntime,
+  showManualTokenInput,
   autoSyncEnabled,
   passphrase,
   token,
@@ -112,7 +112,7 @@ export function SyncEncryptionAndBackupSection({
           </span>
         </label>
 
-        {!nativeRuntime && (
+        {showManualTokenInput && (
           <label style={{ display: "grid", gap: 5, fontSize: "var(--text-meta)" }}>
             <span style={{ color: "var(--text-secondary)", fontWeight: 500 }}>
               Google Drive OAuth Access Token

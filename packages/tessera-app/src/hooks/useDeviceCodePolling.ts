@@ -37,21 +37,21 @@ export function useDeviceCodePolling({
     let intervalMs = Math.max(4000, pendingDeviceAuth.intervalMs);
     let inFlight = false;
 
-    const pollOnce = async () => {
-      if (cancelled || inFlight) return;
+    const pollOnce = async (): Promise<boolean> => {
+      if (cancelled || inFlight) return !cancelled;
       if (Date.now() >= pendingDeviceAuth.deadline) {
         setPendingDeviceAuth(null);
         showToastRef.current("Google sign-in code expired — please try again.");
-        return;
+        return false;
       }
       inFlight = true;
       try {
         const pollRes = await pollDeviceCodeToken(pendingDeviceAuth.deviceCode);
-        if (cancelled) return;
-        if (pollRes.status === "pending") return;
+        if (cancelled) return false;
+        if (pollRes.status === "pending") return true;
         if (pollRes.status === "slow_down") {
           intervalMs += 5000;
-          return;
+          return true;
         }
         if (pollRes.status === "authorized" && pollRes.accessToken) {
           oauthTokenRef.current = {
@@ -77,29 +77,34 @@ export function useDeviceCodePolling({
           } else {
             showToastRef.current(`Connected as ${pollRes.email ?? "Google User"}! Click Sync Now to sync.`);
           }
-          return;
+          return false;
         }
         setPendingDeviceAuth(null);
         showToastRef.current(pollRes.error || "Google sign-in failed");
+        return false;
       } catch (err) {
         if (!(err instanceof TypeError)) {
           setPendingDeviceAuth(null);
           const msg = typeof err === "string" ? err : err instanceof Error ? err.message : "Google sign-in failed";
           showToastRef.current(msg || "Google sign-in failed");
+          return false;
         }
         // Keep polling across transient WebView/background network glitches (TypeError)
+        return true;
       } finally {
         inFlight = false;
       }
     };
 
-    pollDeviceOnceRef.current = pollOnce;
+    pollDeviceOnceRef.current = async () => {
+      await pollOnce();
+    };
 
     const scheduleNext = () => {
       if (cancelled) return;
       timerId = window.setTimeout(async () => {
-        await pollOnce();
-        scheduleNext();
+        const keepPolling = await pollOnce();
+        if (keepPolling) scheduleNext();
       }, intervalMs);
     };
     scheduleNext();

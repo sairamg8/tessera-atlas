@@ -130,7 +130,11 @@ export function refreshLocalOAuthTokenWithStatus(forceRefresh = false): Promise<
       }
     }
     try {
-      const res = await fetch("/api/oauth/google/token", { method: "POST" });
+      const res = await fetch("/api/oauth/google/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ forceRefresh }),
+      });
       if (!res.ok) {
         let errMsg = `HTTP ${res.status}`;
         try {

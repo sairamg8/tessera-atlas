@@ -4,10 +4,12 @@ import type { EncryptedEnvelope } from "../../lib/gdriveSync";
 import {
   copyTextWithNativeFallback,
   disconnectDesktopGoogleDrive,
+  getDesktopGoogleAccessToken,
   getDesktopGoogleOAuthStatus,
+  getWebGoogleOAuthStatus,
   isAndroidTauriRuntime,
   isDesktopRuntime,
-  openAndroidExternalUrl,
+  openOAuthExternalUrl,
   pollDeviceGoogleSignIn,
   saveDesktopGoogleOAuthConfig,
   signInDesktopGoogleDrive,
@@ -45,6 +47,7 @@ export function useSyncModalController(open: boolean, onClose: () => void) {
   const [passphrase, setPassphrase] = useState(vaultPassphrase);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [webOAuthSupported, setWebOAuthSupported] = useState(false);
   const [oauthStatus, setOauthStatus] = useState<GoogleOAuthStatusDto | null>(null);
   const [showAdvancedOAuth, setShowAdvancedOAuth] = useState(false);
   const [clientIdInput, setClientIdInput] = useState("");
@@ -80,6 +83,7 @@ export function useSyncModalController(open: boolean, onClose: () => void) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const passphraseRef = useRef(passphrase);
   passphraseRef.current = passphrase;
+  const pollNowRef = useRef<(() => Promise<void>) | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -109,14 +113,34 @@ export function useSyncModalController(open: boolean, onClose: () => void) {
       setBusy(false);
       return;
     }
-    if (!nativeRuntime) return;
-    getDesktopGoogleOAuthStatus()
-      .then((status) => {
+    if (nativeRuntime) {
+      getDesktopGoogleOAuthStatus()
+        .then((status) => {
+          setOauthStatus(status);
+          setShowAdvancedOAuth(false);
+        })
+        .catch(() => {});
+      return;
+    }
+    getWebGoogleOAuthStatus()
+      .then(async (status) => {
+        setWebOAuthSupported(Boolean(status));
         setOauthStatus(status);
         setShowAdvancedOAuth(false);
+        if (status?.connected && !gdriveAccessToken.trim()) {
+          try {
+            const tok = await getDesktopGoogleAccessToken();
+            setToken(tok);
+            configureSyncCredentials(tok, passphraseRef.current);
+          } catch {
+            // Ignore transient refresh failure on modal open
+          }
+        }
       })
-      .catch(() => {});
-  }, [open, nativeRuntime]);
+      .catch(() => {
+        setWebOAuthSupported(false);
+      });
+  }, [open, nativeRuntime, gdriveAccessToken, configureSyncCredentials]);
 
   const formatCombinedSyncFeedback = (
     kRes: { ok: boolean; message: string; skipped?: boolean },
@@ -146,9 +170,12 @@ export function useSyncModalController(open: boolean, onClose: () => void) {
     };
   };
 
-  // Automatic polling for Google Device Flow (Android), persisting even across modal dismiss or foreground return
+  // Automatic polling for Google Device Flow (Desktop, Android, and Web), persisting across modal dismiss or foreground return
   useEffect(() => {
-    if (!deviceFlow) return;
+    if (!deviceFlow) {
+      pollNowRef.current = null;
+      return;
+    }
     let cancelled = false;
     let intervalMs = Math.max(3000, deviceFlow.interval * 1000);
     let timerId: ReturnType<typeof setTimeout> | null = null;
@@ -177,13 +204,15 @@ export function useSyncModalController(open: boolean, onClose: () => void) {
           setToken(res.accessToken);
           configureSyncCredentials(res.accessToken, passphraseRef.current);
           persistDeviceFlow(null);
-          const status = await getDesktopGoogleOAuthStatus();
-          setOauthStatus(status);
+          const status = nativeRuntime
+            ? await getDesktopGoogleOAuthStatus()
+            : await getWebGoogleOAuthStatus();
+          if (status) setOauthStatus(status);
           atlasBus.emit("oauth-changed", {
             source: "loreweft",
             connected: true,
             accessToken: res.accessToken,
-            email: status.email ?? undefined,
+            email: status?.email ?? undefined,
           });
           if (useVaultStore.getState().autoSyncEnabled) {
             setFeedback({ ok: true, text: "Google Drive connected! Automatic sync started." });
@@ -222,6 +251,7 @@ export function useSyncModalController(open: boolean, onClose: () => void) {
       scheduleNext();
     };
 
+    pollNowRef.current = tick;
     const onForeground = () => {
       if (document.visibilityState === "visible") {
         void tick();
@@ -233,32 +263,31 @@ export function useSyncModalController(open: boolean, onClose: () => void) {
     window.addEventListener("focus", onForeground);
     return () => {
       cancelled = true;
+      pollNowRef.current = null;
       if (timerId !== null) clearTimeout(timerId);
       document.removeEventListener("visibilitychange", onForeground);
       window.removeEventListener("focus", onForeground);
     };
-  }, [deviceFlow, configureSyncCredentials, syncWithGoogleDrive]);
+  }, [deviceFlow, nativeRuntime, configureSyncCredentials, syncWithGoogleDrive]);
 
   const refreshOAuthStatus = async () => {
-    if (!nativeRuntime) return;
-    const status = await getDesktopGoogleOAuthStatus();
-    setOauthStatus(status);
+    if (nativeRuntime) {
+      setOauthStatus(await getDesktopGoogleOAuthStatus());
+      return;
+    }
+    if (webOAuthSupported) {
+      const status = await getWebGoogleOAuthStatus();
+      if (status) setOauthStatus(status);
+    }
   };
 
   const handleNativeSignIn = async () => {
     setBusy(true);
     setFeedback(null);
     try {
-      if (androidNative) {
-        const flow = await startDeviceGoogleSignIn();
-        persistDeviceFlow(flow);
-        copyTextWithNativeFallback(flow.userCode);
-        openAndroidExternalUrl(flow.verificationUrl);
-        setFeedback({
-          ok: true,
-          text: `Code ${flow.userCode} copied! Paste it in the Google page that opened.`,
-        });
-      } else {
+      const useLoopbackPkce =
+        nativeRuntime && !androidNative && Boolean(oauthStatus?.supportsLoopbackPkce);
+      if (useLoopbackPkce) {
         setFeedback({ ok: true, text: "Opening Google sign-in in your browser…" });
         const accessToken = await signInDesktopGoogleDrive();
         setToken(accessToken);
@@ -282,12 +311,32 @@ export function useSyncModalController(open: boolean, onClose: () => void) {
         } else {
           setFeedback({ ok: true, text: "Signed in to Google Drive! Click Sync Now when ready to sync." });
         }
+      } else {
+        const flow = await startDeviceGoogleSignIn();
+        persistDeviceFlow(flow);
+        copyTextWithNativeFallback(flow.userCode);
+        setFeedback({
+          ok: true,
+          text: `Code ${flow.userCode} copied! Paste it in the Google page that opened.`,
+        });
+        window.setTimeout(() => {
+          void openOAuthExternalUrl(flow.verificationUrl);
+        }, 250);
       }
     } catch (err) {
       setFeedback({ ok: false, text: err instanceof Error ? err.message : "Google Sign-In failed" });
     } finally {
       setBusy(false);
     }
+  };
+
+  const handleCancelDeviceFlow = () => {
+    persistDeviceFlow(null);
+    setFeedback(null);
+  };
+
+  const handleCheckDeviceFlowNow = () => {
+    void pollNowRef.current?.();
   };
 
   const handleNativeDisconnect = async () => {
@@ -340,15 +389,20 @@ export function useSyncModalController(open: boolean, onClose: () => void) {
       });
       return;
     }
-    configureSyncCredentials(nativeRuntime ? "" : token, cleanPass);
-    if (!nativeRuntime && token.trim().length > 10) {
+    const effectiveToken = nativeRuntime
+      ? ""
+      : webOAuthSupported
+      ? token.trim() || gdriveAccessToken.trim()
+      : token;
+    configureSyncCredentials(effectiveToken, cleanPass);
+    if (!nativeRuntime && effectiveToken.trim().length > 10) {
       atlasBus.emit("oauth-changed", {
         source: "loreweft",
         connected: true,
-        accessToken: token.trim(),
+        accessToken: effectiveToken.trim(),
       });
     }
-    const isConnected = sync.googleConnected || (!nativeRuntime && token.trim().length > 10);
+    const isConnected = sync.googleConnected || (!nativeRuntime && effectiveToken.trim().length > 10);
     if (isConnected && !sync.offline) {
       setBusy(true);
       const [res, tRes] = await Promise.all([
@@ -389,7 +443,10 @@ export function useSyncModalController(open: boolean, onClose: () => void) {
       });
       return;
     }
-    configureSyncCredentials(nativeRuntime ? "" : token, cleanPass);
+    configureSyncCredentials(
+      nativeRuntime ? "" : webOAuthSupported ? token.trim() || gdriveAccessToken.trim() : token,
+      cleanPass
+    );
     setBusy(true);
     setFeedback(null);
     const [res, tRes] = await Promise.all([pushToGoogleDrive(), atlasBus.syncTessera()]);
@@ -410,7 +467,10 @@ export function useSyncModalController(open: boolean, onClose: () => void) {
       });
       return;
     }
-    configureSyncCredentials(nativeRuntime ? "" : token, cleanPass);
+    configureSyncCredentials(
+      nativeRuntime ? "" : webOAuthSupported ? token.trim() || gdriveAccessToken.trim() : token,
+      cleanPass
+    );
     setBusy(true);
     setFeedback(null);
     const [res, tRes] = await Promise.all([pullFromGoogleDrive(), atlasBus.syncTessera()]);
@@ -485,6 +545,7 @@ export function useSyncModalController(open: boolean, onClose: () => void) {
     activeWs,
     attachmentCount: attachments.length,
     nativeRuntime,
+    webOAuthSupported,
     autoSyncEnabled,
     sync,
     setAutoSyncEnabled,
@@ -506,6 +567,8 @@ export function useSyncModalController(open: boolean, onClose: () => void) {
     fileInputRef,
     handleNativeSignIn,
     handleNativeDisconnect,
+    handleCancelDeviceFlow,
+    handleCheckDeviceFlowNow,
     handleSaveClientConfig,
     saveCreds,
     handleRemovePassword,
