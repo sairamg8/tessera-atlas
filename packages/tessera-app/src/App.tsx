@@ -283,7 +283,7 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
     moreSheetOpen, setMoreSheetOpen,
     zenTarget, attemptCloseZen,
     activeView: prefs.view,
-    onReturnToTodos: () => setPrefs((p) => ({ ...p, view: "todos" }))
+    onReturnToTodos: () => setPrefs((p) => ({ ...p, view: "tasks", tasksMode: "todos" }))
   });
 
   useEffect(() => {
@@ -294,28 +294,51 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
     });
   }, [setCmdOpen]);
 
+  const nativeFocusHandlersRef = useRef({
+    activeFocusItem,
+    handleCompleteFocus,
+    handleContinueOvertime,
+    handleStartFocus,
+    stopAllAlarms
+  });
+  nativeFocusHandlersRef.current = {
+    activeFocusItem,
+    handleCompleteFocus,
+    handleContinueOvertime,
+    handleStartFocus,
+    stopAllAlarms
+  };
+
   useEffect(() => {
     const onNotifTap = () => {
       setDismissedCompletionKey(null);
     };
     window.addEventListener("tessera:notification-tapped", onNotifTap);
-    const win = window as unknown as { __tesseraOnNativeFocusAction?: (action: string) => void };
-    win.__tesseraOnNativeFocusAction = (action: string) => {
-      stopAllAlarms();
+    const win = window as unknown as {
+      __tesseraOnNativeFocusAction?: (action: string) => void;
+      TesseraAndroid?: { consumePendingFocusAction?: () => string | null };
+    };
+    const dispatchNativeAction = (action: string) => {
+      const h = nativeFocusHandlersRef.current;
+      h.stopAllAlarms();
       if (action === "toggle_pause") {
-        const cur = activeFocusItem;
-        if (cur) void handleStartFocus(cur);
+        if (h.activeFocusItem) void h.handleStartFocus(h.activeFocusItem);
       } else if (action === "continue_ot") {
-        handleContinueOvertime();
+        h.handleContinueOvertime();
       } else if (action === "complete") {
-        handleCompleteFocus();
+        h.handleCompleteFocus();
       }
     };
+    win.__tesseraOnNativeFocusAction = dispatchNativeAction;
+    if (storageHydrated) {
+      const pendingAction = win.TesseraAndroid?.consumePendingFocusAction?.();
+      if (pendingAction) dispatchNativeAction(pendingAction);
+    }
     return () => {
       window.removeEventListener("tessera:notification-tapped", onNotifTap);
       if (win.__tesseraOnNativeFocusAction) delete win.__tesseraOnNativeFocusAction;
     };
-  }, [activeFocusItem, handleCompleteFocus, handleContinueOvertime, handleStartFocus, stopAllAlarms]);
+  }, [storageHydrated]);
 
   const dayKey = useLocalDayKey();
   const lastAutoCarrySigRef = useRef<string>("");
@@ -443,10 +466,10 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
       {androidUi && !zenTarget && (
         <>
           <AndroidFab
-            visible={prefs.view === "todos" || prefs.view === "table" || prefs.view === "board"}
-            label={prefs.view === "board" ? "New Card" : "New Note"}
+            visible={prefs.view === "tasks"}
+            label={prefs.view === "tasks" && (prefs.tasksMode ?? "todos") === "board" ? "New Card" : "New Note"}
             onClick={() => {
-              if (prefs.view === "board") {
+              if (prefs.view === "tasks" && (prefs.tasksMode ?? "todos") === "board") {
                 const visibleTabs = boardTabs.filter((t) => !t.deletedAt);
                 const activeTab = visibleTabs.find((t) => t.id === (prefs.activeBoardTabId ?? visibleTabs[0]?.id)) ?? visibleTabs[0];
                 const colKey = activeTab?.columns.some((c) => c.key === activeBoardColRef.current)
@@ -514,6 +537,7 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
 
       <FocusCompleteModal
         open={Boolean(focusCompleteOpen && activeFocusItem)}
+        androidUi={androidUi}
         activeFocus={activeFocus}
         item={activeFocusItem}
         upNextItems={upNextTodayItems}
@@ -585,14 +609,16 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
         onClose={() => setCmdOpen(false)}
         onSelectItem={(item) => void openItemInZen(item.id)}
         onCreateDraft={() => void openNewDraftInZen({ status: "todo", vitality: "spark" })}
-        onSetView={(view) => setPrefs((p) => ({ ...p, view }))}
+        onSetView={(view, tasksMode) =>
+          setPrefs((p) => ({ ...p, view, ...(tasksMode ? { tasksMode } : {}) }))
+        }
         onToggleControls={() => setPrefs((p) => ({ ...p, controlsHidden: !p.controlsHidden }))}
         onOpenSync={() => atlasBus.emit("open-sync")}
         onOpenTones={() => setTonesOpen(true)}
         onOpenGlobalSettings={() => atlasBus.emit("open-global-settings")}
       />
 
-      <AppDialogModal config={dialogConfig} onClose={() => closeDialog(null)} onConfirm={(r) => closeDialog(r)} />
+      <AppDialogModal config={dialogConfig} androidUi={androidUi} onClose={() => closeDialog(null)} onConfirm={(r) => closeDialog(r)} />
 
       {remoteCompletionNotice && (
         <div

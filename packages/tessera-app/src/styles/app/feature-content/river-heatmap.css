@@ -181,3 +181,8 @@ button.river-heatmap-cell.is-selected {
   border-color: var(--accent-primary);
   transform: scale(1.16);
 }
+.river-heatmap-cell.is-blank {
+  background: transparent;
+  border-color: transparent;
+  pointer-events: none;
+}

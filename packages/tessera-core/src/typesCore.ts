@@ -4,7 +4,8 @@ import { type TesseraSnapshot } from "./typesModel.ts";
 export const ALL_WORKSPACES_ID = "all" as const;
 
 export type ThemeMode = "warm" | "obsidian";
-export type ViewLens = "todos" | "table" | "board" | "desk" | "whiteboard" | "constellation" | "river" | "settings";
+export type TasksSubView = "todos" | "table" | "board";
+export type ViewLens = "tasks" | "desk" | "whiteboard" | "constellation" | "river" | "settings";
 export type TimeFilter = "all" | "today" | "this_week" | "last_week" | "this_month" | "this_year";
 
 export type CardType = "note" | "checklist" | "quote" | "code" | "sketch";

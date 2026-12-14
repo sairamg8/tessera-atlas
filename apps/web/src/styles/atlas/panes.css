@@ -15,7 +15,7 @@
   z-index: 1000;
 }
 .atlas-shell .atlas-scope-tessera.atlas-focus-portal-host {
-  z-index: 95;
+  z-index: auto;
 }
 
 .atlas-shell-modal-host {

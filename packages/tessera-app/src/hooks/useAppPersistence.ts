@@ -80,12 +80,19 @@ export function useAppPersistence(deps: AppPersistenceDependencies) {
     if (!storageHydrated && prefs !== mountPrefsRef.current) {
       prefsDirtyBeforeHydrationRef.current = true;
     }
-    const scopeTarget = (document.querySelector(".atlas-scope-tessera") as HTMLElement | null) ?? document.documentElement;
+    const scopeTargets = document.querySelectorAll<HTMLElement>(".atlas-scope-tessera");
     applyAtlasTheme(normalizeAtlasTheme(prefs.theme));
     const densityScale = prefs.uiDensity === "compact" ? "0.94" : prefs.uiDensity === "large" ? "1.15" : "1";
     const docFontSize = Math.max(13, Math.min(22, Math.round(prefs.docFontSize ?? 16)));
-    scopeTarget.style.setProperty("--ui-density", densityScale);
-    scopeTarget.style.setProperty("--doc-font-size", `${docFontSize}px`);
+    if (scopeTargets.length > 0) {
+      scopeTargets.forEach((el) => {
+        el.style.setProperty("--ui-density", densityScale);
+        el.style.setProperty("--doc-font-size", `${docFontSize}px`);
+      });
+    } else {
+      document.documentElement.style.setProperty("--ui-density", densityScale);
+      document.documentElement.style.setProperty("--doc-font-size", `${docFontSize}px`);
+    }
     if (storageHydrated) {
       try {
         localStorage.setItem(ATLAS_THEME_STORAGE_KEY, prefs.theme);
@@ -140,8 +147,12 @@ export function useAppPersistence(deps: AppPersistenceDependencies) {
     let active = true;
     const applyScale = (scale: number) => {
       if (!active || !Number.isFinite(scale) || scale <= 0) return;
-      const scopeTarget = (document.querySelector(".atlas-scope-tessera") as HTMLElement | null) ?? document.documentElement;
-      scopeTarget.style.setProperty("--os-font-scale", scale.toFixed(3));
+      const scopeTargets = document.querySelectorAll<HTMLElement>(".atlas-scope-tessera");
+      if (scopeTargets.length > 0) {
+        scopeTargets.forEach((el) => el.style.setProperty("--os-font-scale", scale.toFixed(3)));
+      } else {
+        document.documentElement.style.setProperty("--os-font-scale", scale.toFixed(3));
+      }
     };
     const syncOsScale = async () => {
       const scale = await getAndroidOsFontScale();
@@ -338,6 +349,10 @@ export function useAppPersistence(deps: AppPersistenceDependencies) {
         const curFocus = activeFocusRef.current;
         if (curFocus && !nextSnap.items.some((it) => it.id === curFocus.itemId && !it.deletedAt)) {
           const nextFocus = loadActiveFocus();
+          activeFocusUpdatedAtRef.current = loadActiveFocusUpdatedAt(activeFocusUpdatedAtRef.current);
+          lastSeenFocusSigRef.current = nextFocus
+            ? `${nextFocus.itemId}:${nextFocus.running}:${nextFocus.plannedSec}:${nextFocus.interruptions.length}:${Boolean(nextFocus.completedSoundPlayed)}`
+            : "none";
           lastRemoteFocusRef.current = nextFocus;
           setActiveFocus(nextFocus);
         }

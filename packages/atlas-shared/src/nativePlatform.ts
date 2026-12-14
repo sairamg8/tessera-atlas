@@ -26,7 +26,8 @@ export interface TesseraAndroidBridge {
     alarmVolume: number,
     alarmPreset: string,
     overtimeNudge15m: boolean,
-    isOvertime: boolean
+    isOvertime: boolean,
+    overtimeSec?: number
   ) => boolean;
   clearFocusNotification?: () => void;
   dismissFocusAlarm?: () => void;

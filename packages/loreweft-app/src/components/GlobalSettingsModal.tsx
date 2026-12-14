@@ -127,7 +127,23 @@ export function GlobalSettingsModal({
   }, [isAndroidRuntime]);
 
   useEffect(() => {
-    if (!open || !isAndroidRuntime) return;
+    const offFocusAct = atlasBus.on("focus-activity-setting-changed", ({ showOnTable }) =>
+      setShowTableFocusActivity(showOnTable)
+    );
+    const offCarry = atlasBus.on("todos-carryover-setting-changed", ({ enabled }) =>
+      setAutoCarryTodos(enabled)
+    );
+    return () => {
+      offFocusAct();
+      offCarry();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    setShowTableFocusActivity(readBoolStorage(TABLE_FOCUS_ACTIVITY_KEY, true));
+    setAutoCarryTodos(readBoolStorage(AUTO_CARRY_TODOS_KEY, true));
+    if (!isAndroidRuntime) return;
     refreshAndroidPerms();
     const onFocus = () => {
       if (document.visibilityState === "visible") {
@@ -135,12 +151,6 @@ export function GlobalSettingsModal({
       }
     };
     const onBubbleSync = () => setBubbleEnabled(readBubbleEnabled());
-    const offFocusAct = atlasBus.on("focus-activity-setting-changed", ({ showOnTable }) =>
-      setShowTableFocusActivity(showOnTable)
-    );
-    const offCarry = atlasBus.on("todos-carryover-setting-changed", ({ enabled }) =>
-      setAutoCarryTodos(enabled)
-    );
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onFocus);
     const offBubble = atlasBus.on("bubble-setting-changed", onBubbleSync);
@@ -148,8 +158,6 @@ export function GlobalSettingsModal({
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onFocus);
       offBubble();
-      offFocusAct();
-      offCarry();
     };
   }, [open, isAndroidRuntime, refreshAndroidPerms]);
 

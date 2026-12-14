@@ -116,14 +116,16 @@ export function useZenDraftActions({
         safeDueDate = safeDueDate === null ? null : sanitizeDueDate(safeDueDate, { minIso: todayIso }) ?? todayIso;
         safeCarriedFrom = null;
       } else if (draftChanges.dueDate !== undefined) {
-        if (safeDueDate === null || safeDueDate > todayIso) {
-          safeDueDate = safeDueDate === null ? null : sanitizeDueDate(safeDueDate);
+        const sanitized = sanitizeDueDate(safeDueDate);
+        if (sanitized === null) {
+          safeDueDate = null;
           safeCarriedFrom = null;
-        } else if (merged.status !== "done" && safeDueDate < todayIso) {
+        } else if (merged.status !== "done" && sanitized < todayIso) {
           safeDueDate = todayIso;
           safeCarriedFrom = null;
         } else {
-          safeDueDate = sanitizeDueDate(safeDueDate);
+          safeDueDate = sanitized;
+          if (sanitized >= todayIso) safeCarriedFrom = null;
         }
       }
       let saved = { ...merged, title: safeTitle, estimatedMin: safeEst, dueDate: safeDueDate, carriedFromDate: safeCarriedFrom, updatedAt: now } as TesseraItem;

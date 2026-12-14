@@ -61,7 +61,11 @@ class MainActivity : TauriActivity() {
     }
   }
 
+  @Volatile
+  private var pendingNotificationTap = false
+
   override fun onCreate(savedInstanceState: Bundle?) {
+    TesseraFocusService.mainActivityAlive = true
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
 
@@ -266,6 +270,7 @@ class MainActivity : TauriActivity() {
   }
 
   override fun onDestroy() {
+    TesseraFocusService.mainActivityAlive = false
     focusEventReceiver?.let {
       try {
         unregisterReceiver(it)
@@ -315,6 +320,7 @@ class MainActivity : TauriActivity() {
   private fun handleNotificationLaunchIntent(intent: Intent?) {
     if (intent != null && intent.getBooleanExtra(TesseraFocusService.EXTRA_FROM_NOTIFICATION, false)) {
       intent.removeExtra(TesseraFocusService.EXTRA_FROM_NOTIFICATION)
+      pendingNotificationTap = true
       silenceRingingAlarm()
       attachedWebView?.post {
         attachedWebView?.evaluateJavascript(
@@ -634,6 +640,23 @@ class MainActivity : TauriActivity() {
   }
 
   inner class TesseraAndroidBridge {
+    @JavascriptInterface
+    fun consumePendingNotificationTap(): Boolean {
+      val wasPending = pendingNotificationTap
+      pendingNotificationTap = false
+      return wasPending
+    }
+
+    @JavascriptInterface
+    fun consumePendingFocusAction(): String? {
+      val prefs = getSharedPreferences(TesseraFocusService.TIMER_PREFS, Context.MODE_PRIVATE)
+      val action = prefs.getString("pending_native_control_action", null)
+      if (!action.isNullOrEmpty()) {
+        prefs.edit().remove("pending_native_control_action").apply()
+      }
+      return action
+    }
+
     @JavascriptInterface
     fun updateFocusNotification(
       running: Boolean,

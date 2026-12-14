@@ -73,6 +73,11 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.river-date-session-deleted {
+  flex-shrink: 0;
+  font-size: var(--text-micro);
+  color: var(--text-muted);
+}
 .river-date-session-meta {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;

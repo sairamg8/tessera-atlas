@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { PRIORITY_FOLDERS, type CardType, type TaskPriority, type TaskStatus, type Workspace } from "@tessera/core";
 import { AutoStartTogglePill } from "./AutoStartTogglePill";
 
@@ -35,6 +36,11 @@ export function DesktopQuickAddRow(props: DesktopQuickAddRowProps) {
     newEstMin, setNewEstMin, newDueDate, setNewDueDate, todayIso, newTags, setNewTags,
     autoStart, hasActiveFocus, onToggleAutoStart, statusOptions, submitInline
   } = props;
+  const safeDue = newDueDate >= todayIso ? newDueDate : todayIso;
+  const [dueDraft, setDueDraft] = useState(safeDue);
+  useEffect(() => {
+    setDueDraft(safeDue);
+  }, [safeDue]);
   return (
               <tr className="jira-inline-row">
                 <td><span className="key-badge">NEW</span></td>
@@ -126,10 +132,17 @@ export function DesktopQuickAddRow(props: DesktopQuickAddRowProps) {
                       aria-label="Quick-add due date"
                       className="inline-field"
                       style={{ width: 128 }}
-                      value={newDueDate >= todayIso ? newDueDate : todayIso}
+                      value={dueDraft}
                       onChange={(e) => {
                         const val = e.target.value;
-                        setNewDueDate(!val || val < todayIso ? todayIso : val);
+                        setDueDraft(val);
+                        if (val >= todayIso) setNewDueDate(val);
+                      }}
+                      onBlur={() => {
+                        if (!dueDraft || dueDraft < todayIso) {
+                          setDueDraft(safeDue);
+                          setNewDueDate(safeDue);
+                        }
                       }}
                     />
                     <AutoStartTogglePill

@@ -16,7 +16,9 @@ import {
   ALL_WORKSPACES_ID,
   PRIORITY_FOLDERS,
   buildStatusOptions,
-  getTimeBucketLabel
+  getTimeBucketLabel,
+  matchesIsoDate,
+  matchesTimeFilter
 } from "@tessera/core";
 import { DesktopTableRows } from "./DesktopTableRows";
 import { MobileTableCards } from "./MobileTableCards";
@@ -204,7 +206,7 @@ export function TableView({
       if (sortField === "key") return a.key.localeCompare(b.key, undefined, { numeric: true }) * mul;
       if (sortField === "priority") {
         const diff = (PRIO_RANK[a.priority || "medium"] ?? 2) - (PRIO_RANK[b.priority || "medium"] ?? 2);
-        return (diff !== 0 ? diff : b.updatedAt - a.updatedAt) * mul;
+        return diff !== 0 ? diff * mul : b.updatedAt - a.updatedAt;
       }
       if (sortField === "title") return a.title.localeCompare(b.title) * mul;
       if (sortField === "status") {
@@ -213,9 +215,10 @@ export function TableView({
       }
       if (sortField === "vitality") return ((VITALITY_RANK[a.vitality] ?? 9) - (VITALITY_RANK[b.vitality] ?? 9)) * mul;
       if (sortField === "dueDate") {
-        const ad = a.dueDate ?? "9999-99-99";
-        const bd = b.dueDate ?? "9999-99-99";
-        return ad.localeCompare(bd) * mul;
+        if (!a.dueDate && !b.dueDate) return b.updatedAt - a.updatedAt;
+        if (!a.dueDate) return 1;
+        if (!b.dueDate) return -1;
+        return a.dueDate.localeCompare(b.dueDate) * mul;
       }
       return (a.updatedAt - b.updatedAt) * mul;
     };
@@ -285,9 +288,19 @@ export function TableView({
         .filter(Boolean)
     }, { autoStart: effectiveAutoStart });
 
+    const qLower = search.trim().toLowerCase();
     const hiddenByPriority = priorityFilter !== "all" && priorityFilter !== newPriority;
-    const hiddenBySearch = search.trim().length > 0 && !title.toLowerCase().includes(search.trim().toLowerCase());
-    const hiddenByDate = Boolean(selectedDateIso && selectedDateIso !== chosenDue) || (timeFilter === "today" && chosenDue !== todayIso) || timeFilter === "last_week";
+    const hiddenBySearch =
+      qLower.length > 0 &&
+      !(
+        created.key.toLowerCase().includes(qLower) ||
+        created.title.toLowerCase().includes(qLower) ||
+        created.body.toLowerCase().includes(qLower) ||
+        created.tags.some((t) => t.toLowerCase().includes(qLower))
+      );
+    const hiddenByDate = selectedDateIso
+      ? !matchesIsoDate(created, selectedDateIso)
+      : !matchesTimeFilter(created, timeFilter ?? "all");
     if ((hiddenByPriority || hiddenBySearch || hiddenByDate) && onShowToast) {
       onShowToast(`Added ${created.key} (hidden by active filter)`, {
         actionLabel: "Show All",

@@ -24,13 +24,16 @@ import {
   requestAndroidOverlayPermission
 } from "../services/storage";
 import type { DialogConfig, DialogResult } from "./modalTypes";
+import { FocusPortal } from "./focusPortal";
 
 export function AppDialogModal({
   config,
+  androidUi = false,
   onClose,
   onConfirm
 }: {
   config: DialogConfig | null;
+  androidUi?: boolean;
   onClose: () => void;
   onConfirm: (result: DialogResult) => void;
 }) {
@@ -97,7 +100,8 @@ export function AppDialogModal({
   };
 
   return (
-    <div className="modal-backdrop app-dialog-backdrop" onClick={onClose}>
+    <FocusPortal androidUi={androidUi}>
+      <div className="modal-backdrop app-dialog-backdrop" onClick={onClose}>
       <div
         ref={cardRef}
         className="modal-card"
@@ -192,5 +196,6 @@ export function AppDialogModal({
         </div>
       </div>
     </div>
+    </FocusPortal>
   );
 }

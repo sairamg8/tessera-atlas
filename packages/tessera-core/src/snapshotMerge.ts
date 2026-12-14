@@ -119,7 +119,7 @@ export function dedupeTaskKeys(
     const nextKey = `TES-${++maxKeyNum}`;
     claimedKeys.add(nextKey);
     renamedKeyById.set(it.id, nextKey);
-    renumberedById.set(it.id, { ...it, key: nextKey });
+    renumberedById.set(it.id, { ...it, key: nextKey, updatedAt: (it.updatedAt ?? 0) + 1 });
   }
 
   if (renamedKeyById.size === 0) {
@@ -131,11 +131,11 @@ export function dedupeTaskKeys(
     whiteboards: whiteboards.map((wb) => {
       if (!wb.taskId) return wb;
       const newKey = renamedKeyById.get(wb.taskId);
-      return newKey ? { ...wb, taskKey: newKey } : wb;
+      return newKey ? { ...wb, taskKey: newKey, updatedAt: (wb.updatedAt ?? 0) + 1 } : wb;
     }),
     sessions: sessions.map((s) => {
       const newKey = renamedKeyById.get(s.itemId);
-      return newKey ? { ...s, itemKey: newKey } : s;
+      return newKey ? { ...s, itemKey: newKey, updatedAt: (s.updatedAt ?? 0) + 1 } : s;
     })
   };
 }

@@ -214,6 +214,8 @@ final class FocusBubbleController {
 
         bubbleView = container;
         updateTimerText();
+        container.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
+        clampBubblePosition(bubbleParams.x, bubbleParams.y, container.getMeasuredWidth(), container.getMeasuredHeight());
         try {
             windowManager.addView(bubbleView, bubbleParams);
             startTicker();

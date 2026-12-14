@@ -87,6 +87,13 @@ export function dispatchAtlasBack(
     handlers.closePalette();
     return true;
   }
+  if (
+    typeof document !== "undefined" &&
+    document.querySelector(".atlas-focus-portal-host :is(.app-dialog-backdrop, .focus-complete-backdrop, .android-sheet-backdrop, .focus-popover-backdrop)") &&
+    handlers.handleTesseraBack?.()
+  ) {
+    return true;
+  }
   if (state.mode === "action" && handlers.handleTesseraBack?.()) {
     return true;
   }

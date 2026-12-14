@@ -91,7 +91,7 @@ export function useAndroidBackHandler({
           document.body.click();
           return true;
         }
-        if (activeView && activeView !== "todos" && onReturnToTodos) {
+        if (activeView && activeView !== "tasks" && onReturnToTodos) {
           onReturnToTodos();
           return true;
         }

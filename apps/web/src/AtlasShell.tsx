@@ -160,11 +160,17 @@ export function AtlasShell() {
   }, [switchMode]);
 
   useEffect(() => {
-    const win = window as unknown as { __tesseraOnNotificationTap?: () => void };
+    const win = window as unknown as {
+      __tesseraOnNotificationTap?: () => void;
+      TesseraAndroid?: { consumePendingNotificationTap?: () => boolean };
+    };
     win.__tesseraOnNotificationTap = () => {
       switchMode("action");
       window.dispatchEvent(new Event("tessera:notification-tapped"));
     };
+    if (win.TesseraAndroid?.consumePendingNotificationTap?.()) {
+      win.__tesseraOnNotificationTap();
+    }
     return () => {
       if (win.__tesseraOnNotificationTap) delete win.__tesseraOnNotificationTap;
     };
@@ -183,24 +189,37 @@ export function AtlasShell() {
       }
       return el.isContentEditable;
     };
-    let baselineHeight = window.innerHeight;
+    let portraitBase = window.innerHeight >= window.innerWidth ? window.innerHeight : 0;
+    let landscapeBase = window.innerWidth > window.innerHeight ? window.innerHeight : 0;
     const syncImeClass = () => {
       if ("__TAURI_INTERNALS__" in window && /android/i.test(navigator.userAgent)) return;
       const vv = window.visualViewport;
-      if (!vv) return;
-      if (vv.height > baselineHeight) baselineHeight = vv.height;
-      const shrunk = vv.height < baselineHeight * 0.78 && vv.height < window.innerHeight * 0.85;
+      const scale = vv?.scale ?? 1;
+      const isLandscape = window.innerWidth > window.innerHeight;
+      const effectiveH = Math.min(vv ? vv.height : window.innerHeight, window.innerHeight);
+      if (scale <= 1.05) {
+        if (isLandscape) {
+          if (effectiveH > landscapeBase) landscapeBase = effectiveH;
+        } else if (effectiveH > portraitBase) {
+          portraitBase = effectiveH;
+        }
+      }
+      const baseline = isLandscape ? landscapeBase : portraitBase;
+      const shrunk = baseline > 0 && scale <= 1.05 && effectiveH < baseline * 0.78;
       const open = shrunk && isEditable(document.activeElement);
       document.documentElement.classList.toggle("atlas-ime-open", open);
     };
     const onFocusOut = () => window.setTimeout(syncImeClass, 60);
     window.visualViewport?.addEventListener("resize", syncImeClass);
+    window.addEventListener("resize", syncImeClass);
     document.addEventListener("focusin", syncImeClass);
     document.addEventListener("focusout", onFocusOut);
     return () => {
       window.visualViewport?.removeEventListener("resize", syncImeClass);
+      window.removeEventListener("resize", syncImeClass);
       document.removeEventListener("focusin", syncImeClass);
       document.removeEventListener("focusout", onFocusOut);
+      document.documentElement.classList.remove("atlas-ime-open");
     };
   }, []);
 
@@ -535,7 +554,7 @@ export function AtlasShell() {
         onFocusCapture={() => setActiveSplitPane("knowledge")}
       />
 
-      <div className="atlas-scope-tessera atlas-modal-host atlas-focus-portal-host" />
+      <div className="atlas-scope-tessera atlas-focus-portal-host" />
 
       <div className="atlas-scope-loreweft atlas-modal-host">
         <GlobalSettingsModal

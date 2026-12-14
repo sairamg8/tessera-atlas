@@ -124,7 +124,7 @@ export function DesktopTableRows({ grouped, empty, colSpan, isAllWs, wsMap, clMa
                         </td>
                         <td style={{ whiteSpace: "nowrap" }}>
                           {(() => {
-                            const dueMeta = formatDueDateLabel(item.dueDate);
+                            const dueMeta = formatDueDateLabel(item.dueDate, { completed: item.status === "done" });
                             const isOverdue = dueMeta.tone === "overdue" && item.status !== "done";
                             return (
                               <>

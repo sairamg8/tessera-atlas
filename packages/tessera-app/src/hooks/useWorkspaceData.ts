@@ -3,7 +3,7 @@ import type { AppPreferences, TesseraSnapshot, TimeFilter } from "@tessera/core"
 import {
   ALL_WORKSPACES_ID,
   getOverdueItems,
-  getQualifyingSessionIsoDate,
+  getSessionMinutesOnDate,
   matchesIsoDate,
   matchesTimeFilter,
   normalizeIsoDate
@@ -32,8 +32,11 @@ export function useWorkspaceData(snapshot: TesseraSnapshot, prefs: AppPreference
 
   const overdueItems = useMemo(() => getOverdueItems(workspaceItems), [workspaceItems, dayKey]);
 
+  const tasksMode = prefs.tasksMode ?? "todos";
   const activeDateIso =
-    prefs.view === "table" || prefs.view === "board" || prefs.view === "river" || prefs.view === "constellation"
+    (prefs.view === "tasks" && (tasksMode === "table" || tasksMode === "board")) ||
+    prefs.view === "river" ||
+    prefs.view === "constellation"
       ? normalizeIsoDate(prefs.selectedDateIso, dayKey)
       : null;
 
@@ -41,7 +44,7 @@ export function useWorkspaceData(snapshot: TesseraSnapshot, prefs: AppPreference
     if (!activeDateIso) return null;
     const ids = new Set<string>();
     for (const s of workspaceSessions) {
-      if (getQualifyingSessionIsoDate(s) === activeDateIso) {
+      if (getSessionMinutesOnDate(s, activeDateIso) > 0) {
         ids.add(s.itemId);
       }
     }
@@ -49,7 +52,7 @@ export function useWorkspaceData(snapshot: TesseraSnapshot, prefs: AppPreference
   }, [workspaceSessions, activeDateIso]);
 
   const filteredItems = useMemo(() => {
-    if (prefs.view === "todos") {
+    if (prefs.view === "tasks" && tasksMode === "todos") {
       return workspaceItems;
     }
     if (activeDateIso) {
@@ -66,7 +69,7 @@ export function useWorkspaceData(snapshot: TesseraSnapshot, prefs: AppPreference
       if (!matchesTimeFilter(item, tf)) return false;
       return true;
     });
-  }, [workspaceItems, prefs.view, prefs.deskTimeFilter, prefs.timeFilter, prefs.vitalityFilter, activeDateIso, dateSessionItemIds, dayKey]);
+  }, [workspaceItems, prefs.view, tasksMode, prefs.deskTimeFilter, prefs.timeFilter, prefs.vitalityFilter, activeDateIso, dateSessionItemIds, dayKey]);
 
   return { workspaceItems, workspaceClusters, workspaceSessions, overdueItems, filteredItems, activeDateIso };
 }

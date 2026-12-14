@@ -68,7 +68,7 @@
   padding: calc(14px + env(safe-area-inset-top, 0px)) 14px calc(14px + env(safe-area-inset-bottom, 0px));
 }
 .modal-backdrop.app-dialog-backdrop {
-  z-index: 140;
+  z-index: 1060;
 }
 
 .modal-card {

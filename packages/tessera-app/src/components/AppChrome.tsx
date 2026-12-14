@@ -3,7 +3,6 @@ import { normalizeIsoDate, type AppPreferences, type TesseraItem, type TesseraSn
 import { useLocalDayKey } from "../hooks/useLocalDayKey";
 import {
   CheckSquare,
-  Columns3,
   Eye,
   EyeOff,
   GitBranch,
@@ -11,7 +10,6 @@ import {
   PenTool,
   Search,
   Settings,
-  Table2,
   Waves
 } from "lucide-react";
 import { WorkspaceTabs } from "./WorkspaceTabs";
@@ -57,9 +55,7 @@ export function AppChrome({
     androidUi && (prefs.view === "settings" || prefs.view === "river" || prefs.view === "whiteboard");
   if (hideAndroidStrip) return null;
   const lenses: Array<{ key: ViewLens; label: string; icon: ReactNode }> = [
-    { key: "todos", label: "Todos", icon: <CheckSquare size={14} /> },
-    { key: "table", label: "Table", icon: <Table2 size={14} /> },
-    { key: "board", label: "Board", icon: <Columns3 size={14} /> },
+    { key: "tasks", label: "Tasks", icon: <CheckSquare size={14} /> },
     { key: "desk", label: "Desk", icon: <LayoutGrid size={14} /> },
     { key: "whiteboard", label: "Whiteboard", icon: <PenTool size={14} /> },
     { key: "constellation", label: "Constellation", icon: <GitBranch size={14} /> },
@@ -115,7 +111,11 @@ export function AppChrome({
             activeWorkspaceId={prefs.activeWorkspaceId}
             timeFilter={prefs.timeFilter}
             selectedDateIso={activeDateIso}
-            showTimeRibbon={prefs.view !== "todos" && prefs.view !== "desk" && prefs.view !== "whiteboard" && prefs.view !== "river" && prefs.view !== "settings"}
+            showTimeRibbon={
+              prefs.view === "tasks"
+                ? (prefs.tasksMode ?? "todos") !== "todos"
+                : prefs.view !== "desk" && prefs.view !== "whiteboard" && prefs.view !== "river" && prefs.view !== "settings"
+            }
             filteredCount={filteredCount}
             totalInWorkspace={totalInWorkspace}
             singleWipMode={prefs.singleWipMode !== false}

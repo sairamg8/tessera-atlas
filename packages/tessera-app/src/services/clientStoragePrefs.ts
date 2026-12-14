@@ -23,7 +23,8 @@ export function defaultPreferences(): AppPreferences {
   return {
     activeWorkspaceId: ALL_WORKSPACES_ID,
     theme: "warm",
-    view: "table",
+    view: "tasks",
+    tasksMode: "todos",
     timeFilter: "today",
     selectedDateIso: null,
     deskTimeFilter: "today",
@@ -74,8 +75,18 @@ export function normalizePreferences(
     typeof rawDocSize === "number" && Number.isFinite(rawDocSize)
       ? Math.max(13, Math.min(22, Math.round(rawDocSize)))
       : 16;
-  const validViews = new Set(["todos", "table", "board", "desk", "whiteboard", "constellation", "river", "settings"]);
-  const view = parsed?.view && validViews.has(parsed.view) ? parsed.view : defaults.view;
+  const validViews = new Set(["tasks", "desk", "whiteboard", "constellation", "river", "settings"]);
+  const validTasksModes = new Set(["todos", "table", "board"]);
+  const rawView = parsed?.view as string | undefined;
+  let view: AppPreferences["view"] = defaults.view;
+  let tasksMode: AppPreferences["tasksMode"] =
+    parsed?.tasksMode && validTasksModes.has(parsed.tasksMode) ? parsed.tasksMode : defaults.tasksMode;
+  if (rawView && validTasksModes.has(rawView)) {
+    view = "tasks";
+    tasksMode = rawView as AppPreferences["tasksMode"];
+  } else if (rawView && validViews.has(rawView)) {
+    view = rawView as AppPreferences["view"];
+  }
   let unifiedTheme = parsed?.theme;
   let unifiedShowFocusAct = parsed?.showTableFocusActivity;
   let unifiedCarryForward = parsed?.autoCarryForwardTodos;
@@ -103,6 +114,7 @@ export function normalizePreferences(
     ...(unifiedShowFocusAct !== undefined ? { showTableFocusActivity: unifiedShowFocusAct } : {}),
     ...(unifiedCarryForward !== undefined ? { autoCarryForwardTodos: unifiedCarryForward } : {}),
     view,
+    tasksMode,
     uiDensity,
     docFontSize,
     toneSettings: mergedTone,

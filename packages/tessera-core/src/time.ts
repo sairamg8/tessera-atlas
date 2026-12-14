@@ -83,8 +83,10 @@ export function getOverdueItems(items: TesseraItem[], nowTs: number = Date.now()
 /** Formats a dueDate string into a concise display label and visual tone. */
 export function formatDueDateLabel(
   dueDate: string | null | undefined,
-  nowTs: number = Date.now()
+  nowTsOrOpts: number | { nowTs?: number; completed?: boolean } = Date.now()
 ): { label: string; tone: "overdue" | "today" | "tomorrow" | "upcoming" | "none" } {
+  const nowTs = typeof nowTsOrOpts === "number" ? nowTsOrOpts : (nowTsOrOpts.nowTs ?? Date.now());
+  const completed = typeof nowTsOrOpts === "object" && Boolean(nowTsOrOpts.completed);
   if (!dueDate || !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) {
     return { label: "No date", tone: "none" };
   }
@@ -94,7 +96,7 @@ export function formatDueDateLabel(
   if (dueDate === tomorrowIso) return { label: "Tomorrow", tone: "tomorrow" };
   const [y, m, day] = dueDate.split("-").map(Number);
   const shortDate = new Date(y!, m! - 1, day!).toLocaleDateString(undefined, { month: "short", day: "numeric" });
-  if (dueDate < todayIso) return { label: `Overdue · ${shortDate}`, tone: "overdue" };
+  if (dueDate < todayIso && !completed) return { label: `Overdue · ${shortDate}`, tone: "overdue" };
   return { label: shortDate, tone: "upcoming" };
 }
 

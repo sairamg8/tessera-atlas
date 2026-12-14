@@ -13,6 +13,8 @@ import {
   getOverdueItems,
   getQualifyingSessionIsoDate,
   getQualifyingSessionTimestamp,
+  getSessionDaySlices,
+  getSessionMinutesOnDate,
   isItemOverdue,
   shiftLocalIsoDate,
   tickBreakTimer,
@@ -200,4 +202,44 @@ test("getQualifyingSessionIsoDate matches buildFocusHeatmap qualifying filter", 
   const cell = grid.days.find((d) => d.isoDate === toLocalIsoDate(dayTs));
   assert.equal(cell?.sessions, 2);
   assert.equal(cell?.minutes, 22);
+});
+
+test("buildFocusHeatmap yearToDate spans Jan 1 through today and splits midnight-crossing sessions", () => {
+  const dec14 = new Date(2026, 11, 14, 15, 0).getTime();
+  const dec15 = new Date(2026, 11, 15, 9, 0).getTime();
+
+  // Empty year-to-date grid on Dec 14 starts Jan 1 and ends Dec 14 (no future cells)
+  const gridDec14 = buildFocusHeatmap([], { yearToDate: true, nowTs: dec14 });
+  assert.equal(gridDec14.days[0]?.isoDate, "2026-01-01");
+  assert.equal(gridDec14.days[gridDec14.days.length - 1]?.isoDate, "2026-12-14");
+  assert.equal(gridDec14.leadingBlankDays, 3); // 2026-01-01 is Thursday -> Mon/Tue/Wed blank
+  assert.equal(gridDec14.totalMinutes, 0);
+
+  // Next day (Dec 15) automatically adds 1 new box
+  const gridDec15 = buildFocusHeatmap([], { yearToDate: true, nowTs: dec15 });
+  assert.equal(gridDec15.days.length, gridDec14.days.length + 1);
+  assert.equal(gridDec15.days[gridDec15.days.length - 1]?.isoDate, "2026-12-15");
+
+  // Session 23:50 Dec 14 -> 00:10 Dec 15 splits 10m to Dec 14 and 10m to Dec 15
+  const overnight = makeSession({
+    id: "overnight",
+    startTime: new Date(2026, 11, 14, 23, 50, 0).getTime(),
+    endTime: new Date(2026, 11, 15, 0, 10, 0).getTime(),
+    plannedMinutes: 20,
+    actualMinutes: 20
+  });
+  const slices = getSessionDaySlices(overnight);
+  assert.deepEqual(slices, [
+    { isoDate: "2026-12-14", minutes: 10 },
+    { isoDate: "2026-12-15", minutes: 10 }
+  ]);
+  assert.equal(getSessionMinutesOnDate(overnight, "2026-12-14"), 10);
+  assert.equal(getSessionMinutesOnDate(overnight, "2026-12-15"), 10);
+
+  const gridWithOvernight = buildFocusHeatmap([overnight], { yearToDate: true, nowTs: dec15 });
+  const d14 = gridWithOvernight.days.find((d) => d.isoDate === "2026-12-14");
+  const d15 = gridWithOvernight.days.find((d) => d.isoDate === "2026-12-15");
+  assert.equal(d14?.minutes, 10);
+  assert.equal(d15?.minutes, 10);
+  assert.equal(gridWithOvernight.currentStreakDays, 2);
 });

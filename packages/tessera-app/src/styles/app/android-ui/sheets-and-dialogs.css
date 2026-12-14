@@ -192,13 +192,13 @@
   justify-content: center;
 }
 
-.app-root.is-android-ui .modal-backdrop {
+:is(.app-root.is-android-ui, .atlas-focus-portal-host .is-android-ui) .modal-backdrop {
   align-items: flex-end;
   padding: 16px 0 0;
   animation: androidFadeIn 200ms var(--ease-default-effects);
 }
 
-.app-root.is-android-ui .modal-card {
+:is(.app-root.is-android-ui, .atlas-focus-portal-host .is-android-ui) .modal-card {
   width: 100%;
   max-width: 560px;
   max-height: calc(100dvh - 36px - env(safe-area-inset-top, 0px));

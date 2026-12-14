@@ -84,10 +84,11 @@ export function showWebFocusNotification(opts: {
     }
   };
 
-  if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.ready
+  if ("serviceWorker" in navigator && typeof navigator.serviceWorker.getRegistration === "function") {
+    navigator.serviceWorker
+      .getRegistration()
       .then((reg) => {
-        if (reg && typeof reg.showNotification === "function") {
+        if (reg?.active && typeof reg.showNotification === "function") {
           return reg.showNotification(opts.title, {
             body: opts.body,
             tag: opts.tag,

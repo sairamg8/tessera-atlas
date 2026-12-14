@@ -1,5 +1,5 @@
 
-import { useState, type Dispatch, type RefObject, type SetStateAction } from "react";
+import { useEffect, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { AtlasSelect } from "@atlas/theme/AtlasSelect";
 import type { BoardTab, TaskPriority, TaskStatus, TesseraItem, VitalityState, WhiteboardDoc } from "@tessera/core";
 import { buildStatusOptions, formatDueDateLabel, isItemOverdue, shiftLocalIsoDate } from "@tessera/core";
@@ -30,19 +30,27 @@ export function ZenSheetFields({
 }: ZenSheetFieldsProps) {
   const todayIso = useLocalDayKey();
   const [dateError, setDateError] = useState<string | null>(null);
+  const [dateDraft, setDateDraft] = useState<string>(draft.dueDate ?? "");
   const statusOptions = buildStatusOptions(boardTabs);
   const hasCurrentStatus = statusOptions.some((s) => s.key === draft.status);
   const tomorrowIso = shiftLocalIsoDate(todayIso, 1);
   const overdue = isItemOverdue(draft);
-  const dueMeta = formatDueDateLabel(draft.dueDate);
+  const dueMeta = formatDueDateLabel(draft.dueDate, { completed: draft.status === "done" });
   const enforceFutureMin = isNewDraft || draft.status !== "done";
+
+  useEffect(() => {
+    setDateError(null);
+    setDateDraft(draft.dueDate ?? "");
+  }, [draft.id, draft.dueDate]);
 
   const applyDueDate = (nextDate: string | null) => {
     if (nextDate && enforceFutureMin && nextDate < todayIso) {
       setDateError("Due date cannot be in the past");
+      setDateDraft(draft.dueDate ?? "");
       return;
     }
     setDateError(null);
+    setDateDraft(nextDate ?? "");
     const clearCarried = nextDate === null || nextDate > todayIso || (nextDate === todayIso && draft.dueDate !== todayIso);
     patchDraft({
       dueDate: nextDate,
@@ -236,8 +244,18 @@ export function ZenSheetFields({
                 aria-label="Due date"
                 min={enforceFutureMin ? todayIso : undefined}
                 className={`inline-field zen-due-input ${overdue ? "overdue" : ""}`}
-                value={draft.dueDate ?? ""}
-                onChange={(e) => applyDueDate(e.target.value || null)}
+                value={dateDraft}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setDateDraft(next);
+                  if (!next || !enforceFutureMin || next >= todayIso) applyDueDate(next || null);
+                }}
+                onBlur={() => {
+                  if (dateDraft && enforceFutureMin && dateDraft < todayIso) {
+                    setDateError("Due date cannot be in the past");
+                    setDateDraft(draft.dueDate ?? "");
+                  }
+                }}
               />
               {draft.dueDate && (
                 <button

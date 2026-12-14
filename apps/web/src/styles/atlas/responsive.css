@@ -5,7 +5,7 @@
   display: none;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 768px) {
   .atlas-bar {
     min-height: calc(46px + env(safe-area-inset-top, 0px));
     padding: env(safe-area-inset-top, 0px) max(8px, env(safe-area-inset-right, 0px)) 0 max(8px, env(safe-area-inset-left, 0px));
@@ -56,7 +56,7 @@
   }
 }
 
-@media (pointer: coarse) and (max-width: 760px) {
+@media (pointer: coarse) and (max-width: 768px) {
   .atlas-mode-btn::after,
   .atlas-action-btn::after {
     content: "";

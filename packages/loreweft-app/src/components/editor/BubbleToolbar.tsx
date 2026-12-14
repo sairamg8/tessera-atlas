@@ -224,8 +224,8 @@ export function BubbleToolbar({ editor }: BubbleToolbarProps) {
             style={{
               position: "absolute",
               top: 34,
-              left: "50%",
-              transform: "translateX(-50%)",
+              right: 0,
+              maxWidth: "calc(100vw - 24px)",
               display: "flex",
               alignItems: "center",
               gap: 6,

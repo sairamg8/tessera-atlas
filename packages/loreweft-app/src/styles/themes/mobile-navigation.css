@@ -145,7 +145,8 @@
     flex-shrink: 0;
     -webkit-overflow-scrolling: touch;
   }
-  .atlas-ime-open .mobile-editor-bar {
+  .atlas-ime-open .mobile-editor-bar,
+  .page-editor-scroll:focus-within .mobile-editor-bar {
     display: flex;
   }
   .mobile-editor-chip {

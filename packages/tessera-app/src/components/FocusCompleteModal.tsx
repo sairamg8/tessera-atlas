@@ -1,10 +1,11 @@
-import { createPortal } from "react-dom";
 import { BellOff, Check, Clock, Flame, PauseCircle, Play, X } from "lucide-react";
 import type { ActiveFocusState, TesseraItem } from "@tessera/core";
 import { computeFocusQualityScore } from "@tessera/core";
+import { FocusPortal } from "./focusPortal";
 
 interface FocusCompleteModalProps {
   open: boolean;
+  androidUi?: boolean;
   activeFocus: ActiveFocusState | null;
   item: TesseraItem | null;
   upNextItems: TesseraItem[];
@@ -21,6 +22,7 @@ interface FocusCompleteModalProps {
 
 export function FocusCompleteModal({
   open,
+  androidUi = false,
   activeFocus,
   item,
   upNextItems,
@@ -190,13 +192,5 @@ export function FocusCompleteModal({
     </div>
   );
 
-  if (typeof document === "undefined") return modal;
-  const host = document.querySelector<HTMLElement>(".atlas-focus-portal-host");
-  if (host) return createPortal(modal, host);
-  return createPortal(
-    <div className="atlas-scope-tessera" style={{ display: "contents" }}>
-      {modal}
-    </div>,
-    document.body
-  );
+  return <FocusPortal androidUi={androidUi}>{modal}</FocusPortal>;
 }

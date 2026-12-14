@@ -48,7 +48,8 @@ export function useAppState() {
     const loaded = loadActiveFocus();
     if (!loaded) return null;
     const loadedSnap = loadSnapshot();
-    return loadedSnap.items.some((it) => it.id === loaded.itemId && !it.deletedAt) ? loaded : null;
+    const explicitlyDeleted = loadedSnap.items.some((it) => it.id === loaded.itemId && Boolean(it.deletedAt));
+    return explicitlyDeleted ? null : loaded;
   });
   const [driveMeta, setDriveMeta] = useState<DriveSyncMeta>(() => loadDriveMeta());
   const [ambientPlaying, setAmbientPlaying] = useState(false);
@@ -87,14 +88,18 @@ export function useAppState() {
   snapshotRef.current = snapshot;
   const [pendingConflicts, setPendingConflicts] = useState<SyncConflict[]>([]);
 
-  // All user-initiated snapshot mutations bump localSeq deterministically (skipping no-op updaters)
+  // All user-initiated snapshot mutations bump localSeq deterministically (skipping no-op updaters, pure updater for StrictMode)
   const setSnapshot = useCallback((updater: Parameters<typeof setRawSnapshot>[0]) => {
+    let changed = false;
     setRawSnapshot((prev) => {
       const next = typeof updater === "function" ? updater(prev) : updater;
       if (next === prev) return prev;
-      setSyncState((s) => ({ ...s, localSeq: s.localSeq + 1 }));
+      changed = true;
       return next;
     });
+    if (changed) {
+      setSyncState((s) => ({ ...s, localSeq: s.localSeq + 1 }));
+    }
   }, []);
   const [previewAttachment, setPreviewAttachment] = useState<Attachment | null>(null);
   const [boardWizardPreset, setBoardWizardPreset] = useState<{

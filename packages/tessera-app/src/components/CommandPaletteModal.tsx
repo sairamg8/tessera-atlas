@@ -8,6 +8,7 @@ import type {
   TesseraItem,
   TonePreset,
   ToneSettings,
+  TasksSubView,
   ViewLens,
   Workspace
 } from "@tessera/core";
@@ -40,7 +41,7 @@ export function CommandPaletteModal({
   onClose: () => void;
   onSelectItem: (item: TesseraItem) => void;
   onCreateDraft: () => void;
-  onSetView: (view: ViewLens) => void;
+  onSetView: (view: ViewLens, tasksMode?: TasksSubView) => void;
   onToggleControls: () => void;
   onOpenSync: () => void;
   onOpenTones: () => void;
@@ -56,9 +57,9 @@ export function CommandPaletteModal({
   const q = query.trim().toLowerCase();
   const actions: Array<{ label: string; sub: string; run: () => void }> = [
     { label: "+ Create New Draft Note", sub: "Editor", run: onCreateDraft },
-    { label: "View: Todos (Daily & Priorities)", sub: "Lens", run: () => onSetView("todos") },
-    { label: "View: Table (Jira-style)", sub: "Lens", run: () => onSetView("table") },
-    { label: "View: Board (Kanban)", sub: "Lens", run: () => onSetView("board") },
+    { label: "View: Tasks — Todos (Daily & Priorities)", sub: "Lens", run: () => onSetView("tasks", "todos") },
+    { label: "View: Tasks — Table (Jira-style)", sub: "Lens", run: () => onSetView("tasks", "table") },
+    { label: "View: Tasks — Board (Kanban)", sub: "Lens", run: () => onSetView("tasks", "board") },
     { label: "View: Today Desk (Spatial)", sub: "Lens", run: () => onSetView("desk") },
     { label: "View: Excalidraw Whiteboard", sub: "Planning", run: () => onSetView("whiteboard") },
     { label: "View: Constellation Graph", sub: "Lens", run: () => onSetView("constellation") },

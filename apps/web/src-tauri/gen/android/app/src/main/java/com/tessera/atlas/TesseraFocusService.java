@@ -81,6 +81,7 @@ public class TesseraFocusService extends Service {
     }
 
     private static volatile boolean timerActive = false;
+    static volatile boolean mainActivityAlive = false;
     static volatile boolean alarmRinging = false;
     private static volatile AlarmKind activeAlarmKind = AlarmKind.NONE;
     private static volatile long completionAlarmEndsAtElapsedMs = 0L;
@@ -375,16 +376,86 @@ public class TesseraFocusService extends Service {
         }
 
         if (ACTION_NOTIFICATION_CONTROL.equals(action)) {
+            boolean startedFg = intent.getBooleanExtra(EXTRA_STARTED_AS_FOREGROUND, false);
             String controlAction = intent.getStringExtra(EXTRA_CONTROL_ACTION);
             if (alarmRinging) {
                 stopAlarmSound();
                 sendAlarmDismissedBroadcast();
             }
+            notifications().cancelAlertNotifications();
             if (controlAction != null && !controlAction.isEmpty()) {
-                Intent act = new Intent(ACTION_NATIVE_FOCUS_ACTION);
-                act.setPackage(getPackageName());
-                act.putExtra(EXTRA_CONTROL_ACTION, controlAction);
-                sendBroadcast(act);
+                if (mainActivityAlive) {
+                    Intent act = new Intent(ACTION_NATIVE_FOCUS_ACTION);
+                    act.setPackage(getPackageName());
+                    act.putExtra(EXTRA_CONTROL_ACTION, controlAction);
+                    sendBroadcast(act);
+                    if (startedFg && !timerActive) {
+                        finishStubForegroundAndStop(startId, true);
+                        return START_NOT_STICKY;
+                    }
+                } else {
+                    getSharedPreferences(TIMER_PREFS, MODE_PRIVATE)
+                        .edit()
+                        .putString("pending_native_control_action", controlAction)
+                        .apply();
+                    long nowMs = System.currentTimeMillis();
+                    if ("complete".equals(controlAction)) {
+                        timerActive = false;
+                        clearPersistedTimerState();
+                        cancelCompletionAlarm();
+                        alarmScheduler().cancelOvertimeNudge();
+                        hideBubble();
+                        finishStubForegroundAndStop(startId, true);
+                        return START_NOT_STICKY;
+                    } else if ("continue_ot".equals(controlAction) && timerActive) {
+                        currentRunning = true;
+                        currentOvertime = true;
+                        currentRemainingSec = 0;
+                        int ot = Math.max(0, currentOvertimeSec);
+                        currentEndsAtMs = nowMs - ot * 1000L;
+                        persistTimerState();
+                        startForegroundCompat(buildOngoingNotification(true, currentTitle, currentEndsAtMs, 0, true, ot));
+                        if (bubbleController != null) bubbleController.updateTimerText();
+                        if (currentOvertimeNudge15m) {
+                            long nextNudgeAt = currentEndsAtMs + ((ot / 900L) + 1L) * 900_000L;
+                            alarmScheduler().scheduleOvertimeNudge(nextNudgeAt, currentTitle, currentAlarmVolume, currentAlarmPreset);
+                        }
+                        return START_STICKY;
+                    } else if ("toggle_pause".equals(controlAction) && timerActive) {
+                        if (currentRunning) {
+                            if (currentOvertime) {
+                                currentOvertimeSec = (int) Math.max(0L, (nowMs - currentEndsAtMs) / 1000L);
+                                currentRemainingSec = 0;
+                                alarmScheduler().cancelOvertimeNudge();
+                            } else {
+                                currentRemainingSec = (int) Math.max(0L, (currentEndsAtMs - nowMs + 999L) / 1000L);
+                                cancelCompletionAlarm();
+                            }
+                            currentRunning = false;
+                        } else {
+                            currentRunning = true;
+                            if (currentOvertime) {
+                                int ot = Math.max(0, currentOvertimeSec);
+                                currentEndsAtMs = nowMs - ot * 1000L;
+                                if (currentOvertimeNudge15m) {
+                                    long nextNudgeAt = currentEndsAtMs + ((ot / 900L) + 1L) * 900_000L;
+                                    alarmScheduler().scheduleOvertimeNudge(nextNudgeAt, currentTitle, currentAlarmVolume, currentAlarmPreset);
+                                }
+                            } else {
+                                int rem = Math.max(1, currentRemainingSec);
+                                currentEndsAtMs = nowMs + rem * 1000L;
+                                scheduleCompletionAlarm(currentEndsAtMs, currentTitle, currentAlarmDurationSec, currentAlarmVolume, currentAlarmPreset);
+                            }
+                        }
+                        persistTimerState();
+                        startForegroundCompat(buildOngoingNotification(currentRunning, currentTitle, currentEndsAtMs, currentRemainingSec, currentOvertime, currentOvertimeSec));
+                        if (bubbleController != null) bubbleController.updateTimerText();
+                        return START_STICKY;
+                    } else if (startedFg && !timerActive) {
+                        finishStubForegroundAndStop(startId, true);
+                        return START_NOT_STICKY;
+                    }
+                }
             }
             return timerActive ? START_STICKY : START_NOT_STICKY;
         }
@@ -396,7 +467,7 @@ public class TesseraFocusService extends Service {
             cancelCompletionAlarm();
             alarmScheduler().cancelOvertimeNudge();
             stopAlarmSound();
-            cancelCompletionNotification();
+            notifications().cancelAlertNotifications();
             if (wasRinging) {
                 sendAlarmDismissedBroadcast();
             }
@@ -430,7 +501,7 @@ public class TesseraFocusService extends Service {
             if (!timerActive) {
                 String titleExtra = intent.getStringExtra(EXTRA_TITLE);
                 int alarmSec = intent.getIntExtra(EXTRA_ALARM_DURATION_SEC, currentAlarmDurationSec);
-                if (alarmSec < 10) alarmSec = 30;
+                if (alarmSec < 5) alarmSec = 30;
                 int alarmVol = intent.getIntExtra(EXTRA_ALARM_VOLUME, currentAlarmVolume);
                 String presetExtra = intent.getStringExtra(EXTRA_ALARM_PRESET);
                 restoreTimerState(titleExtra, alarmSec, alarmVol, presetExtra, currentOvertimeNudge15m);

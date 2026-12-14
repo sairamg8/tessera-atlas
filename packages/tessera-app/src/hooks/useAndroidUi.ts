@@ -80,14 +80,14 @@ export function useAndroidUi(hasActiveFocus: boolean, hasZenEditor: boolean, isA
 
   // Allow Escape key to dismiss Android sheets (for hardware keyboards & ?android-ui=1 preview)
   useEffect(() => {
-    if (!isActive || !androidUi || (!moreSheetOpen && !focusSheetOpen)) return;
+    if (!androidUi || (!focusSheetOpen && (!isActive || !moreSheetOpen))) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       if (hasOpenForeignTesseraOverlay()) return;
       if (focusSheetOpen) {
         e.stopPropagation();
         setFocusSheetOpenRaw(false);
-      } else if (moreSheetOpen) {
+      } else if (isActive && moreSheetOpen) {
         e.stopPropagation();
         setMoreSheetOpenRaw(false);
       }

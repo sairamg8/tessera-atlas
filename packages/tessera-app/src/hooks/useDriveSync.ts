@@ -368,8 +368,7 @@ export function useDriveSync({
               }
               if (!isSnapshotEquivalent(snapshotRef.current, mergedSnapshot)) {
                 snapshotRef.current = mergedSnapshot;
-                if (finalizedLocallyDeletedFocus) setSnapshot(mergedSnapshot);
-                else setRawSnapshot(mergedSnapshot);
+                setRawSnapshot(mergedSnapshot);
               }
               return finalizedLocallyDeletedFocus;
             };

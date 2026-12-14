@@ -66,6 +66,23 @@ export function useAppShortcuts({
 
   const anyModalOpen = cmdOpen || otherModalOpen;
 
+  // Cross-mode Escape for portaled FocusCompleteModal & AppDialogModal when Action pane is inactive
+  useEffect(() => {
+    if (isActive || (!focusCompleteOpen && !dialogConfig)) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (dialogConfig) {
+        e.stopPropagation();
+        closeDialog(null);
+      } else if (focusCompleteOpen) {
+        e.stopPropagation();
+        onDismissFocusComplete?.();
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [isActive, focusCompleteOpen, dialogConfig, closeDialog, onDismissFocusComplete]);
+
   // Global keyboard shortcuts (isolated from open modals and inactive panes)
   useEffect(() => {
     if (!isActive) return;

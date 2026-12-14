@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CardType, TaskPriority, TaskStatus, VitalityState, Workspace } from "@tessera/core";
 import { ALL_WORKSPACES_ID, PRIORITY_FOLDERS, shiftLocalIsoDate } from "@tessera/core";
 import { Calendar, Plus } from "lucide-react";
@@ -6,9 +6,12 @@ import type { CommitNewItemOptions } from "../hooks/useItemCreation";
 
 interface TodosQuickAddProps {
   todayIso: string;
+  scope?: "today" | "upcoming" | "open" | "done";
   activeWorkspaceId: string;
   defaultWorkspaceId: string;
   workspaces: Workspace[];
+  onSwitchScope?: (next: "today" | "upcoming") => void;
+  onShowToast?: (message: string, opts?: { actionLabel?: string; onAction?: () => void }) => void;
   onCreateInline: (
     payload: {
       title: string;
@@ -28,20 +31,31 @@ interface TodosQuickAddProps {
 
 export function TodosQuickAdd({
   todayIso,
+  scope = "today",
   activeWorkspaceId,
   defaultWorkspaceId,
   workspaces,
+  onSwitchScope,
+  onShowToast,
   onCreateInline
 }: TodosQuickAddProps) {
   const tomorrowIso = shiftLocalIsoDate(todayIso, 1);
+  const defaultScopeDue = scope === "upcoming" ? tomorrowIso : todayIso;
   const [title, setTitle] = useState("");
   const [priority, setPriority] = useState<TaskPriority>("medium");
-  const [dueDate, setDueDate] = useState<string>(todayIso);
+  const [dueDate, setDueDate] = useState<string>(defaultScopeDue);
+  const [dateDraft, setDateDraft] = useState<string>(defaultScopeDue);
   const [wsId, setWsId] = useState<string>(
     activeWorkspaceId === ALL_WORKSPACES_ID ? defaultWorkspaceId : activeWorkspaceId
   );
   const [dateError, setDateError] = useState<string | null>(null);
   const lastSubmitRef = useRef<{ text: string; at: number } | null>(null);
+
+  useEffect(() => {
+    setDueDate(defaultScopeDue);
+    setDateDraft(defaultScopeDue);
+    setDateError(null);
+  }, [defaultScopeDue]);
 
   const effectiveDueDate = dueDate >= todayIso ? dueDate : todayIso;
   const activeWorkspaces = workspaces.filter((w) => !w.deletedAt);
@@ -53,23 +67,59 @@ export function TodosQuickAdd({
         ? wsId
         : defaultWorkspaceId;
 
-  const handleDateChange = (next: string) => {
+  const commitDueDate = (next: string) => {
     if (!next) {
       setDateError(null);
-      setDueDate(todayIso);
+      setDueDate(defaultScopeDue);
+      setDateDraft(defaultScopeDue);
       return;
     }
     if (next < todayIso) {
       setDateError("Past dates cannot be selected for new tasks");
+      setDateDraft(effectiveDueDate);
       return;
     }
     setDateError(null);
     setDueDate(next);
+    setDateDraft(next);
+  };
+
+  const handleDateInputChange = (next: string) => {
+    setDateDraft(next);
+    if (!next) {
+      setDateError(null);
+      return;
+    }
+    if (next >= todayIso) {
+      setDateError(null);
+      setDueDate(next);
+    }
+  };
+
+  const handleDateInputBlur = () => {
+    if (!dateDraft) {
+      setDueDate(defaultScopeDue);
+      setDateDraft(defaultScopeDue);
+      setDateError(null);
+      return;
+    }
+    if (dateDraft < todayIso) {
+      setDateError("Past dates cannot be selected for new tasks");
+      setDateDraft(effectiveDueDate);
+      return;
+    }
+    setDateError(null);
+    setDueDate(dateDraft);
   };
 
   const submit = () => {
     const clean = title.trim();
     if (!clean) return;
+    if (dateDraft && dateDraft < todayIso) {
+      setDateError("Past dates cannot be selected for new tasks");
+      setDateDraft(effectiveDueDate);
+      return;
+    }
     const now = Date.now();
     if (lastSubmitRef.current && lastSubmitRef.current.text === clean && now - lastSubmitRef.current.at < 450) {
       return;
@@ -90,7 +140,14 @@ export function TodosQuickAdd({
       },
       { autoStart: false }
     );
+    if (scope === "today" && effectiveDueDate > todayIso && onSwitchScope) {
+      onShowToast?.("Added to Upcoming", { actionLabel: "View", onAction: () => onSwitchScope("upcoming") });
+    } else if (scope === "upcoming" && effectiveDueDate === todayIso && onSwitchScope) {
+      onShowToast?.("Added to Today", { actionLabel: "View", onAction: () => onSwitchScope("today") });
+    }
     setTitle("");
+    setDueDate(defaultScopeDue);
+    setDateDraft(defaultScopeDue);
     setDateError(null);
   };
 
@@ -103,7 +160,7 @@ export function TodosQuickAdd({
           maxLength={240}
           enterKeyHint="done"
           className="todos-quick-main-input"
-          placeholder="Add a todo for today…"
+          placeholder={scope === "upcoming" ? "Add an upcoming todo…" : "Add a todo for today…"}
           aria-label="New todo title"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
@@ -142,14 +199,14 @@ export function TodosQuickAdd({
           <button
             type="button"
             className={`todos-date-chip ${effectiveDueDate === todayIso ? "is-selected" : ""}`}
-            onClick={() => handleDateChange(todayIso)}
+            onClick={() => commitDueDate(todayIso)}
           >
             Today
           </button>
           <button
             type="button"
             className={`todos-date-chip ${effectiveDueDate === tomorrowIso ? "is-selected" : ""}`}
-            onClick={() => handleDateChange(tomorrowIso)}
+            onClick={() => commitDueDate(tomorrowIso)}
           >
             Tomorrow
           </button>
@@ -160,8 +217,9 @@ export function TodosQuickAdd({
               min={todayIso}
               aria-label="Todo due date"
               className="todos-date-input"
-              value={effectiveDueDate}
-              onChange={(e) => handleDateChange(e.target.value)}
+              value={dateDraft}
+              onChange={(e) => handleDateInputChange(e.target.value)}
+              onBlur={handleDateInputBlur}
             />
           </label>
         </div>

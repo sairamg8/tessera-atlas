@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { AtlasSelect } from "@atlas/theme/AtlasSelect";
 import { PRIORITY_FOLDERS, type TaskPriority, type Workspace } from "@tessera/core";
 import { Plus } from "lucide-react";
@@ -39,6 +40,11 @@ export function MobileQuickAdd({
   submitInline
 }: MobileQuickAddProps) {
   const hasDraft = newTitle.trim().length > 0;
+  const safeDue = newDueDate >= todayIso ? newDueDate : todayIso;
+  const [dueDraft, setDueDraft] = useState(safeDue);
+  useEffect(() => {
+    setDueDraft(safeDue);
+  }, [safeDue]);
   return (
     <div className="mobile-quick-add">
       <div className="mobile-quick-add-field">
@@ -73,10 +79,17 @@ export function MobileQuickAdd({
             min={todayIso}
             aria-label="Quick-add due date"
             className="todos-date-input"
-            value={newDueDate >= todayIso ? newDueDate : todayIso}
+            value={dueDraft}
             onChange={(e) => {
               const val = e.target.value;
-              setNewDueDate(!val || val < todayIso ? todayIso : val);
+              setDueDraft(val);
+              if (val >= todayIso) setNewDueDate(val);
+            }}
+            onBlur={() => {
+              if (!dueDraft || dueDraft < todayIso) {
+                setDueDraft(safeDue);
+                setNewDueDate(safeDue);
+              }
             }}
           />
           {isAllWs && (

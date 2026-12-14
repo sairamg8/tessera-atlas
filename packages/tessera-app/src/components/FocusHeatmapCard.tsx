@@ -24,7 +24,6 @@ function formatHoursMinutes(totalMin: number): string {
 
 const DAY_LABELS = ["M", "", "W", "", "F", "", "S"];
 const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const HEATMAP_WEEKS = 52;
 
 export function FocusHeatmapCard({
   sessions,
@@ -45,7 +44,7 @@ export function FocusHeatmapCard({
     if (!isControlled) setUncontrolledDateIso(normalized);
     onSelectDate?.(normalized);
   };
-  const grid = useMemo(() => buildFocusHeatmap(sessions, { weeks: HEATMAP_WEEKS }), [sessions, dayKey]);
+  const grid = useMemo(() => buildFocusHeatmap(sessions, { yearToDate: true }), [sessions, dayKey]);
   const todayMin = grid.days[grid.days.length - 1]?.minutes ?? 0;
 
   const monthMarkers = useMemo(() => {
@@ -96,7 +95,7 @@ export function FocusHeatmapCard({
     >
       <div className="river-card-header">
         <div className="river-card-title-wrap">
-          <h3 className="river-card-title">Focus Activity ({grid.weeks.length} Weeks)</h3>
+          <h3 className="river-card-title">Focus Activity · {dayKey.slice(0, 4)}</h3>
           <p className="river-card-sub">
             Today: {formatHoursMinutes(todayMin)} · {formatHoursMinutes(grid.totalMinutes)} logged across {grid.activeDays}{" "}
             {grid.activeDays === 1 ? "day" : "days"}
@@ -140,6 +139,10 @@ export function FocusHeatmapCard({
             <div className="river-heatmap-weeks">
               {grid.weeks.map((week, wIdx) => (
                 <div key={wIdx} className="river-heatmap-col">
+                  {wIdx === 0 &&
+                    Array.from({ length: grid.leadingBlankDays }, (_, i) => (
+                      <span key={`blank_${i}`} className="river-heatmap-cell is-blank" aria-hidden="true" />
+                    ))}
                   {week.map((day) => {
                     const isSelected = activeDateIso === day.isoDate;
                     return (

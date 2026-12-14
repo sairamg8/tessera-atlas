@@ -60,14 +60,16 @@ export function toggleFocusPause(state: ActiveFocusState, nowTs: number = Date.n
     const accumulatedActiveMs = computeActiveElapsedMs(state, nowTs);
     const activeElapsedSec = Math.floor(accumulatedActiveMs / 1000);
     const inOvertime = state.isOvertime || (state.completedSoundPlayed && activeElapsedSec > state.plannedSec) || state.overtimeSec > 0;
+    const clampedActiveMs = !inOvertime && activeElapsedSec >= state.plannedSec ? state.plannedSec * 1000 : accumulatedActiveMs;
+    const clampedElapsedSec = Math.floor(clampedActiveMs / 1000);
     return {
       ...state,
       running: false,
-      accumulatedActiveMs,
+      accumulatedActiveMs: clampedActiveMs,
       lastResumedAt: null,
-      activeElapsedSec,
-      remainingSec: Math.max(0, state.plannedSec - activeElapsedSec),
-      overtimeSec: Math.max(0, activeElapsedSec - state.plannedSec),
+      activeElapsedSec: clampedElapsedSec,
+      remainingSec: Math.max(0, state.plannedSec - clampedElapsedSec),
+      overtimeSec: inOvertime ? Math.max(0, clampedElapsedSec - state.plannedSec) : 0,
       isOvertime: inOvertime,
       lastPauseAt: nowTs
     };
@@ -92,6 +94,7 @@ export function toggleFocusPause(state: ActiveFocusState, nowTs: number = Date.n
 
 /** Explicitly transitions a focus block into running Overtime mode (closes open pause if any). */
 export function enterOvertime(state: ActiveFocusState, nowTs: number = Date.now()): ActiveFocusState {
+  if (state.running && state.isOvertime) return state;
   const pausedDurationSec = state.lastPauseAt
     ? Math.max(1, Math.round((nowTs - state.lastPauseAt) / 1000))
     : 0;
@@ -101,12 +104,17 @@ export function enterOvertime(state: ActiveFocusState, nowTs: number = Date.now(
         { pausedAt: state.lastPauseAt, resumedAt: nowTs, durationSeconds: pausedDurationSec }
       ]
     : state.interruptions;
+  const accumulatedActiveMs = Math.max(computeActiveElapsedMs(state, nowTs), state.plannedSec * 1000);
+  const activeElapsedSec = Math.floor(accumulatedActiveMs / 1000);
+  const overtimeSec = Math.max(0, activeElapsedSec - state.plannedSec);
   return {
     ...state,
     running: true,
     isOvertime: true,
+    accumulatedActiveMs,
+    activeElapsedSec,
     remainingSec: 0,
-    overtimeSec: Math.max(0, state.overtimeSec),
+    overtimeSec,
     completedSoundPlayed: true,
     lastResumedAt: nowTs,
     lastPauseAt: null,

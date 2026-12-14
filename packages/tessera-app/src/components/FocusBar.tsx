@@ -1,10 +1,10 @@
-import { useEffect, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import type { ActiveBreakState, ActiveFocusState, TesseraItem } from "@tessera/core";
 import { formatClock, formatFocusDisplay, toggleFocusPause } from "@tessera/core";
 import { ChevronUp, Coffee, Flame, Pause, Play, X } from "lucide-react";
 import type { BreakPromptState } from "../hooks/useBreakTimer";
 import { FocusControlSheet } from "./FocusControlSheet";
+import { FocusPortal } from "./focusPortal";
 
 interface FocusBarProps {
   activeFocus: ActiveFocusState | null;
@@ -30,18 +30,6 @@ interface FocusBarProps {
   setFocusSheetOpen?: Dispatch<SetStateAction<boolean>>;
 }
 
-function renderInFocusPortal(node: ReactNode): ReactNode {
-  if (typeof document === "undefined") return node;
-  const host = document.querySelector<HTMLElement>(".atlas-focus-portal-host");
-  if (host) return createPortal(node, host);
-  return createPortal(
-    <div className="atlas-scope-tessera" style={{ display: "contents" }}>
-      {node}
-    </div>,
-    document.body
-  );
-}
-
 export function FocusBar({
   activeFocus, activeFocusItem, setActiveFocus, onTogglePause, handleContinueOvertime,
   handleHoldOrBlockFocus, handleCompleteFocus, handleExtendFocus, handleStopFocus,
@@ -50,80 +38,85 @@ export function FocusBar({
   onStopAlarm, onOpenFocusComplete,
   androidUi = false, focusSheetOpen = false, setFocusSheetOpen
 }: FocusBarProps) {
-  const [desktopSheetOpen, setDesktopSheetOpen] = useState(false);
-  const sheetOpen = androidUi ? focusSheetOpen : desktopSheetOpen;
+  const [localSheetOpen, setLocalSheetOpen] = useState(false);
+  const isControlled = Boolean(setFocusSheetOpen);
+  const sheetOpen = isControlled ? focusSheetOpen : localSheetOpen;
   const setSheetOpen = (next: boolean) => {
-    if (androidUi) setFocusSheetOpen?.(next);
-    else setDesktopSheetOpen(next);
+    if (setFocusSheetOpen) setFocusSheetOpen(next);
+    else setLocalSheetOpen(next);
   };
 
   useEffect(() => {
     if (!activeFocus) {
-      setDesktopSheetOpen(false);
+      setLocalSheetOpen(false);
+      setFocusSheetOpen?.(false);
     }
-  }, [Boolean(activeFocus)]);
+  }, [Boolean(activeFocus), setFocusSheetOpen]);
 
   useEffect(() => {
-    if (!desktopSheetOpen || androidUi) return;
+    if (!sheetOpen || androidUi) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setDesktopSheetOpen(false);
+      if (e.key === "Escape") setSheetOpen(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [desktopSheetOpen, androidUi]);
+  }, [sheetOpen, androidUi, setFocusSheetOpen]);
 
   if (!activeFocus || !activeFocusItem) {
     if (activeBreak) {
       const timeLabel = activeBreak.completed ? "Done!" : formatClock(activeBreak.remainingSec);
-      return renderInFocusPortal(
-        <div
-          className={`focus-bubble break-mode ${androidUi ? "is-mobile" : "is-desktop"}`}
-          role="region"
-          aria-label="Active Break Timer"
-        >
-          <span className="focus-bubble-trigger" style={{ cursor: "default" }}>
-            <Coffee size={14} className="focus-bubble-break-icon" />
-            <span className="focus-bubble-time">{timeLabel}</span>
-          </span>
-          <div className="focus-bubble-actions">
-            {!activeBreak.completed && onToggleBreak && (
-              <button
-                type="button"
-                className="focus-bubble-btn"
-                aria-label={activeBreak.running ? "Pause break" : "Resume break"}
-                onClick={onToggleBreak}
-              >
-                {activeBreak.running ? <Pause size={13} /> : <Play size={13} fill="currentColor" />}
-              </button>
-            )}
-            {onExtendBreak && (
-              <button
-                type="button"
-                className="focus-bubble-btn"
-                aria-label="Extend break by 5 minutes"
-                onClick={() => onExtendBreak(5)}
-              >
-                +5m
-              </button>
-            )}
-            {onDismissBreak && (
-              <button
-                type="button"
-                className="focus-bubble-btn"
-                aria-label="End break"
-                onClick={onDismissBreak}
-              >
-                <X size={13} />
-              </button>
-            )}
+      return (
+        <FocusPortal androidUi={androidUi}>
+          <div
+            className={`focus-bubble break-mode ${androidUi ? "is-mobile" : "is-desktop"}`}
+            role="region"
+            aria-label="Active Break Timer"
+          >
+            <span className="focus-bubble-trigger" style={{ cursor: "default" }}>
+              <Coffee size={14} className="focus-bubble-break-icon" />
+              <span className="focus-bubble-time">{timeLabel}</span>
+            </span>
+            <div className="focus-bubble-actions">
+              {!activeBreak.completed && onToggleBreak && (
+                <button
+                  type="button"
+                  className="focus-bubble-btn"
+                  aria-label={activeBreak.running ? "Pause break" : "Resume break"}
+                  onClick={onToggleBreak}
+                >
+                  {activeBreak.running ? <Pause size={13} /> : <Play size={13} fill="currentColor" />}
+                </button>
+              )}
+              {onExtendBreak && (
+                <button
+                  type="button"
+                  className="focus-bubble-btn"
+                  aria-label="Extend break by 5 minutes"
+                  onClick={() => onExtendBreak(5)}
+                >
+                  +5m
+                </button>
+              )}
+              {onDismissBreak && (
+                <button
+                  type="button"
+                  className="focus-bubble-btn"
+                  aria-label="End break"
+                  onClick={onDismissBreak}
+                >
+                  <X size={13} />
+                </button>
+              )}
+            </div>
           </div>
-        </div>
+        </FocusPortal>
       );
     }
 
     if (breakPrompt && onStartBreak && onDismissBreakPrompt) {
-      return renderInFocusPortal(
-        <div
+      return (
+        <FocusPortal androidUi={androidUi}>
+          <div
           className={`focus-bubble break-mode ${androidUi ? "is-mobile" : "is-desktop"}`}
           role="region"
           aria-label="Optional Break Prompt"
@@ -153,6 +146,7 @@ export function FocusBar({
             </button>
           </div>
         </div>
+        </FocusPortal>
       );
     }
 
@@ -182,8 +176,8 @@ export function FocusBar({
     else setActiveFocus((cur) => (cur ? toggleFocusPause(cur, Date.now()) : cur));
   };
 
-  return renderInFocusPortal(
-    <>
+  return (
+    <FocusPortal androidUi={androidUi}>
       <div
         className={`focus-bubble ${toneClass} ${androidUi ? "is-mobile" : "is-desktop"}`}
         role="region"
@@ -237,6 +231,6 @@ export function FocusBar({
         onStopAlarm={onStopAlarm}
         setFocusSheetOpen={setFocusSheetOpen}
       />
-    </>
+    </FocusPortal>
   );
 }

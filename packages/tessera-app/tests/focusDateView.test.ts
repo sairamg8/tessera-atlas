@@ -108,13 +108,13 @@ test("Item 10: TableView resets pagination on selectedDateIso change and passes 
 test("Item 10: useWorkspaceData supports constellation date filtering and uses qualifying sessions", () => {
   const src = readSrc("packages/tessera-app/src/hooks/useWorkspaceData.ts");
   assert.ok(src.includes('prefs.view === "constellation"'), "useWorkspaceData must filter constellation items by selectedDateIso");
-  assert.ok(src.includes("getQualifyingSessionIsoDate(s) === activeDateIso"), "useWorkspaceData must match heatmap qualifying sessions");
+  assert.ok(src.includes("getSessionMinutesOnDate(s, activeDateIso) > 0"), "useWorkspaceData must match heatmap qualifying sessions");
 });
 
 test("Item 10: FocusDateViewBar uses reactive todayIso, blocks future navigation, and matches qualifying sessions", () => {
   const src = readSrc("packages/tessera-app/src/components/FocusDateViewBar.tsx");
   assert.ok(src.includes("useLocalDayKey()"), "FocusDateViewBar must use reactive useLocalDayKey()");
-  assert.ok(src.includes("getQualifyingSessionIsoDate(s) === selectedDateIso"), "FocusDateViewBar must filter qualifying sessions");
+  assert.ok(src.includes("getSessionMinutesOnDate(s, selectedDateIso) > 0"), "FocusDateViewBar must filter qualifying sessions");
   assert.ok(src.includes("disabled={!canGoNext}") && src.includes("selectedDateIso < todayIso"), "FocusDateViewBar must disable Next day at/past today");
 });
 

@@ -31,14 +31,27 @@ public class TesseraAlarmReceiver extends BroadcastReceiver {
             } catch (Exception ignored) {
             }
         } else if (TesseraFocusService.ACTION_NOTIFICATION_CONTROL.equals(action)) {
+            String controlAction = intent.getStringExtra(TesseraFocusService.EXTRA_CONTROL_ACTION);
+            if ("continue_ot".equals(controlAction) || "complete".equals(controlAction)) {
+                NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+                if (nm != null) {
+                    nm.cancel(FocusNotificationFactory.COMPLETION_NOTIFICATION_ID);
+                    nm.cancel(FocusNotificationFactory.OVERTIME_NUDGE_NOTIFICATION_ID);
+                }
+            }
             Intent svc = new Intent(context, TesseraFocusService.class);
             svc.setAction(TesseraFocusService.ACTION_NOTIFICATION_CONTROL);
-            svc.putExtra(
-                TesseraFocusService.EXTRA_CONTROL_ACTION,
-                intent.getStringExtra(TesseraFocusService.EXTRA_CONTROL_ACTION)
-            );
+            svc.putExtra(TesseraFocusService.EXTRA_CONTROL_ACTION, controlAction);
             try {
                 context.startService(svc);
+            } catch (IllegalStateException e) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    svc.putExtra(TesseraFocusService.EXTRA_STARTED_AS_FOREGROUND, true);
+                    try {
+                        context.startForegroundService(svc);
+                    } catch (Exception ignored) {
+                    }
+                }
             } catch (Exception ignored) {
             }
         } else if (TesseraFocusService.ACTION_DISMISS_ALARM.equals(action)) {

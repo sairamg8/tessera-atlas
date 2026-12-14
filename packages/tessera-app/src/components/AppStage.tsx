@@ -1,14 +1,11 @@
 import { AppAuxPanels } from "./AppAuxPanels";
-import { BoardPanel } from "./BoardPanel";
 import { DeskPanel } from "./DeskPanel";
 import { FocusBar } from "./FocusBar";
 import { SettingsPanel } from "./SettingsPanel";
-import { TablePanel } from "./TablePanel";
-import { TodosView } from "./TodosView";
+import { TasksHub } from "./TasksHub";
 import { ZenEditorPanel } from "./ZenEditorPanel";
 
-export type AppStageProps = Parameters<typeof TablePanel>[0]
-  & Parameters<typeof BoardPanel>[0]
+export type AppStageProps = Parameters<typeof TasksHub>[0]
   & Parameters<typeof DeskPanel>[0]
   & Parameters<typeof AppAuxPanels>[0]
   & Parameters<typeof SettingsPanel>[0]
@@ -35,65 +32,31 @@ export function AppStage(props: AppStageProps) {
   } = props;
   return (
       <main className="stage-main">
-        {prefs.view === "todos" && (
-          <TodosView
-            items={workspaceItems}
+        {prefs.view === "tasks" && (
+          <TasksHub
+            prefs={prefs}
+            setPrefs={setPrefs}
+            snapshot={snapshot}
+            filteredItems={filteredItems}
+            workspaceItems={workspaceItems}
+            workspaceSessions={workspaceSessions}
             overdueItems={overdueItems}
-            workspaces={snapshot.workspaces}
-            activeWorkspaceId={prefs.activeWorkspaceId}
-            defaultWorkspaceId={snapshot.workspaces.find((w) => !w.deletedAt)?.id ?? "ws_personal"}
+            workspaceClusters={workspaceClusters}
+            boardTabs={boardTabs}
             activeFocus={activeFocus}
-            autoCarryForward={prefs.autoCarryForwardTodos !== false}
-            onRollOverOverdue={handleRollOverOverdue}
-            onCreateInline={(payload, opts) => {
-              commitNewItem(payload, opts);
-              showToast("Added todo");
-            }}
-            onUpdateItem={applyItemUpdateWithWip}
-            onSelectItem={(id) => void openItemInZen(id)}
-            onStartFocus={(id) => void handleStartFocus(id)}
+            androidUi={androidUi}
+            askDialog={askDialog}
+            commitNewItem={commitNewItem}
+            showToast={showToast}
+            setSnapshot={setSnapshot}
+            openNewDraftInZen={openNewDraftInZen}
+            applyItemUpdateWithWip={applyItemUpdateWithWip}
+            openItemInZen={openItemInZen}
+            handleStartFocus={handleStartFocus}
+            handleRollOverOverdue={handleRollOverOverdue}
+            onActiveAndroidColChange={onActiveAndroidColChange}
           />
         )}
-        <TablePanel
-          prefs={prefs}
-          setPrefs={setPrefs}
-          snapshot={snapshot}
-          filteredItems={filteredItems}
-          workspaceSessions={workspaceSessions}
-          overdueItems={overdueItems}
-          workspaceClusters={workspaceClusters}
-          boardTabs={boardTabs}
-          activeFocus={activeFocus}
-          androidUi={androidUi}
-          askDialog={askDialog}
-          commitNewItem={commitNewItem}
-          showToast={showToast}
-          openNewDraftInZen={openNewDraftInZen}
-          applyItemUpdateWithWip={applyItemUpdateWithWip}
-          openItemInZen={openItemInZen}
-          handleStartFocus={handleStartFocus}
-          handleRollOverOverdue={handleRollOverOverdue}
-        />
-
-        <BoardPanel
-          prefs={prefs}
-          setPrefs={setPrefs}
-          snapshot={snapshot}
-          filteredItems={filteredItems}
-          workspaceSessions={workspaceSessions}
-          overdueItems={overdueItems}
-          boardTabs={boardTabs}
-          activeFocus={activeFocus}
-          androidUi={androidUi}
-          askDialog={askDialog}
-          setSnapshot={setSnapshot}
-          applyItemUpdateWithWip={applyItemUpdateWithWip}
-          openItemInZen={openItemInZen}
-          handleStartFocus={handleStartFocus}
-          openNewDraftInZen={openNewDraftInZen}
-          handleRollOverOverdue={handleRollOverOverdue}
-          onActiveAndroidColChange={onActiveAndroidColChange}
-        />
 
         <DeskPanel
           prefs={prefs}

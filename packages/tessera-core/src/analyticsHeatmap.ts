@@ -1,6 +1,6 @@
 import type { FocusSession, Workspace } from "./types.ts";
 import { shiftLocalIsoDate, toLocalIsoDate } from "./time.ts";
-import { type FlowBlockSummary, type FocusHeatmapDay, type FocusHeatmapGrid, type WorkspaceFocusStat, filterRollingSessions, getQualifyingSessionIsoDate, isQualifyingSession } from "./analyticsBase.ts";
+import { type FlowBlockSummary, type FocusHeatmapDay, type FocusHeatmapGrid, type WorkspaceFocusStat, filterRollingSessions, getSessionDaySlices, isQualifyingSession } from "./analyticsBase.ts";
 
 /** Average ratio of actual logged minutes vs. planned minutes, clamped 0–100%. */
 export function computePlanAccuracyPercent(sessions: FocusSession[]): number | null {
@@ -67,27 +67,41 @@ export function detectFlowBlocks(
   return { flowSessionIds, totalFlowMinutes, blockCount };
 }
 
-/** Builds a Monday-aligned N-week Focus Activity heatmap grid (default 12 weeks). */
+/**
+ * Builds a Monday-aligned Focus Activity heatmap grid.
+ * - Default: rolling N weeks (default 12) ending today.
+ * - `yearToDate: true`: Jan 1 of the current year through today only (no future cells), so a new box
+ *   appears each day. Sessions crossing midnight are split across both days.
+ */
 export function buildFocusHeatmap(
   sessions: FocusSession[],
-  opts?: { weeks?: number; nowTs?: number }
+  opts?: { weeks?: number; nowTs?: number; yearToDate?: boolean }
 ): FocusHeatmapGrid {
-  const numWeeks = Math.max(1, Math.min(52, Math.trunc(opts?.weeks ?? 12)));
   const nowTs = opts?.nowTs ?? Date.now();
   const today = new Date(nowTs);
   const todayIso = toLocalIsoDate(nowTs);
-  const mondayOffset = (today.getDay() + 6) % 7;
-  const totalDays = (numWeeks - 1) * 7 + mondayOffset + 1;
-  const startIso = shiftLocalIsoDate(todayIso, -(totalDays - 1));
+  let totalDays: number;
+  let startIso: string;
+  let leadingBlankDays = 0;
+  if (opts?.yearToDate) {
+    startIso = `${today.getFullYear()}-01-01`;
+    totalDays = Math.round((Date.parse(`${todayIso}T00:00:00Z`) - Date.parse(`${startIso}T00:00:00Z`)) / 86_400_000) + 1;
+    leadingBlankDays = (new Date(today.getFullYear(), 0, 1).getDay() + 6) % 7;
+  } else {
+    const numWeeks = Math.max(1, Math.min(52, Math.trunc(opts?.weeks ?? 12)));
+    const mondayOffset = (today.getDay() + 6) % 7;
+    totalDays = (numWeeks - 1) * 7 + mondayOffset + 1;
+    startIso = shiftLocalIsoDate(todayIso, -(totalDays - 1));
+  }
 
   const dayMap = new Map<string, { minutes: number; sessions: number }>();
   for (const s of sessions) {
-    const iso = getQualifyingSessionIsoDate(s);
-    if (!iso) continue;
-    const cur = dayMap.get(iso) ?? { minutes: 0, sessions: 0 };
-    cur.minutes += s.actualMinutes;
-    cur.sessions += 1;
-    dayMap.set(iso, cur);
+    for (const slice of getSessionDaySlices(s)) {
+      const cur = dayMap.get(slice.isoDate) ?? { minutes: 0, sessions: 0 };
+      cur.minutes += slice.minutes;
+      cur.sessions += 1;
+      dayMap.set(slice.isoDate, cur);
+    }
   }
 
   const rawDays: Array<{ isoDate: string; label: string; minutes: number; sessions: number }> = [];
@@ -139,20 +153,22 @@ export function buildFocusHeatmap(
     }
   }
 
-  // Current streak counts backwards from today (or yesterday if today hasn't logged yet)
+  // Current streak counts backwards from today (or yesterday if today hasn't logged yet),
+  // independent of the visible window so it survives a year rollover.
   let currentStreakDays = 0;
-  let idx = days.length - 1;
-  if (idx >= 0 && days[idx]!.minutes === 0) {
-    idx -= 1;
-  }
-  while (idx >= 0 && days[idx]!.minutes > 0) {
+  let cursorIso = todayIso;
+  if ((dayMap.get(cursorIso)?.minutes ?? 0) === 0) cursorIso = shiftLocalIsoDate(cursorIso, -1);
+  while ((dayMap.get(cursorIso)?.minutes ?? 0) > 0) {
     currentStreakDays += 1;
-    idx -= 1;
+    cursorIso = shiftLocalIsoDate(cursorIso, -1);
   }
 
   const weeks: FocusHeatmapDay[][] = [];
-  for (let i = 0; i < days.length; i += 7) {
-    weeks.push(days.slice(i, i + 7));
+  let cursor = 0;
+  while (cursor < days.length) {
+    const size = weeks.length === 0 ? 7 - leadingBlankDays : 7;
+    weeks.push(days.slice(cursor, cursor + size));
+    cursor += size;
   }
 
   return {
@@ -162,7 +178,8 @@ export function buildFocusHeatmap(
     activeDays,
     currentStreakDays,
     longestStreakDays,
-    maxDayMinutes
+    maxDayMinutes,
+    leadingBlankDays
   };
 }
 

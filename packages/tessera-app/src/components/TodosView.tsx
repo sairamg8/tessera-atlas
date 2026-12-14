@@ -33,6 +33,7 @@ interface TodosViewProps {
   onUpdateItem: (id: string, patch: Partial<TesseraItem>) => void;
   onSelectItem: (id: string) => void;
   onStartFocus: (id: string) => void;
+  onShowToast?: (message: string, opts?: { actionLabel?: string; onAction?: () => void }) => void;
 }
 
 type TodoScope = "today" | "upcoming" | "open" | "done";
@@ -62,7 +63,8 @@ export function TodosView({
   onCreateInline,
   onUpdateItem,
   onSelectItem,
-  onStartFocus
+  onStartFocus,
+  onShowToast
 }: TodosViewProps) {
   const todayIso = useLocalDayKey();
   const [scope, setScope] = useState<TodoScope>("today");
@@ -206,9 +208,12 @@ export function TodosView({
         {scope !== "done" && (
           <TodosQuickAdd
             todayIso={todayIso}
+            scope={scope}
             activeWorkspaceId={activeWorkspaceId}
             defaultWorkspaceId={defaultWorkspaceId}
             workspaces={workspaces}
+            onSwitchScope={(next) => setScope(next)}
+            onShowToast={onShowToast}
             onCreateInline={onCreateInline}
           />
         )}
@@ -256,10 +261,13 @@ export function TodosView({
         ) : (
           <div className="todos-folder-grid">
             {nonEmptyFolders.map(({ folder, folderItems }) => {
+              const openCount = folderItems.filter((it) => it.status !== "done").length;
               const badgeCount =
                 scope === "done"
-                  ? folderItems.length
-                  : folderItems.filter((it) => it.status !== "done").length;
+                  ? `${folderItems.length}`
+                  : openCount < folderItems.length
+                    ? `${openCount}/${folderItems.length}`
+                    : `${openCount}`;
               const isCollapsed = Boolean(collapsed[folder.key]);
 
               return (
@@ -267,6 +275,7 @@ export function TodosView({
                   <button
                     type="button"
                     className="todos-folder-head"
+                    aria-expanded={!isCollapsed}
                     onClick={() => setCollapsed((c) => ({ ...c, [folder.key]: !c[folder.key] }))}
                   >
                     <span className="todos-folder-head-left">
@@ -284,7 +293,7 @@ export function TodosView({
                         const isFocused = activeFocus?.itemId === item.id;
                         const isRunning = Boolean(isFocused && activeFocus?.running);
                         const prio = PRIO_META.get(item.priority || "medium") ?? PRIORITY_FOLDERS[2]!;
-                        const dueMeta = formatDueDateLabel(item.dueDate);
+                        const dueMeta = formatDueDateLabel(item.dueDate, { completed: isDone });
                         const overdue = isItemOverdue(item);
 
                         return (

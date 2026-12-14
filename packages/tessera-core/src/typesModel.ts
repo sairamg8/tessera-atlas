@@ -1,4 +1,4 @@
-import type { ThemeMode, ViewLens, TimeFilter, CardType, VitalityState, TaskStatus, TaskPriority, CardAccent, Attachment, MediaSettings, BoardTab, DeskTab, ToneSettings, OAuthMode, ConflictPolicy } from "./typesCore.ts";
+import type { ThemeMode, TasksSubView, ViewLens, TimeFilter, CardType, VitalityState, TaskStatus, TaskPriority, CardAccent, Attachment, MediaSettings, BoardTab, DeskTab, ToneSettings, OAuthMode, ConflictPolicy } from "./typesCore.ts";
 
 
 
@@ -163,6 +163,7 @@ export interface AppPreferences {
   activeWorkspaceId: string;
   theme: ThemeMode;
   view: ViewLens;
+  tasksMode?: TasksSubView;
   timeFilter: TimeFilter;
   selectedDateIso?: string | null;
   deskTimeFilter: TimeFilter;

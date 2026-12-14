@@ -34,8 +34,6 @@ export function BoardPanel({
   const dayKey = useLocalDayKey();
   const activeDateIso = normalizeIsoDate(prefs.selectedDateIso, dayKey);
   return (
-    <>
-        {prefs.view === "board" && (
           <BoardView
             items={filteredItems}
             allItems={snapshot.items}
@@ -163,7 +161,5 @@ export function BoardPanel({
               })
             }
           />
-        )}
-    </>
   );
 }

@@ -6,6 +6,7 @@ import {
   formatTimeAgo,
   getQualifyingSessionIsoDate,
   getQualifyingSessionTimestamp,
+  getSessionMinutesOnDate,
   normalizeIsoDate
 } from "@tessera/core";
 import { useLocalDayKey } from "../hooks/useLocalDayKey";
@@ -62,13 +63,16 @@ export function RiverView({
   const scopedSessions = useMemo(
     () =>
       activeDateIso
-        ? qualifyingSessions.filter((s) => getQualifyingSessionIsoDate(s) === activeDateIso)
+        ? qualifyingSessions.filter((s) => getSessionMinutesOnDate(s, activeDateIso) > 0)
         : qualifyingSessions,
     [qualifyingSessions, activeDateIso]
   );
   const flowSummary = useMemo(() => detectFlowBlocks(scopedSessions), [scopedSessions]);
 
-  const totalFocusMin = scopedSessions.reduce((acc, s) => acc + s.actualMinutes, 0);
+  const totalFocusMin = scopedSessions.reduce(
+    (acc, s) => acc + (activeDateIso ? getSessionMinutesOnDate(s, activeDateIso) : s.actualMinutes),
+    0
+  );
   const avgFqs = scopedSessions.length
     ? Math.round(scopedSessions.reduce((acc, s) => acc + s.fqs, 0) / scopedSessions.length)
     : null;

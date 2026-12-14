@@ -32,6 +32,8 @@ export interface FocusHeatmapGrid {
   currentStreakDays: number;
   longestStreakDays: number;
   maxDayMinutes: number;
+  /** Empty cells before the first day in the first week column (year-to-date mode, Monday-aligned). */
+  leadingBlankDays: number;
 }
 
 export interface WorkspaceFocusStat {
@@ -59,6 +61,83 @@ export function getQualifyingSessionTimestamp(s: FocusSession): number | null {
 export function getQualifyingSessionIsoDate(s: FocusSession): string | null {
   const ts = getQualifyingSessionTimestamp(s);
   return ts === null ? null : toLocalIsoDate(ts);
+}
+
+export interface SessionDaySlice {
+  isoDate: string;
+  minutes: number;
+}
+
+const MAX_SESSION_SPAN_DAYS = 14;
+
+function nextLocalMidnight(ts: number): number {
+  const d = new Date(ts);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();
+}
+
+/**
+ * Splits a qualifying focus session's active minutes across the local calendar days it touched.
+ * A session that runs 11:50 PM -> 12:10 AM contributes 10m to each day (pauses are excluded),
+ * while same-day sessions keep a single slice with the exact `actualMinutes`.
+ */
+export function getSessionDaySlices(s: FocusSession): SessionDaySlice[] {
+  const endIso = getQualifyingSessionIsoDate(s);
+  if (!endIso) return [];
+  const fallback: SessionDaySlice[] = [{ isoDate: endIso, minutes: s.actualMinutes }];
+  const start = s.startTime;
+  const end = s.endTime;
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start <= 0 || end <= start) return fallback;
+  if (toLocalIsoDate(start) === toLocalIsoDate(end)) return fallback;
+  if (end - start > MAX_SESSION_SPAN_DAYS * 86_400_000) return fallback;
+
+  const segments: Array<[number, number]> = [];
+  let cursor = start;
+  const pauses = [...(s.interruptions ?? [])]
+    .filter((i) => Number.isFinite(i.pausedAt))
+    .sort((a, b) => a.pausedAt - b.pausedAt);
+  for (const p of pauses) {
+    const pausedAt = Math.max(cursor, Math.min(end, p.pausedAt));
+    if (pausedAt > cursor) segments.push([cursor, pausedAt]);
+    const resumedAt =
+      typeof p.resumedAt === "number" && Number.isFinite(p.resumedAt)
+        ? p.resumedAt
+        : p.durationSeconds > 0
+          ? p.pausedAt + p.durationSeconds * 1000
+          : end;
+    cursor = Math.max(cursor, Math.min(end, resumedAt));
+  }
+  if (end > cursor) segments.push([cursor, end]);
+
+  const msByDay = new Map<string, number>();
+  for (const [segStart, segEnd] of segments) {
+    let t = segStart;
+    while (t < segEnd) {
+      const chunkEnd = Math.min(nextLocalMidnight(t), segEnd);
+      const iso = toLocalIsoDate(t);
+      msByDay.set(iso, (msByDay.get(iso) ?? 0) + (chunkEnd - t));
+      t = chunkEnd;
+    }
+  }
+  const totalMs = Array.from(msByDay.values()).reduce((a, b) => a + b, 0);
+  if (totalMs <= 0 || msByDay.size <= 1) return fallback;
+
+  const days = Array.from(msByDay.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+  const slices: SessionDaySlice[] = [];
+  let assigned = 0;
+  days.forEach(([isoDate, ms], idx) => {
+    const isLast = idx === days.length - 1;
+    const minutes = isLast
+      ? Math.max(0, s.actualMinutes - assigned)
+      : Math.round((s.actualMinutes * ms) / totalMs);
+    assigned += minutes;
+    if (minutes > 0) slices.push({ isoDate, minutes });
+  });
+  return slices.length ? slices : fallback;
+}
+
+/** Minutes of this session that fall on the given local calendar date (0 when it did not touch that day). */
+export function getSessionMinutesOnDate(s: FocusSession, isoDate: string): number {
+  return getSessionDaySlices(s).find((slice) => slice.isoDate === isoDate)?.minutes ?? 0;
 }
 
 export function formatHourLabel(hour24: number): string {

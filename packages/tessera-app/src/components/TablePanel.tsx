@@ -34,8 +34,6 @@ export function TablePanel({
   const dayKey = useLocalDayKey();
   const activeDateIso = normalizeIsoDate(prefs.selectedDateIso, dayKey);
   return (
-    <>
-        {prefs.view === "table" && (
           <TableView
             items={filteredItems}
             allItems={snapshot.items}
@@ -85,7 +83,5 @@ export function TablePanel({
             onSelectItem={(id) => void openItemInZen(id)}
             onStartFocus={(id) => void handleStartFocus(id)}
           />
-        )}
-    </>
   );
 }

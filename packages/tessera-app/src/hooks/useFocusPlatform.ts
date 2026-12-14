@@ -44,20 +44,24 @@ export function useFocusPlatform(
       );
       if (removedItem && !isRemoteOwned && !alreadyLogged && elapsedSec >= 15) {
         const session = finalizeFocusSession(activeFocus, removedItem, false, now);
-        setSnapshot((prev) => ({
-          ...prev,
-          updatedAt: now,
-          sessions: prev.sessions.some(
+        setSnapshot((prev) => {
+          const existsInPrev = prev.sessions.some(
             (entry) =>
               entry.id === session.id ||
               (!entry.deletedAt && entry.itemId === activeFocus.itemId && entry.startTime === activeFocus.startedAt)
-          )
-            ? prev.sessions
-            : [session, ...prev.sessions],
-          items: prev.items.map((item) => item.id === removedItem.id
-            ? { ...item, loggedMin: item.loggedMin + session.actualMinutes, updatedAt: now }
-            : item)
-        }));
+          );
+          if (existsInPrev) return prev;
+          return {
+            ...prev,
+            updatedAt: now,
+            sessions: [session, ...prev.sessions],
+            items: prev.items.map((item) =>
+              item.id === removedItem.id
+                ? { ...item, loggedMin: item.loggedMin + session.actualMinutes, updatedAt: now }
+                : item
+            )
+          };
+        });
       }
       setActiveFocus(null);
     };

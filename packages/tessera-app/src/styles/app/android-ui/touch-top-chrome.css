@@ -139,7 +139,7 @@
 /* Streamlined Top Chrome */
 .app-root.is-android-ui .lens-switcher,
 .app-root.is-android-ui .restore-chrome-btn,
-.app-root.is-android-ui .top-nav-row {
+.atlas-shell .app-root.is-android-ui .top-nav-row {
   display: none;
 }
 

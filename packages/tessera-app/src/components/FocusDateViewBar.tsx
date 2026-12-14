@@ -1,6 +1,6 @@
 import { Calendar, ChevronLeft, ChevronRight, X } from "lucide-react";
 import type { FocusSession } from "@tessera/core";
-import { getQualifyingSessionIsoDate, getQualifyingSessionTimestamp, shiftLocalIsoDate } from "@tessera/core";
+import { getQualifyingSessionTimestamp, getSessionMinutesOnDate, shiftLocalIsoDate } from "@tessera/core";
 import { useLocalDayKey } from "../hooks/useLocalDayKey";
 
 interface FocusDateViewBarProps {
@@ -41,10 +41,10 @@ export function FocusDateViewBar({
 }: FocusDateViewBarProps) {
   const todayIso = useLocalDayKey();
   const daySessions = sessions
-    .filter((s) => getQualifyingSessionIsoDate(s) === selectedDateIso)
+    .filter((s) => getSessionMinutesOnDate(s, selectedDateIso) > 0)
     .sort((a, b) => (getQualifyingSessionTimestamp(b) ?? 0) - (getQualifyingSessionTimestamp(a) ?? 0));
 
-  const totalMin = daySessions.reduce((acc, s) => acc + s.actualMinutes, 0);
+  const totalMin = daySessions.reduce((acc, s) => acc + getSessionMinutesOnDate(s, selectedDateIso), 0);
   const avgFqs = daySessions.length
     ? Math.round(daySessions.reduce((acc, s) => acc + s.fqs, 0) / daySessions.length)
     : null;
@@ -111,6 +111,8 @@ export function FocusDateViewBar({
           {daySessions.map((s) => {
             const canOpen = Boolean(onSelectItem && (!liveItemIds || liveItemIds.has(s.itemId)));
             const isDeletedTask = Boolean(liveItemIds && !liveItemIds.has(s.itemId));
+            const dayMin = getSessionMinutesOnDate(s, selectedDateIso);
+            const splitNote = dayMin !== s.actualMinutes ? ` (${s.actualMinutes}m total, spans midnight)` : "";
             return (
               <button
                 key={s.id}
@@ -120,16 +122,14 @@ export function FocusDateViewBar({
                 onClick={canOpen ? () => onSelectItem?.(s.itemId) : undefined}
                 title={
                   isDeletedTask
-                    ? `${s.itemTitle} (Task deleted) — ${s.actualMinutes}m (FQS ${s.fqs})`
-                    : `${s.itemTitle} — ${s.actualMinutes}m (FQS ${s.fqs})`
+                    ? `${s.itemTitle} (Task deleted) — ${dayMin}m${splitNote} (FQS ${s.fqs})`
+                    : `${s.itemTitle} — ${dayMin}m${splitNote} (FQS ${s.fqs})`
                 }
               >
                 <span className="river-date-session-key">{s.itemKey}</span>
-                <span className="river-date-session-title">
-                  {s.itemTitle}
-                  {isDeletedTask ? " (Deleted)" : ""}
-                </span>
-                <span className="river-date-session-meta">{s.actualMinutes}m · {s.fqs}</span>
+                <span className="river-date-session-title">{s.itemTitle}</span>
+                {isDeletedTask && <span className="river-date-session-deleted">(Deleted)</span>}
+                <span className="river-date-session-meta">{dayMin}m · {s.fqs}</span>
               </button>
             );
           })}

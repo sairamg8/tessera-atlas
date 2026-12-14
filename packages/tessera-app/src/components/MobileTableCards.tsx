@@ -113,7 +113,7 @@ export function MobileTableCards({
 
   const triggerCompleteFlow = useCallback(
     (itemId: string) => {
-      if (completionMap[itemId]) return;
+      if (itemTimersRef.current.has(itemId) || completionMap[itemId]) return;
       triggerHaptic("confirm");
       setCompletionMap((prev) => ({ ...prev, [itemId]: "completing" }));
 
@@ -262,8 +262,8 @@ export function MobileTableCards({
           {g.rows.map((item) => {
             const ws = wsMap.get(item.workspaceId);
             const isFocusing = activeFocus?.itemId === item.id;
-            const dueMeta = formatDueDateLabel(item.dueDate);
             const isDone = item.status === "done";
+            const dueMeta = formatDueDateLabel(item.dueDate, { completed: isDone });
             const isOverdue = dueMeta.tone === "overdue" && !isDone;
             const phase = completionMap[item.id];
             const isCompleting = phase === "completing" || phase === "collapsing";

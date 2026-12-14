@@ -22,8 +22,12 @@ export function mergeItems3Way(
   const allIds = new Set([...baseMap.keys(), ...localMap.keys(), ...remoteMap.keys()]);
 
   const sessionMinutesByItem = new Map<string, number>();
+  const hasTombstonedSessionByItem = new Set<string>();
   for (const s of sessions) {
-    if (s.deletedAt) continue;
+    if (s.deletedAt) {
+      hasTombstonedSessionByItem.add(s.itemId);
+      continue;
+    }
     sessionMinutesByItem.set(s.itemId, (sessionMinutesByItem.get(s.itemId) ?? 0) + (s.actualMinutes || 0));
   }
 
@@ -79,13 +83,20 @@ export function mergeItems3Way(
     const localItem = l!;
     const remoteItem = r!;
     const sessionSum = sessionMinutesByItem.get(id) ?? 0;
-    const reconciledLogged = Math.max(localItem.loggedMin || 0, remoteItem.loggedMin || 0, sessionSum);
-
     const lHash = canonicalItemContent(localItem);
     const rHash = canonicalItemContent(remoteItem);
     const bHash = canonicalItemContent(b);
     const localChanged = !b || lHash !== bHash;
     const remoteChanged = !b || rHash !== bHash;
+    const remoteNewer = remoteItem.updatedAt > localItem.updatedAt;
+    const winnerForLog = remoteNewer ? remoteItem : localItem;
+    const reconciledLogged = hasTombstonedSessionByItem.has(id)
+      ? localChanged && !remoteChanged
+        ? Math.max(localItem.loggedMin || 0, sessionSum)
+        : !localChanged && remoteChanged
+          ? Math.max(remoteItem.loggedMin || 0, sessionSum)
+          : Math.max(winnerForLog.loggedMin || 0, sessionSum)
+      : Math.max(localItem.loggedMin || 0, remoteItem.loggedMin || 0, sessionSum);
 
     // Tombstone handling: respect 3-way directionality and prompt/copy policies on Delete vs Edit collisions
     if (localItem.deletedAt || remoteItem.deletedAt) {
@@ -192,22 +203,50 @@ export function mergeItems3Way(
       localItem.status !== "done" &&
       remoteItem.status === "done" &&
       Boolean(localItem.carriedFromDate) &&
-      (!b || (b.status !== "done" && localItem.status === b.status));
+      (localItem.dueDate ?? "") > (remoteItem.dueDate ?? "") &&
+      (!b ||
+        (b.status !== "done" &&
+          localItem.status === b.status &&
+          (!fieldEqual(localItem.dueDate, b.dueDate) || !fieldEqual(localItem.carriedFromDate, b.carriedFromDate))));
     const remoteOnlyRolledOver =
       remoteItem.status !== "done" &&
       localItem.status === "done" &&
       Boolean(remoteItem.carriedFromDate) &&
-      (!b || (b.status !== "done" && remoteItem.status === b.status));
-    if (localOnlyRolledOver) {
+      (remoteItem.dueDate ?? "") > (localItem.dueDate ?? "") &&
+      (!b ||
+        (b.status !== "done" &&
+          remoteItem.status === b.status &&
+          (!fieldEqual(remoteItem.dueDate, b.dueDate) || !fieldEqual(remoteItem.carriedFromDate, b.carriedFromDate))));
+    if (localOnlyRolledOver || remoteOnlyRolledOver) {
+      const doneSide = localOnlyRolledOver ? remoteItem : localItem;
       merged.status = "done";
-      merged.dueDate = remoteItem.dueDate;
-      merged.carriedFromDate = remoteItem.carriedFromDate ?? null;
-      hasTrueCollision = false;
-    } else if (remoteOnlyRolledOver) {
-      merged.status = "done";
-      merged.dueDate = localItem.dueDate;
-      merged.carriedFromDate = localItem.carriedFromDate ?? null;
-      hasTrueCollision = false;
+      merged.dueDate = doneSide.dueDate;
+      merged.carriedFromDate = doneSide.carriedFromDate ?? null;
+      if (b) {
+        hasTrueCollision = MERGEABLE_FIELDS.some(
+          (field) =>
+            field !== "status" &&
+            field !== "dueDate" &&
+            field !== "carriedFromDate" &&
+            !fieldEqual(localItem[field], b[field]) &&
+            !fieldEqual(remoteItem[field], b[field]) &&
+            !fieldEqual(localItem[field], remoteItem[field])
+        );
+      } else {
+        const lNorm = canonicalItemContent({
+          ...localItem,
+          status: merged.status,
+          dueDate: merged.dueDate,
+          carriedFromDate: merged.carriedFromDate
+        });
+        const rNorm = canonicalItemContent({
+          ...remoteItem,
+          status: merged.status,
+          dueDate: merged.dueDate,
+          carriedFromDate: merged.carriedFromDate
+        });
+        hasTrueCollision = lNorm !== rNorm;
+      }
     } else if (merged.status === "done" && b) {
       const doneSide = remoteItem.status === "done" ? remoteItem : localItem.status === "done" ? localItem : null;
       const otherSide = doneSide === remoteItem ? localItem : remoteItem;

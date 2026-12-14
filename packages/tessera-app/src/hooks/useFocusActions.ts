@@ -361,9 +361,13 @@ export function useFocusActions({
 
   const handleContinueOvertime = () => {
     const cur = activeFocusRef.current;
-    if (!cur) return;
+    if (!cur || cur.running || !cur.completedSoundPlayed || cur.remainingSec > 0) return;
     const now = Date.now();
-    setActiveFocus((current) => (current ? { ...enterOvertime(current, now), deviceId } : current));
+    setActiveFocus((current) =>
+      current && !current.running && current.completedSoundPlayed && current.remainingSec === 0
+        ? { ...enterOvertime(current, now), deviceId }
+        : current
+    );
     AudioEngine.playPop(620, 0.06);
     showToast("Continuing in Overtime");
   };
