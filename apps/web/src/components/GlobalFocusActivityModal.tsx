@@ -73,7 +73,7 @@ export function GlobalFocusActivityModal({
           </button>
         </div>
 
-        <div className="atlas-scope-tessera" style={{ height: "auto", minHeight: 0, overflow: "visible" }}>
+        <div className="atlas-scope-tessera" style={{ height: "auto", minHeight: 0, overflow: "visible", background: "transparent" }}>
           <FocusHeatmapCard
             sessions={sessions}
             liveItemIds={liveItemIds}

@@ -368,9 +368,9 @@ function MediaAttachmentView({ node, updateAttributes, deleteNode, selected }: N
               style={{
                 position: "relative",
                 maxWidth: "92vw",
-                maxHeight: "90vh",
+                maxHeight: "calc(100dvh - 48px)",
                 width: kind === "pdf" ? "min(960px, 92vw)" : "auto",
-                height: kind === "pdf" ? "88vh" : "auto",
+                height: kind === "pdf" ? "88dvh" : "auto",
                 borderRadius: 12,
                 overflow: "hidden",
                 background: "var(--bg-elevated)",
@@ -430,7 +430,7 @@ function MediaAttachmentView({ node, updateAttributes, deleteNode, selected }: N
                 <img
                   src={resolvedUrl}
                   alt={fileName}
-                  style={{ maxWidth: "90vw", maxHeight: "82vh", objectFit: "contain", display: "block" }}
+                  style={{ maxWidth: "90vw", maxHeight: "82dvh", objectFit: "contain", display: "block" }}
                 />
               )}
             </div>

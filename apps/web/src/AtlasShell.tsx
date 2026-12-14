@@ -100,9 +100,10 @@ export function AtlasShell() {
       !loreSync.offline &&
       (loreSync.googleConnected || loreToken.trim().length > 10 || tesseraSyncStatus?.connected)
     ) {
-      if (safeNext === "knowledge") {
+      if (safeNext === "knowledge" || safeNext === "split") {
         void syncWithGoogleDrive("resume");
-      } else {
+      }
+      if (safeNext === "action" || safeNext === "split") {
         void atlasBus.syncTessera({ silent: true });
       }
     }
@@ -556,7 +557,7 @@ export function AtlasShell() {
 
       <div className="atlas-scope-tessera atlas-focus-portal-host" />
 
-      <div className="atlas-scope-loreweft atlas-shell-modal-host">
+      <div className="atlas-scope-loreweft atlas-modal-host atlas-shell-modal-host">
         <GlobalSettingsModal
           open={globalSettingsOpen}
           onClose={() => setGlobalSettingsOpen(false)}

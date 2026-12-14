@@ -38,7 +38,7 @@ export function CollectionsView() {
   const [view, setView] = useState<"table" | "board">(() =>
     typeof window !== "undefined" && window.innerWidth <= 768 ? "board" : "table"
   );
-  const [filter, setFilter] = useState("");
+  const [filter, setFilter] = useState(() => savedCollections[0]?.filterQuery ?? "");
   const [statusFilter, setStatusFilterState] = useState<NoteStatus | "all">(() => {
     try {
       const saved = localStorage.getItem("loreweft_collections_status_filter_v1");
@@ -63,6 +63,7 @@ export function CollectionsView() {
 
   const activeCollection = savedCollections.find((c) => c.id === activeColId) ?? savedCollections[0];
   const defaultCreateFolder = folders.includes("Inbox") ? "Inbox" : folders[0] || "Inbox";
+  const lastSyncedColIdRef = useRef<string | null>(activeCollection?.id ?? null);
 
   useEffect(() => {
     if (pendingSelectAddedRef.current && savedCollections.length > 0) {
@@ -71,6 +72,13 @@ export function CollectionsView() {
       if (latest) setActiveColId(latest.id);
     }
   }, [savedCollections]);
+
+  useEffect(() => {
+    if (activeCollection && lastSyncedColIdRef.current !== activeCollection.id) {
+      lastSyncedColIdRef.current = activeCollection.id;
+      setFilter(activeCollection.filterQuery ?? "");
+    }
+  }, [activeCollection]);
 
   useEffect(() => {
     if (!confirmDeleteCol && !renamingColId) return;
@@ -213,7 +221,7 @@ export function CollectionsView() {
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
                 placeholder="Filter notes or #tags..."
-                style={{ border: "none", background: "transparent", outline: "none", width: 150, fontSize: "var(--text-meta)" }}
+                style={{ border: "none", background: "transparent", outline: "none", width: 150 }}
               />
             </div>
 
@@ -287,7 +295,6 @@ export function CollectionsView() {
                         background: "var(--bg-surface)",
                         color: "var(--text-primary)",
                         padding: "1px 6px",
-                        fontSize: "var(--text-meta)",
                         width: 110,
                         outline: "none",
                       }}
@@ -433,7 +440,6 @@ export function CollectionsView() {
                             borderRadius: 999,
                             border: "1px solid var(--border-subtle)",
                             background: "var(--bg-app)",
-                            fontSize: "var(--text-meta)",
                             cursor: "pointer",
                           }}
                         >
@@ -583,7 +589,6 @@ export function CollectionsView() {
                                 borderRadius: 999,
                                 border: "1px solid var(--border-subtle)",
                                 background: "var(--bg-app)",
-                                fontSize: "var(--text-micro)",
                                 cursor: "pointer",
                               }}
                             >

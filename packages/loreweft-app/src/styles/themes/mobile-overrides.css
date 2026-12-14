@@ -81,6 +81,12 @@
   .lw-input {
     min-height: 38px;
   }
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea,
+  .lw-input {
+    font-size: max(16px, var(--fs-secondary));
+  }
   .affine-prosemirror ul[data-type="taskList"] li > label {
     min-width: 48px;
     min-height: 48px;

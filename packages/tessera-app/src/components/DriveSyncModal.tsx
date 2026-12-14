@@ -167,7 +167,7 @@ export function DriveSyncModal({
               value={oauthJsonDraft}
               onChange={(e) => setOauthJsonDraft(e.target.value)}
               placeholder='Paste {"installed":{"client_id":...,"client_secret":...}}'
-              style={{ width: "100%", fontSize: "var(--text-micro)", fontFamily: "var(--font-mono)", padding: 6, borderRadius: 6, border: "1px solid var(--border-subtle)", background: "var(--surface-1)", color: "var(--text-primary)" }}
+              style={{ width: "100%", fontFamily: "var(--font-mono)", padding: 6, borderRadius: 6, border: "1px solid var(--border-subtle)", background: "var(--surface-1)", color: "var(--text-primary)" }}
             />
             <div style={{ display: "flex", justifyContent: "flex-end" }}>
               <button

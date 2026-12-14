@@ -287,9 +287,27 @@ pub(crate) async fn refresh_access_token(
     existing_email: Option<String>,
 ) -> Result<(String, u64, Option<String>), String> {
     let _guard = refresh_lock().lock().await;
+    // Re-check persisted tokens inside the lock so concurrent callers (Action + Knowledge)
+    // share a just-completed refresh instead of sending a duplicate/stale refresh_token.
+    if let Some(latest) = load_tokens() {
+        let now = unix_now_ms();
+        if !latest.access_token.is_empty()
+            && latest.expires_at_ms > now + 60_000
+            && now.saturating_sub(latest.updated_at) < 10_000
+        {
+            return Ok((
+                latest.access_token,
+                latest.expires_at_ms,
+                latest.email.or(existing_email),
+            ));
+        }
+    }
+    let effective_refresh_token = load_tokens()
+        .and_then(|t| t.refresh_token.filter(|s| !s.is_empty()))
+        .unwrap_or_else(|| refresh_token.to_string());
     let mut form: Vec<(&str, String)> = vec![
         ("client_id", cfg.client_id.clone()),
-        ("refresh_token", refresh_token.to_string()),
+        ("refresh_token", effective_refresh_token.clone()),
         ("grant_type", "refresh_token".to_string()),
     ];
     if !cfg.client_secret.is_empty() {
@@ -332,7 +350,7 @@ pub(crate) async fn refresh_access_token(
     let expires_at = unix_now_ms() + tok.expires_in.unwrap_or(3600).saturating_mul(1000);
     let updated = StoredTokens {
         access_token: access_token.clone(),
-        refresh_token: tok.refresh_token.or_else(|| Some(refresh_token.to_string())),
+        refresh_token: tok.refresh_token.or(Some(effective_refresh_token)),
         expires_at_ms: expires_at,
         email: existing_email.clone(),
         updated_at: unix_now_ms(),

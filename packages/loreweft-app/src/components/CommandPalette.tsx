@@ -213,7 +213,6 @@ export function CommandPalette({ open, onClose, onOpenSync, onOpenSettings }: Co
               minWidth: 0,
               border: "none",
               background: "transparent",
-              fontSize: "var(--fs-secondary)",
               outline: "none",
             }}
           />

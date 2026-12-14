@@ -1,19 +1,19 @@
 /* Phone <=640px & <=390px Touch UI, Safe Area Deduplication, Zen & Focus Pill */
 
 @media (max-width: 640px) {
-  .app-root button:not(.river-heatmap-cell),
-  .app-root select,
-  .app-root input:not([type="checkbox"]):not([type="radio"]),
-  .app-root [role="button"]:not(.river-heatmap-cell) {
+  :is(.app-root, .atlas-focus-portal-host) button:not(.river-heatmap-cell):not(.excalidraw *),
+  :is(.app-root, .atlas-focus-portal-host) select:not(.excalidraw *),
+  :is(.app-root, .atlas-focus-portal-host) input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.excalidraw *),
+  :is(.app-root, .atlas-focus-portal-host) [role="button"]:not(.river-heatmap-cell):not(.excalidraw *) {
     min-height: 44px;
   }
   .app-root .excalidraw button,
   .app-root .excalidraw [role="button"] {
     min-height: 0;
   }
-  .app-root input:not([type="checkbox"]):not([type="radio"]),
-  .app-root select,
-  .app-root textarea {
+  :is(.app-root, .atlas-focus-portal-host) input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.excalidraw *),
+  :is(.app-root, .atlas-focus-portal-host) select:not(.excalidraw *),
+  :is(.app-root, .atlas-focus-portal-host) textarea:not(.excalidraw *) {
     font-size: max(16px, var(--text-body));
   }
 

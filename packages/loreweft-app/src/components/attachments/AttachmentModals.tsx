@@ -67,16 +67,16 @@ export function AttachmentModals({
                 const src = att.dataUrl || resolveActionMediaSrc(att.localPath) || att.thumbnailDataUrl;
                 const kind = getAttachmentKind(att.type, att.name);
                 if (kind === "image" && src) {
-                  return <img src={src} alt={att.name} style={{ maxWidth: "100%", maxHeight: "65vh", objectFit: "contain", borderRadius: 10 }} />;
+                  return <img src={src} alt={att.name} style={{ maxWidth: "100%", maxHeight: "65dvh", objectFit: "contain", borderRadius: 10 }} />;
                 }
                 if (kind === "video" && src) {
-                  return <video src={src} controls style={{ maxWidth: "100%", maxHeight: "65vh", borderRadius: 10 }} />;
+                  return <video src={src} controls style={{ maxWidth: "100%", maxHeight: "65dvh", borderRadius: 10 }} />;
                 }
                 if (kind === "audio" && src) {
                   return <audio src={src} controls style={{ width: "100%" }} />;
                 }
                 if (kind === "pdf" && src) {
-                  return <iframe src={src} title={att.name} style={{ width: "100%", height: "60vh", border: "none", borderRadius: 10 }} />;
+                  return <iframe src={src} title={att.name} style={{ width: "100%", height: "60dvh", border: "none", borderRadius: 10 }} />;
                 }
                 return (
                   <div style={{ padding: 20, textAlign: "center", color: "var(--text-secondary)", fontSize: "var(--fs-secondary)" }}>

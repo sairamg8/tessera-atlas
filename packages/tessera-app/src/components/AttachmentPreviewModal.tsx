@@ -101,7 +101,7 @@ export function AttachmentPreviewModal({
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-card" style={{ width: "min(680px, 100%)", maxHeight: "86vh" }} onClick={(e) => e.stopPropagation()}>
+      <div className="modal-card" style={{ width: "min(680px, 100%)", maxHeight: "86dvh" }} onClick={(e) => e.stopPropagation()}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
           <h3 style={{ margin: 0, fontFamily: "var(--font-display)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
             {attachment.name}
@@ -109,7 +109,7 @@ export function AttachmentPreviewModal({
           <button type="button" className="pill-btn" onClick={onClose}>Close</button>
         </div>
 
-        <div style={{ flex: 1, overflow: "auto", maxHeight: "64vh", borderRadius: 10, background: "var(--surface-2)", padding: 10 }}>
+        <div style={{ flex: 1, overflow: "auto", maxHeight: "64dvh", borderRadius: 10, background: "var(--surface-2)", padding: 10 }}>
           {!mediaSrc ? (
             <p style={{ margin: 0, fontSize: "var(--text-meta)", color: "var(--text-secondary)" }}>
               {attachment.localPath ? (
@@ -137,12 +137,12 @@ export function AttachmentPreviewModal({
               controls
               playsInline
               onError={handleNativeMediaError}
-              style={{ width: "100%", maxHeight: "56vh", borderRadius: 8, display: "block", margin: "0 auto", background: "#000" }}
+              style={{ width: "100%", maxHeight: "56dvh", borderRadius: 8, display: "block", margin: "0 auto", background: "#000" }}
             />
           ) : isAudio ? (
             <audio src={mediaSrc ?? undefined} controls onError={handleNativeMediaError} style={{ width: "100%" }} />
           ) : isPdfDataUrl ? (
-            <iframe src={resolvedDataUrl!} title={attachment.name} style={{ width: "100%", height: "58vh", border: "none", borderRadius: 8 }} />
+            <iframe src={resolvedDataUrl!} title={attachment.name} style={{ width: "100%", height: "58dvh", border: "none", borderRadius: 8 }} />
           ) : decodedText !== null ? (
             <pre style={{ margin: 0, fontFamily: "var(--font-mono)", fontSize: "var(--text-meta)", whiteSpace: "pre-wrap" }}>{decodedText}</pre>
           ) : (

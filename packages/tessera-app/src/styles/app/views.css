@@ -146,13 +146,6 @@
   background: rgba(15, 18, 28, 0.35);
   z-index: 28;
 }
-.whiteboard-canvas-wrap {
-  flex: 1;
-  position: relative;
-  min-height: 0;
-  isolation: isolate;
-  z-index: 0;
-}
 
 /* Active Single-Task Focus Pill */
 .active-focus-pill {

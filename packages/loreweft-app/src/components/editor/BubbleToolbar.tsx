@@ -316,7 +316,6 @@ export function BubbleToolbar({ editor }: BubbleToolbarProps) {
               borderRadius: 6,
               border: "1px solid var(--border-subtle)",
               background: "var(--bg-surface)",
-              fontSize: "var(--text-meta)",
               outline: "none",
             }}
           />

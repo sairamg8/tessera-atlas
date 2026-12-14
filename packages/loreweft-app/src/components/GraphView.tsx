@@ -116,7 +116,10 @@ export function GraphView() {
       (canvas.closest("[data-atlas-theme]") as HTMLElement | null) ??
       document.documentElement;
     const cs = getComputedStyle(styleTarget);
-    const isDarkTheme = theme === "dark" || theme === "comfort-dark";
+    const isDarkTheme =
+      theme === "dark" ||
+      theme === "comfort-dark" ||
+      styleTarget.getAttribute("data-atlas-theme") === "obsidian";
     const fg = cs.getPropertyValue("--text-primary").trim() || (isDarkTheme ? "#f1f5f9" : "#0f172a");
     const muted = cs.getPropertyValue("--text-muted").trim() || (isDarkTheme ? "#94a3b8" : "#64748b");
     const accent = cs.getPropertyValue("--accent").trim() || (isDarkTheme ? "#60a5fa" : "#4f46e5");

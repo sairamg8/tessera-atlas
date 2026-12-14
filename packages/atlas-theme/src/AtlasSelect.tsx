@@ -75,7 +75,7 @@ export function AtlasSelect<T extends string = string>({
     const spaceAbove = rect.top - 12;
     const openUp = spaceBelow < 180 && spaceAbove > spaceBelow;
     const maxHeight = Math.max(140, Math.min(280, openUp ? spaceAbove : spaceBelow));
-    const minWidth = Math.max(rect.width, 148);
+    const minWidth = Math.min(Math.max(rect.width, 148), Math.max(148, vw - 16));
     const next: MenuCoords = { minWidth, maxHeight };
     if (openUp) {
       next.bottom = vh - rect.top + 6;
@@ -149,7 +149,10 @@ export function AtlasSelect<T extends string = string>({
 
   const portalHost =
     typeof document !== "undefined"
-      ? triggerRef.current?.closest(".atlas-scope-tessera, .atlas-scope-loreweft, .atlas-shell") ??
+      ? triggerRef.current?.closest(".atlas-shell") ??
+        triggerRef.current?.closest(
+          ".atlas-scope-tessera:not(.atlas-modal-host):not(.atlas-focus-portal-host), .atlas-scope-loreweft:not(.atlas-modal-host)",
+        ) ??
         document.body
       : null;
 
@@ -169,6 +172,7 @@ export function AtlasSelect<T extends string = string>({
               left: coords.left !== undefined ? `${coords.left}px` : undefined,
               right: coords.right !== undefined ? `${coords.right}px` : undefined,
               minWidth: `${coords.minWidth}px`,
+              maxWidth: "calc(100vw - 16px)",
               maxHeight: `${coords.maxHeight}px`,
             }}
           >

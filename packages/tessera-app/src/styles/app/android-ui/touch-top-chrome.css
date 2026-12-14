@@ -51,9 +51,9 @@
 }
 
 /* Balanced Android Touch Ergonomics: 34-40px visual controls with >=46px ::after touch hit area */
-.app-root.is-android-ui button:not(.river-heatmap-cell),
-.app-root.is-android-ui select,
-.app-root.is-android-ui [role="button"]:not(.river-heatmap-cell) {
+:is(.app-root.is-android-ui, .atlas-focus-portal-host .is-android-ui) button:not(.river-heatmap-cell):not(.excalidraw *),
+:is(.app-root.is-android-ui, .atlas-focus-portal-host .is-android-ui) select:not(.excalidraw *),
+:is(.app-root.is-android-ui, .atlas-focus-portal-host .is-android-ui) [role="button"]:not(.river-heatmap-cell):not(.excalidraw *) {
   min-height: 34px;
 }
 
@@ -62,23 +62,23 @@
   min-height: 0;
 }
 
-.app-root.is-android-ui input:not([type="checkbox"]):not([type="radio"]),
-.app-root.is-android-ui .primary-btn {
+:is(.app-root.is-android-ui, .atlas-focus-portal-host .is-android-ui) input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.excalidraw *),
+:is(.app-root.is-android-ui, .atlas-focus-portal-host .is-android-ui) .primary-btn {
   min-height: 40px;
 }
 
-.app-root.is-android-ui input:not([type="checkbox"]):not([type="radio"]),
-.app-root.is-android-ui select,
-.app-root.is-android-ui textarea {
+:is(.app-root.is-android-ui, .atlas-focus-portal-host .is-android-ui) input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.excalidraw *),
+:is(.app-root.is-android-ui, .atlas-focus-portal-host .is-android-ui) select:not(.excalidraw *),
+:is(.app-root.is-android-ui, .atlas-focus-portal-host .is-android-ui) textarea:not(.excalidraw *) {
   font-size: max(16px, var(--fs-secondary));
   line-height: 1.4;
 }
 
-:where(.app-root.is-android-ui button:not(.excalidraw button):not(.toast-undo-btn):not(.android-fab):not(.river-heatmap-cell):not(.atlas-select-option)) {
+:where(:is(.app-root.is-android-ui, .atlas-focus-portal-host .is-android-ui) button:not(.excalidraw button):not(.toast-undo-btn):not(.android-fab):not(.river-heatmap-cell):not(.atlas-select-option)) {
   position: relative;
 }
 
-.app-root.is-android-ui :where(
+:is(.app-root.is-android-ui, .atlas-focus-portal-host .is-android-ui) :where(
   .icon-btn,
   .pill-btn,
   .cmd-btn,
@@ -99,7 +99,7 @@
 }
 
 /* Universal sleek rounded pill corners */
-.app-root.is-android-ui :where(
+:is(.app-root.is-android-ui, .atlas-focus-portal-host .is-android-ui) :where(
   .primary-btn,
   .pill-btn,
   .icon-btn,
@@ -122,8 +122,8 @@
 }
 
 /* GPU-composited M3 press feedback */
-.app-root.is-android-ui button:not(.excalidraw button):not(.river-heatmap-cell),
-.app-root.is-android-ui [role="button"]:not(.excalidraw [role="button"]):not(.river-heatmap-cell) {
+:is(.app-root.is-android-ui, .atlas-focus-portal-host .is-android-ui) button:not(.excalidraw button):not(.river-heatmap-cell),
+:is(.app-root.is-android-ui, .atlas-focus-portal-host .is-android-ui) [role="button"]:not(.excalidraw [role="button"]):not(.river-heatmap-cell) {
   transition:
     transform 150ms var(--ease-fast-effects),
     background-color 150ms var(--ease-fast-effects),
@@ -131,8 +131,8 @@
     opacity 150ms var(--ease-fast-effects);
 }
 
-.app-root.is-android-ui button:not(.excalidraw button):not(.river-heatmap-cell):active:not(:disabled),
-.app-root.is-android-ui [role="button"]:not(.excalidraw [role="button"]):not(.river-heatmap-cell):active {
+:is(.app-root.is-android-ui, .atlas-focus-portal-host .is-android-ui) button:not(.excalidraw button):not(.river-heatmap-cell):active:not(:disabled),
+:is(.app-root.is-android-ui, .atlas-focus-portal-host .is-android-ui) [role="button"]:not(.excalidraw [role="button"]):not(.river-heatmap-cell):active {
   transform: scale(0.97);
 }
 
@@ -267,7 +267,7 @@
 }
 
 @media (max-height: 500px) and (max-width: 960px) {
-  .app-root.is-android-ui {
+  :is(.app-root.is-android-ui, .atlas-focus-portal-host .is-android-ui) {
     --android-nav-height: 46px;
   }
   .app-root.is-android-ui .android-nav-item {

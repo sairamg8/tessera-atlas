@@ -1,3 +1,4 @@
+@import "@atlas/theme/tokens.css";
 @import "./themes/base-shell.css";
 @import "./themes/prose-collections.css";
 @import "./themes/editor-prosemirror.css";

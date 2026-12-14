@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type {
   ActiveFocusState,
   BoardTab,
@@ -131,6 +131,14 @@ export function TableView({
   const [newStatus, setNewStatus] = useState<TaskStatus>("todo");
   const [newEstMin, setNewEstMin] = useState(25);
   const [newDueDate, setNewDueDate] = useState(todayIso);
+  const prevTodayIsoRef = useRef(todayIso);
+  useEffect(() => {
+    const prevToday = prevTodayIsoRef.current;
+    if (prevToday !== todayIso) {
+      prevTodayIsoRef.current = todayIso;
+      setNewDueDate((cur) => (cur === prevToday ? todayIso : cur));
+    }
+  }, [todayIso]);
   const [newWsId, setNewWsId] = useState(
     activeWorkspaceId === ALL_WORKSPACES_ID ? (workspaces.find((w) => !w.deletedAt)?.id ?? "ws_personal") : activeWorkspaceId
   );

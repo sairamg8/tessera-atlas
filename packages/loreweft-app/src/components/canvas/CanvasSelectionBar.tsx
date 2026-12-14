@@ -92,6 +92,7 @@ export function CanvasSelectionBar({
           alignItems: "center",
           flexWrap: "wrap",
           gap: 6,
+          maxWidth: "calc(100vw - 32px)",
           padding: "6px 10px",
           borderRadius: 11,
           background: "var(--bg-elevated)",

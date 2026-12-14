@@ -78,14 +78,14 @@ export function SyncEncryptionAndBackupSection({
           <span style={{ color: "var(--text-secondary)", fontWeight: 500, display: "flex", alignItems: "center", gap: 5 }}>
             <Lock size={12} /> Optional Vault Password (E2EE, min 6 chars)
           </span>
-          <div style={{ display: "flex", gap: 8 }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
             <input
               type="password"
               value={passphrase}
               onChange={(e) => onPassphraseChange(e.target.value)}
               placeholder="Leave empty for automatic sync without password"
               className="lw-input"
-              style={{ flex: 1 }}
+              style={{ flex: 1, minWidth: 0 }}
             />
             <button
               disabled={busy}

@@ -148,7 +148,7 @@ export function AppDialogModal({
           </div>
         )}
         {config.showTaskExtras && (
-          <div style={{ display: "flex", gap: 12, alignItems: "center", fontSize: "var(--text-meta)" }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", fontSize: "var(--text-meta)" }}>
             <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
               Priority:
               <select
