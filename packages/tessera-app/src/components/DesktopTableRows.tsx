@@ -59,7 +59,16 @@ export function DesktopTableRows({ grouped, empty, colSpan, isAllWs, wsMap, clMa
                           </td>
                         )}
                         <td style={{ maxWidth: 320 }}>
-                          <div style={{ fontWeight: 600, marginBottom: 2, overflowWrap: "anywhere" }}>{item.title || "Untitled"}</div>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onSelectItem(item.id);
+                            }}
+                            style={{ border: "none", background: "transparent", padding: 0, textAlign: "left", font: "inherit", color: "inherit", fontWeight: 600, marginBottom: 2, overflowWrap: "anywhere", cursor: "pointer" }}
+                          >
+                            {item.title || "Untitled"}
+                          </button>
                           <div style={{ fontSize: "var(--text-meta)", color: "var(--text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                             {excerpt || `${item.type} · click to open`}
                           </div>

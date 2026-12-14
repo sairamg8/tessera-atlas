@@ -53,6 +53,27 @@ export function MobileTableCards({
     dx: number;
   } | null>(null);
   const suppressClickRef = useRef<string | null>(null);
+  const swipeResetTimersRef = useRef<Map<string, number>>(new Map());
+
+  const clearSwipeResetTimer = useCallback((itemId: string) => {
+    const t = swipeResetTimersRef.current.get(itemId);
+    if (t !== undefined) {
+      window.clearTimeout(t);
+      swipeResetTimersRef.current.delete(itemId);
+    }
+  }, []);
+
+  const scheduleSwipeClear = useCallback(
+    (itemId: string, card: HTMLElement) => {
+      clearSwipeResetTimer(itemId);
+      const t = window.setTimeout(() => {
+        swipeResetTimersRef.current.delete(itemId);
+        card.closest(".mobile-swipe-slot")?.removeAttribute("data-swiping");
+      }, 280);
+      swipeResetTimersRef.current.set(itemId, t);
+    },
+    [clearSwipeResetTimer]
+  );
 
   const clearItemTimers = useCallback((itemId: string) => {
     const timers = itemTimersRef.current.get(itemId);
@@ -65,6 +86,8 @@ export function MobileTableCards({
     return () => {
       itemTimersRef.current.forEach((timers) => timers.forEach((id) => window.clearTimeout(id)));
       itemTimersRef.current.clear();
+      swipeResetTimersRef.current.forEach((id) => window.clearTimeout(id));
+      swipeResetTimersRef.current.clear();
     };
   }, []);
 
@@ -106,10 +129,8 @@ export function MobileTableCards({
     card.removeAttribute("data-swipe-ready");
     card.style.transition = "transform 280ms var(--ease-standard-spatial)";
     card.style.transform = "translate3d(0, 0, 0)";
-    window.setTimeout(() => {
-      card.closest(".mobile-swipe-slot")?.removeAttribute("data-swiping");
-    }, 280);
-  }, []);
+    scheduleSwipeClear(swipe.itemId, card);
+  }, [scheduleSwipeClear]);
 
   const triggerCompleteFlow = useCallback(
     (itemId: string) => {
@@ -145,6 +166,7 @@ export function MobileTableCards({
         resetSwipeCard(swipeRef.current);
         swipeRef.current = null;
       }
+      clearSwipeResetTimer(item.id);
       swipeRef.current = {
         itemId: item.id,
         pointerId: e.pointerId,
@@ -158,7 +180,7 @@ export function MobileTableCards({
         dx: 0
       };
     },
-    [completionMap, resetSwipeCard]
+    [clearSwipeResetTimer, completionMap, resetSwipeCard]
   );
 
   const handleCardPointerMove = useCallback((e: ReactPointerEvent<HTMLElement>) => {
@@ -240,12 +262,10 @@ export function MobileTableCards({
       if (shouldComplete) {
         triggerCompleteFlow(swipe.itemId);
       } else {
-        window.setTimeout(() => {
-          card.closest(".mobile-swipe-slot")?.removeAttribute("data-swiping");
-        }, 280);
+        scheduleSwipeClear(swipe.itemId, card);
       }
     },
-    [triggerCompleteFlow]
+    [scheduleSwipeClear, triggerCompleteFlow]
   );
 
   const statusLabelMap = new Map(statusOptions.map((opt) => [opt.key, opt.label]));
@@ -344,7 +364,18 @@ export function MobileTableCards({
                       </button>
 
                       <div className="mobile-note-main">
-                        <div className="mobile-note-title">{item.title || "Untitled"}</div>
+                        <button
+                          type="button"
+                          className="mobile-note-title"
+                          style={{ border: "none", background: "transparent", padding: 0, textAlign: "left", font: "inherit", color: "inherit", cursor: "pointer" }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (suppressClickRef.current === item.id || isCompleting) return;
+                            onSelectItem(item.id);
+                          }}
+                        >
+                          {item.title || "Untitled"}
+                        </button>
                         {excerpt && <div className="mobile-note-excerpt">{excerpt}</div>}
                         <div className="mobile-note-meta">
                           <span className="mobile-meta-key">{item.key}</span>

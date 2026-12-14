@@ -32,6 +32,8 @@
 
 .app-root.is-android-ui .toast-pill.is-remote-completion { top: calc(env(safe-area-inset-top, 0px) + 54px); bottom: auto; }
 .app-root.is-android-ui .toast-pill.is-remote-completion.is-stacked { top: calc(env(safe-area-inset-top, 0px) + 104px); bottom: auto; }
+.app-root.has-active-focus:not(.is-android-ui) .toast-pill { bottom: 64px; }
+.app-root.has-active-focus:not(.is-android-ui) .toast-pill.is-remote-completion.is-stacked { bottom: 112px; }
 
 .app-root.is-android-ui .toast-undo-btn { min-height: 36px; padding: 4px 14px; }
 

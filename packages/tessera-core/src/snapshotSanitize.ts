@@ -18,7 +18,7 @@ export function sanitizeSnapshot(raw: unknown, now: number = Date.now()): Tesser
   const rawWorkspaces = Array.isArray(src.workspaces)
     ? src.workspaces.filter((w) => w && typeof w.id === "string")
     : [];
-  const workspaces = rawWorkspaces.map((w, idx) => ({
+  const workspaces: TesseraSnapshot["workspaces"] = rawWorkspaces.map((w, idx) => ({
     id: w.id,
     name: typeof w.name === "string" && w.name.trim() ? w.name : `Workspace ${idx + 1}`,
     icon: typeof w.icon === "string" ? w.icon : "📁",
@@ -27,7 +27,7 @@ export function sanitizeSnapshot(raw: unknown, now: number = Date.now()): Tesser
     sortOrder: finite(w.sortOrder, idx),
     createdAt: finite(w.createdAt, now),
     updatedAt: finite(w.updatedAt, now),
-    ...(typeof w.deletedAt === "number" || w.deletedAt === null ? { deletedAt: w.deletedAt } : {})
+    ...(typeof w.deletedAt === "number" && Number.isFinite(w.deletedAt) ? { deletedAt: w.deletedAt } : {})
   }));
   if (workspaces.length === 0) workspaces.push(seed.workspaces[0]!);
   const fallbackWorkspaceId = workspaces.find((w) => !w.deletedAt)?.id ?? workspaces[0]!.id;
@@ -111,49 +111,56 @@ export function sanitizeSnapshot(raw: unknown, now: number = Date.now()): Tesser
   const tethers = Array.isArray(src.tethers)
     ? src.tethers
         .filter((t) => t && typeof t.id === "string")
-        .map((t) => ({
-          ...t,
-          workspaceId: typeof t.workspaceId === "string" ? t.workspaceId : fallbackWorkspaceId,
-          from: typeof t.from === "string" ? t.from : "",
-          to: typeof t.to === "string" ? t.to : "",
-          label: typeof t.label === "string" ? t.label : "linked",
-          updatedAt: finite(t.updatedAt, now),
-          ...(typeof t.deletedAt === "number" || t.deletedAt === null ? { deletedAt: t.deletedAt } : {})
-        }))
+        .map((rawTether) => {
+          const { deletedAt: rawDeletedAt, ...t } = rawTether;
+          return {
+            ...t,
+            workspaceId: typeof t.workspaceId === "string" ? t.workspaceId : fallbackWorkspaceId,
+            from: typeof t.from === "string" ? t.from : "",
+            to: typeof t.to === "string" ? t.to : "",
+            label: typeof t.label === "string" ? t.label : "linked",
+            updatedAt: finite(t.updatedAt, now),
+            ...(typeof rawDeletedAt === "number" && Number.isFinite(rawDeletedAt) ? { deletedAt: rawDeletedAt } : {})
+          };
+        })
     : [];
   const sessions = Array.isArray(src.sessions)
     ? src.sessions
         .filter((s) => s && typeof s.id === "string")
-        .map((s) => ({
-          ...s,
-          itemId: typeof s.itemId === "string" ? s.itemId : "",
-          itemKey: typeof s.itemKey === "string" ? s.itemKey : "",
-          itemTitle: typeof s.itemTitle === "string" ? s.itemTitle : "Untitled",
-          workspaceId: typeof s.workspaceId === "string" ? s.workspaceId : fallbackWorkspaceId,
-          startTime: finite(s.startTime, now),
-          endTime: finite(s.endTime, now),
-          plannedMinutes: Math.max(1, finite(s.plannedMinutes, 1)),
-          actualMinutes: Math.max(0, finite(s.actualMinutes, 0)),
-          interruptions: Array.isArray(s.interruptions)
-            ? s.interruptions
-                .filter((entry) => entry && typeof entry.pausedAt === "number")
-                .map((entry) => ({
-                  pausedAt: finite(entry.pausedAt, now),
-                  resumedAt: typeof entry.resumedAt === "number" ? entry.resumedAt : null,
-                  durationSeconds: Math.max(0, finite(entry.durationSeconds, 0))
-                }))
-            : [],
-          fqs: Math.min(100, Math.max(0, finite(s.fqs, 0))),
-          completed: Boolean(s.completed),
-          updatedAt: finite(s.updatedAt, now),
-          ...(typeof s.deletedAt === "number" || s.deletedAt === null ? { deletedAt: s.deletedAt } : {})
-        }))
+        .map((rawSession) => {
+          const { deletedAt: rawDeletedAt, ...s } = rawSession;
+          return {
+            ...s,
+            itemId: typeof s.itemId === "string" ? s.itemId : "",
+            itemKey: typeof s.itemKey === "string" ? s.itemKey : "",
+            itemTitle: typeof s.itemTitle === "string" ? s.itemTitle : "Untitled",
+            workspaceId: typeof s.workspaceId === "string" ? s.workspaceId : fallbackWorkspaceId,
+            startTime: finite(s.startTime, now),
+            endTime: finite(s.endTime, now),
+            plannedMinutes: Math.max(1, finite(s.plannedMinutes, 1)),
+            actualMinutes: Math.max(0, finite(s.actualMinutes, 0)),
+            interruptions: Array.isArray(s.interruptions)
+              ? s.interruptions
+                  .filter((entry) => entry && typeof entry.pausedAt === "number")
+                  .map((entry) => ({
+                    pausedAt: finite(entry.pausedAt, now),
+                    resumedAt: typeof entry.resumedAt === "number" ? entry.resumedAt : null,
+                    durationSeconds: Math.max(0, finite(entry.durationSeconds, 0))
+                  }))
+              : [],
+            fqs: Math.min(100, Math.max(0, finite(s.fqs, 0))),
+            completed: Boolean(s.completed),
+            updatedAt: finite(s.updatedAt, now),
+            ...(typeof rawDeletedAt === "number" && Number.isFinite(rawDeletedAt) ? { deletedAt: rawDeletedAt } : {})
+          };
+        })
     : [];
 
   const whiteboards = Array.isArray(src.whiteboards)
     ? src.whiteboards
         .filter((b) => b && typeof b.id === "string")
-        .map((b) => {
+        .map((rawBoard) => {
+          const { deletedAt: rawDeletedAt, ...b } = rawBoard;
           let sceneJson = typeof b.sceneJson === "string" ? b.sceneJson : "";
           if (sceneJson) {
             try {
@@ -170,7 +177,7 @@ export function sanitizeSnapshot(raw: unknown, now: number = Date.now()): Tesser
             name: typeof b.name === "string" && b.name.trim() ? b.name : "Untitled Board",
             sceneJson,
             updatedAt: finite(b.updatedAt, now),
-            ...(typeof b.deletedAt === "number" || b.deletedAt === null ? { deletedAt: b.deletedAt } : {})
+            ...(typeof rawDeletedAt === "number" && Number.isFinite(rawDeletedAt) ? { deletedAt: rawDeletedAt } : {})
           };
         })
     : [];

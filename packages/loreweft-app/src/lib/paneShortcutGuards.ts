@@ -14,9 +14,9 @@ const HIDDEN_PANE_SELECTOR =
   ".atlas-pane.is-hidden, .atlas-knowledge-modal-host.is-hidden, [aria-hidden='true'], [inert], [hidden]";
 const FOREIGN_SCOPE_SELECTOR = ".atlas-scope-tessera, .atlas-palette-backdrop";
 export const MODAL_OVERLAY_SELECTOR =
-  ".atlas-palette-backdrop, .atlas-modal-host .lw-modal-backdrop, .atlas-modal-host .cmd-backdrop, .cmd-backdrop, .lw-modal-backdrop, .modal-backdrop";
+  ".atlas-palette-backdrop, .atlas-modal-host .lw-modal-backdrop, .atlas-modal-host .cmd-backdrop, .cmd-backdrop, .lw-modal-backdrop, .modal-backdrop, .android-sheet-backdrop, .focus-popover-backdrop";
 const FOREIGN_MODAL_OVERLAY_SELECTOR =
-  ".atlas-palette-backdrop, .modal-backdrop, .atlas-modal-host:not(.atlas-knowledge-modal-host) .lw-modal-backdrop, .atlas-modal-host:not(.atlas-knowledge-modal-host) .cmd-backdrop";
+  ".atlas-palette-backdrop, .modal-backdrop, .android-sheet-backdrop, .focus-popover-backdrop, .atlas-modal-host:not(.atlas-knowledge-modal-host) .lw-modal-backdrop, .atlas-modal-host:not(.atlas-knowledge-modal-host) .cmd-backdrop";
 
 function hasVisibleSelectorMatch(selector: string): boolean {
   if (typeof document === "undefined") return false;
