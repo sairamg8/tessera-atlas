@@ -55,6 +55,8 @@ export interface TesseraItem {
   loggedMin: number;
   /** Optional YYYY-MM-DD local date anchoring execution to Today */
   dueDate?: string | null;
+  /** Original YYYY-MM-DD due date when automatically or manually carried forward */
+  carriedFromDate?: string | null;
   accent: CardAccent;
   x: number;
   y: number;
@@ -172,6 +174,8 @@ export interface AppPreferences {
   controlsHidden: boolean;
   singleWipMode?: boolean;
   autoStartNewTasks?: boolean;
+  autoCarryForwardTodos?: boolean;
+  showTableFocusActivity?: boolean;
   uiDensity?: UiDensityMode;
   docFontSize?: number;
   activeBoardTabId?: string;

@@ -29,6 +29,7 @@ import { BlockGutterMenu, EditorContextBars } from "./editor/EditorContextBars";
 import { EditorFindBar } from "./editor/EditorFindBar";
 import { EditorHeaderBar } from "./editor/EditorHeaderBar";
 import { EditorPropertiesPanel } from "./editor/EditorPropertiesPanel";
+import { serializeSliceToPlainText } from "./editor/clipboardSerializer";
 import { MediaAttachment } from "./editor/MediaAttachmentExtension";
 import { MobileEditorBar } from "./editor/MobileEditorBar";
 import { SlashMenu } from "./editor/SlashMenu";
@@ -164,6 +165,7 @@ export function PageEditor() {
         class: "affine-prosemirror",
         spellcheck: "false",
       },
+      clipboardTextSerializer: (slice) => serializeSliceToPlainText(slice),
       handleDrop: (view, event) => {
         const files = event.dataTransfer?.files;
         if (!files || files.length === 0) return false;
@@ -370,6 +372,10 @@ export function PageEditor() {
     if (!editor || !note) return;
     const sameNote = lastSyncedRef.current.id === note.id;
     const sameBody = lastSyncedRef.current.body === note.body;
+    if (sameNote && !sameBody && editorJsonToMarkdown(editor.getJSON()) === note.body) {
+      lastSyncedRef.current = { id: note.id, body: note.body };
+      return;
+    }
     if (!sameNote || !sameBody) {
       suppressSyncRef.current = true;
       const html = markdownToEditorHtml(note.body);

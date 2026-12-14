@@ -142,9 +142,10 @@ export function ZenSheetFields({
                 value={draft.priority}
                 onChange={(val) => patchDraft({ priority: val })}
                 options={[
-                  { value: "high", label: "🔴 High" },
-                  { value: "medium", label: "🟡 Medium" },
-                  { value: "low", label: "🟢 Low" },
+                  { value: "critical", label: "🔥 P0 Critical" },
+                  { value: "high", label: "🔴 P1 High" },
+                  { value: "medium", label: "🟡 P2 Normal" },
+                  { value: "low", label: "🟢 P3 Low" },
                 ]}
               />
             </div>

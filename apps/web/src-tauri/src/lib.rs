@@ -272,7 +272,7 @@ pub fn run() {
                             if let Some(p) = instance_socket_path() {
                                 let _ = fs::remove_file(p);
                             }
-                            std::thread::sleep(std::time::Duration::from_millis(120));
+                            std::thread::sleep(std::time::Duration::from_millis(350));
                             app.exit(0);
                         }
                         _ => {}

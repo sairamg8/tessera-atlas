@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { atlasBus } from "@atlas/shared";
-import { createBlankSnapshot, toLocalIsoDate, type Attachment, type TaskStatus, type TesseraItem, type VitalityState } from "@tessera/core";
+import { createBlankSnapshot, rollOverOverdueItems, toLocalIsoDate, type Attachment, type TaskStatus, type TesseraItem, type VitalityState } from "@tessera/core";
 import { AudioEngine } from "./services/audio";
 import { createLocalId } from "./services/createLocalId";
 import { useAtlasBridge } from "./hooks/useAtlasBridge";
@@ -54,15 +54,37 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
   });
 
   const toneSettings = prefs.toneSettings ?? DEFAULT_TONES;
+  const [remoteCompletionNotice, setRemoteCompletionNotice] = useState<{
+    itemId: string;
+    itemKey: string;
+    itemTitle: string;
+    elapsedMin: number;
+  } | null>(null);
+  const handleRemoteTickerComplete = useCallback(
+    (info: { itemId: string; plannedSec: number }) => {
+      const target = snapshotRef.current.items.find((it) => it.id === info.itemId);
+      setRemoteCompletionNotice({
+        itemId: info.itemId,
+        itemKey: target?.key ?? "Task",
+        itemTitle: target?.title ?? "Focus task",
+        elapsedMin: Math.max(1, Math.round(info.plannedSec / 60))
+      });
+    },
+    [snapshotRef]
+  );
+
   const { alarmState, stopAllAlarms } = useFocusTicker(
     activeFocus,
     setActiveFocus,
     toneSettings,
     showToast,
-    activeFocusRef
+    activeFocusRef,
+    syncState.deviceId,
+    handleRemoteTickerComplete
   );
 
   const [dismissedCompletionKey, setDismissedCompletionKey] = useState<string | null>(null);
+  const isRemoteOwnedFocus = Boolean(activeFocus?.deviceId && activeFocus.deviceId !== syncState.deviceId);
   const completionKey =
     activeFocus &&
     !activeFocus.running &&
@@ -78,7 +100,7 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
     }
   }, [completionKey]);
 
-  const focusCompleteOpen = Boolean(completionKey && dismissedCompletionKey !== completionKey);
+  const focusCompleteOpen = Boolean(completionKey && !isRemoteOwnedFocus && dismissedCompletionKey !== completionKey);
   const handleDismissFocusComplete = useCallback(() => {
     stopAllAlarms();
     if (completionKey) setDismissedCompletionKey(completionKey);
@@ -112,17 +134,15 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
     if (!overdueItems.length) return;
     const now = Date.now();
     const todayIso = toLocalIsoDate(now);
-    const targetIds = new Set(overdueItems.map((it) => it.id));
-    setSnapshot((prev) => ({
-      ...prev,
-      updatedAt: now,
-      items: prev.items.map((it) =>
-        targetIds.has(it.id) ? { ...it, dueDate: todayIso, updatedAt: now } : it
-      )
-    }));
+    const preview = rollOverOverdueItems(snapshotRef.current.items, todayIso, now);
+    if (preview.carriedCount === 0) return;
+    setSnapshot((prev) => {
+      const next = rollOverOverdueItems(prev.items, todayIso, now);
+      return next.carriedCount > 0 ? { ...prev, updatedAt: now, items: next.items } : prev;
+    });
     AudioEngine.playPop(580, 0.06);
-    showToast(`Moved ${targetIds.size} overdue ${targetIds.size === 1 ? "task" : "tasks"} to Today`);
-  }, [overdueItems, setSnapshot, showToast]);
+    showToast(`Moved ${preview.carriedCount} overdue ${preview.carriedCount === 1 ? "task" : "tasks"} to Today`);
+  }, [overdueItems.length, setSnapshot, snapshotRef, showToast]);
 
   const applyItemUpdateWithWip = useItemUpdate({
     prefs, snapshotRef, activeFocusRef, setActiveFocus, setSnapshot, showToast
@@ -132,11 +152,11 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
     void startFocusRef.current(item);
   }, []);
   const { allocateNextKeyNum, buildItemObject, commitNewItem } = useItemCreation({
-    snapshot, prefs, activeFocusRef, setPrefs, setActiveFocus, setSnapshot, onRequestStartFocus: requestStartFocus
+    snapshot, prefs, activeFocusRef, setPrefs, setActiveFocus, setSnapshot, deviceId: syncState.deviceId, onRequestStartFocus: requestStartFocus
   });
   const { openItemInZen, openNewDraftInZen, handleSaveZenDraft, duplicateDraftInZen, recoverDeletedDraft } = useZenDraftActions({
     snapshot, snapshotRef, prefs, activeFocusRef, zenDirtyRef, setActiveFocus, setPrefs, setSnapshot,
-    setZenTarget, askDialog, showToast, allocateNextKeyNum, buildItemObject, onRequestStartFocus: requestStartFocus
+    setZenTarget, askDialog, showToast, allocateNextKeyNum, buildItemObject, deviceId: syncState.deviceId, onRequestStartFocus: requestStartFocus
   });
 
   const {
@@ -163,6 +183,7 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
     showToast,
     toneSettings,
     singleWipMode: prefs.singleWipMode !== false,
+    deviceId: syncState.deviceId,
     onFocusFinished: offerBreak
   });
   startFocusRef.current = handleStartFocus;
@@ -205,7 +226,8 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
     setSyncOpen,
     allocateNextKeyNum,
     toneSettings,
-    showToast
+    showToast,
+    onRemoteFocusCompleted: setRemoteCompletionNotice
   });
 
   useEffect(() => {
@@ -216,8 +238,10 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
     }
   }, [driveMeta.connected, isOnline, oauthStatusReady, runDriveSync, storageHydrated]);
 
+  const hasLiveFocusOrWip = Boolean(activeFocus) || workspaceItems.some((it) => !it.deletedAt && it.status === "inprogress");
   useDriveSyncEffects({
-    storageHydrated, pendingSync, syncState, driveConnected: driveMeta.connected, hasPendingDeviceAuth: Boolean(pendingDeviceAuth),
+    storageHydrated, pendingSync, syncState, driveConnected: driveMeta.connected, hasActiveFocus: hasLiveFocusOrWip,
+    hasPendingDeviceAuth: Boolean(pendingDeviceAuth),
     hasPendingConflicts: pendingConflicts.length > 0, isOnline, setIsOnline,
     setActiveFocus, driveConnectedRef, syncStateRef, backoffAttemptRef, lastPullAtRef,
     retryTimerRef, runDriveSync
@@ -228,7 +252,7 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
     driveConnectedRef, setDriveMeta, runDriveSync, showToast
   });
 
-  const activeFocusItem = useFocusPlatform(snapshot, activeFocus, setActiveFocus, setSnapshot, toneSettings, showToast, storageHydrated);
+  const activeFocusItem = useFocusPlatform(snapshot, activeFocus, setActiveFocus, setSnapshot, toneSettings, showToast, storageHydrated, syncState.deviceId);
   const hasFloatingFocusBar = Boolean((activeFocus && activeFocusItem) || activeBreak || breakPrompt);
   const {
     androidUi,
@@ -250,10 +274,22 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
   });
 
   const dayKey = useLocalDayKey();
+  useEffect(() => {
+    if (!storageHydrated || prefs.autoCarryForwardTodos === false) return;
+    const now = Date.now();
+    const preview = rollOverOverdueItems(snapshot.items, dayKey, now);
+    if (preview.carriedCount === 0) return;
+    setSnapshot((prev) => {
+      const next = rollOverOverdueItems(prev.items, dayKey, now);
+      return next.carriedCount > 0 ? { ...prev, updatedAt: now, items: next.items } : prev;
+    });
+    showToast(`Carried forward ${preview.carriedCount} unfinished ${preview.carriedCount === 1 ? "task" : "tasks"} to Today`);
+  }, [storageHydrated, dayKey, prefs.autoCarryForwardTodos, snapshot.items, setSnapshot, showToast]);
+
   const upNextTodayItems = useMemo(() => {
     if (!activeFocusItem) return [];
     const todayIso = toLocalIsoDate(Date.now());
-    const prioRank: Record<string, number> = { high: 0, medium: 1, low: 2 };
+    const prioRank: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 };
     const candidates = workspaceItems.filter(
       (it) => !it.deletedAt && it.id !== activeFocusItem.id && it.status !== "done"
     );
@@ -358,7 +394,7 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
       {androidUi && !zenTarget && (
         <>
           <AndroidFab
-            visible={prefs.view === "table" || prefs.view === "board"}
+            visible={prefs.view === "todos" || prefs.view === "table" || prefs.view === "board"}
             label={prefs.view === "board" ? "New Card" : "New Note"}
             onClick={() => {
               if (prefs.view === "board") {
@@ -508,6 +544,51 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
       />
 
       <AppDialogModal config={dialogConfig} onClose={() => closeDialog(null)} onConfirm={(r) => closeDialog(r)} />
+
+      {remoteCompletionNotice && (
+        <div
+          className="toast-pill"
+          role="status"
+          aria-live="polite"
+          style={{
+            bottom: toast ? 68 : 20,
+            borderRadius: 14,
+            padding: "10px 14px",
+            maxWidth: "min(380px, calc(100vw - 28px))",
+            flexWrap: "wrap"
+          }}
+        >
+          <span style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
+            <strong style={{ fontSize: "var(--text-meta)", color: "var(--crystal)" }}>
+              Focus completed on synced device
+            </strong>
+            <span style={{ fontSize: "var(--text-micro)", color: "var(--text-secondary)" }}>
+              {remoteCompletionNotice.itemKey} · {remoteCompletionNotice.itemTitle} ({remoteCompletionNotice.elapsedMin}m)
+            </span>
+          </span>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <button
+              type="button"
+              className="toast-undo-btn"
+              onClick={() => {
+                const targetId = remoteCompletionNotice.itemId;
+                setRemoteCompletionNotice(null);
+                void openItemInZen(targetId);
+              }}
+            >
+              Open
+            </button>
+            <button
+              type="button"
+              className="pill-btn"
+              style={{ padding: "4px 10px", fontSize: "var(--text-micro)" }}
+              onClick={() => setRemoteCompletionNotice(null)}
+            >
+              Dismiss
+            </button>
+          </span>
+        </div>
+      )}
 
       {toast && (
         <div className="toast-pill" role="status" aria-live="polite">

@@ -52,6 +52,7 @@ export function TablePanel({
             onSelectDate={(iso) => setPrefs((p) => ({ ...p, selectedDateIso: iso }))}
             activeFocus={activeFocus}
             autoStartNewTasks={prefs.autoStartNewTasks !== false}
+            showFocusActivity={prefs.showTableFocusActivity !== false}
             pageSize={prefs.tablePageSize}
             onChangePageSize={(next) => setPrefs((p) => ({ ...p, tablePageSize: next }))}
             onRequestCustomPageSize={async () => {

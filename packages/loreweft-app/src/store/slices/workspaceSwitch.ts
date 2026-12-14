@@ -30,7 +30,10 @@ import {
   getWorkspaceGen,
   noteDiskPathMap,
   noteWriteChains,
+  persistActiveWorkspaceSnapshot,
+  scheduleDiskNoteSave,
 } from "../vaultPersistence.ts";
+import { reconcileNotesWithDirtyJournal } from "../dirtyNoteJournal.ts";
 import type { VaultGet, VaultSet, VaultStore } from "../vaultTypes.ts";
 import { canAutoSync, cancelAutoPushTimer, clearAutoPushQueued } from "./syncHelpers.ts";
 
@@ -76,10 +79,16 @@ export function createSwitchWorkspaceAction(
         }
         const mergedRecord = mergeWorkspaceManifestRecord(updatedRecord, snap.manifestJson);
 
-        const loadedNotes: VaultNote[] = snap.notes.map((dto) => {
+        const rawLoadedNotes: VaultNote[] = snap.notes.map((dto) => {
           noteDiskPathMap.set(dto.id, dto.relPath);
           return dtoToVaultNote(dto);
         });
+        const { notes: loadedNotes, recoveredNotes } = reconcileNotesWithDirtyJournal(
+          mergedRecord.id,
+          rawLoadedNotes,
+          mergedRecord.resetAt ?? null
+        );
+        const effectivePendingDeltas = (mergedRecord.pendingDeltas ?? 0) + recoveredNotes.length;
 
         const boards = dedupeCanvasBoards(parseBoardsFromDisk(snap.boardsJson, snap.canvasJson));
         const activeBoard = boards[0];
@@ -129,13 +138,20 @@ export function createSwitchWorkspaceAction(
           activeTagFilter: null,
           sync: {
             ...s.sync,
-            pendingDeltas: mergedRecord.pendingDeltas ?? 0,
+            pendingDeltas: effectivePendingDeltas,
             lastSyncedAt: mergedRecord.lastSyncedAt ?? null,
-            status: s.sync.offline ? "offline" : (mergedRecord.pendingDeltas ?? 0) > 0 ? "local" : s.sync.googleConnected ? "synced" : "local",
+            status: s.sync.offline ? "offline" : effectivePendingDeltas > 0 ? "local" : s.sync.googleConnected ? "synced" : "local",
             passphraseRequired: false,
             lastError: undefined,
           },
         }));
+
+        if (recoveredNotes.length > 0) {
+          for (const rec of recoveredNotes) {
+            scheduleDiskNoteSave(target.path, rec, { workspaceId: mergedRecord.id });
+          }
+          persistActiveWorkspaceSnapshot(get());
+        }
 
         if (canAutoSync(get())) {
           setTimeout(() => {
@@ -177,7 +193,12 @@ export function createSwitchWorkspaceAction(
         return { ok: false, message: "Workspace switch superseded." };
       }
 
-      const loadedNotes = snap?.notes ?? [];
+      const { notes: loadedNotes, recoveredNotes } = reconcileNotesWithDirtyJournal(
+        finalRecord.id,
+        snap?.notes ?? [],
+        mergedResetAt
+      );
+      const effectivePendingDeltas = mergedPendingDeltas + recoveredNotes.length;
       const boards = dedupeCanvasBoards(
         snap && snap.canvasBoards.length > 0
           ? snap.canvasBoards
@@ -218,13 +239,17 @@ export function createSwitchWorkspaceAction(
         activeTagFilter: null,
         sync: {
           ...s.sync,
-          pendingDeltas: mergedPendingDeltas,
+          pendingDeltas: effectivePendingDeltas,
           lastSyncedAt: mergedLastSyncedAt,
-          status: s.sync.offline ? "offline" : mergedPendingDeltas > 0 ? "local" : s.sync.googleConnected ? "synced" : "local",
+          status: s.sync.offline ? "offline" : effectivePendingDeltas > 0 ? "local" : s.sync.googleConnected ? "synced" : "local",
           passphraseRequired: false,
           lastError: undefined,
         },
       }));
+
+      if (recoveredNotes.length > 0) {
+        persistActiveWorkspaceSnapshot(get());
+      }
 
       if (canAutoSync(get())) {
         setTimeout(() => {

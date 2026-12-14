@@ -25,6 +25,7 @@ export function AndroidBubblePermissionsSection({
       ? (window as unknown as {
           TesseraAndroid?: {
             requestOverlayPermission?: () => void;
+            openAppDetailsSettings?: () => void;
             requestNotificationPermission?: () => void;
             requestExactAlarmPermission?: () => void;
             requestIgnoreBatteryOptimizations?: () => void;
@@ -146,18 +147,52 @@ export function AndroidBubblePermissionsSection({
             </span>
             <button
               type="button"
-              className={perm.granted === false ? "lw-primary-btn" : "icon-btn bordered"}
+              className={perm.granted !== true ? "lw-primary-btn" : "icon-btn bordered"}
               style={{ height: 30, padding: "0 10px", fontSize: "var(--text-micro)" }}
               onClick={() => {
-                if (perm.granted === false) {
+                if (perm.granted !== true) {
                   perm.onRequest();
                 }
                 window.setTimeout(onRefreshPerms, 250);
               }}
             >
-              {perm.granted === false ? perm.actionLabel : "Recheck"}
+              {perm.granted !== true ? perm.actionLabel : "Recheck"}
             </button>
           </div>
+          {perm.key === "overlay" && perm.granted !== true && (
+            <div
+              style={{
+                flexBasis: "100%",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 8,
+                flexWrap: "wrap",
+                padding: "6px 8px",
+                borderRadius: 7,
+                background: "var(--bg-app)",
+                border: "1px solid var(--border-subtle)",
+                fontSize: "var(--text-micro)",
+                color: "var(--text-secondary)",
+                lineHeight: 1.4,
+              }}
+            >
+              <span style={{ flex: "1 1 200px" }}>
+                If &ldquo;Display over other apps&rdquo; is greyed out on Android 13+, open <strong>App Info → ⋮ → Allow restricted settings</strong> first.
+              </span>
+              <button
+                type="button"
+                className="icon-btn bordered"
+                style={{ height: 26, padding: "0 8px", fontSize: "var(--text-micro)" }}
+                onClick={() => {
+                  bridge?.openAppDetailsSettings?.();
+                  window.setTimeout(onRefreshPerms, 250);
+                }}
+              >
+                App Info
+              </button>
+            </div>
+          )}
         </div>
       ))}
     </section>

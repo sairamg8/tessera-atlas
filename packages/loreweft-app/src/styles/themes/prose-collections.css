@@ -73,9 +73,12 @@
 
 .prop-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 8px;
   margin-top: 8px;
+  max-height: 280px;
+  overflow-y: auto;
+  padding-right: 2px;
 }
 
 .prop-cell {
@@ -83,10 +86,41 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-width: 0;
+  overflow: hidden;
   padding: 6px 10px;
   border-radius: 8px;
   background: var(--bg-app);
   border: 1px solid var(--border-subtle);
+}
+
+.prop-key {
+  color: var(--text-secondary);
+  flex: 0 1 42%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.prop-val-wrap {
+  flex: 1 1 55%;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.prop-input {
+  background: transparent;
+  border: none;
+  text-align: right;
+  font-weight: 500;
+  width: 100%;
+  min-width: 0;
+  outline: none;
+  color: inherit;
 }
 
 .block-row {

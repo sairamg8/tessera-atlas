@@ -47,12 +47,12 @@ export function AtlasLogo({ size = 24, className }: AtlasLogoProps) {
         cx="64"
         cy="64"
         r="37"
-        stroke="#0B1018"
+        stroke="#FFFFFF"
         strokeWidth="3.6"
         mask={`url(#${maskId})`}
       />
-      <circle cx="76.65" cy="29.23" r="5.2" fill="#0B1018" />
-      <circle cx="64" cy="64" r="15.5" fill="#0B1018" />
+      <circle cx="76.65" cy="29.23" r="5.2" fill="#FFFFFF" />
+      <circle cx="64" cy="64" r="15.5" fill="#FFFFFF" />
     </svg>
   );
 }

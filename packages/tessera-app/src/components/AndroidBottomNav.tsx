@@ -3,6 +3,7 @@ import type { AppPreferences, ViewLens } from "@tessera/core";
 import { useSheetSwipeDismiss } from "../hooks/useSheetSwipeDismiss";
 import { triggerHaptic } from "../services/nativeBridge";
 import {
+  CheckSquare,
   Columns3,
   Eye,
   EyeOff,
@@ -24,19 +25,20 @@ interface AndroidBottomNavProps {
 }
 
 const PRIMARY_TABS: Array<{ key: ViewLens; label: string; icon: ReactNode }> = [
+  { key: "todos", label: "Todos", icon: <CheckSquare size={20} /> },
   { key: "table", label: "Tasks", icon: <Table2 size={20} /> },
   { key: "board", label: "Board", icon: <Columns3 size={20} /> },
-  { key: "desk", label: "Desk", icon: <LayoutGrid size={20} /> },
-  { key: "whiteboard", label: "Draw", icon: <PenTool size={20} /> }
+  { key: "desk", label: "Desk", icon: <LayoutGrid size={20} /> }
 ];
 
 const MORE_VIEWS: Array<{ key: ViewLens; label: string; sub: string; icon: ReactNode }> = [
+  { key: "whiteboard", label: "Draw", sub: "Whiteboard", icon: <PenTool size={20} /> },
   { key: "constellation", label: "Constellation", sub: "Knowledge graph", icon: <GitBranch size={20} /> },
   { key: "river", label: "River", sub: "Focus telemetry", icon: <Waves size={20} /> },
   { key: "settings", label: "Settings", sub: "Android & tones", icon: <Settings size={20} /> }
 ];
 
-const MORE_VIEW_KEYS = new Set<ViewLens>(["constellation", "river", "settings"]);
+const MORE_VIEW_KEYS = new Set<ViewLens>(["whiteboard", "constellation", "river", "settings"]);
 
 export function AndroidBottomNav({
   prefs,

@@ -45,6 +45,7 @@ interface TableViewProps {
   onSelectDate?: (isoDate: string | null) => void;
   activeFocus: ActiveFocusState | null;
   autoStartNewTasks: boolean;
+  showFocusActivity?: boolean;
   pageSize: number;
   onChangePageSize: (next: number) => void;
   onRequestCustomPageSize: () => void;
@@ -85,6 +86,7 @@ export function TableView({
   onSelectDate,
   activeFocus,
   autoStartNewTasks,
+  showFocusActivity = true,
   pageSize,
   onChangePageSize,
   onRequestCustomPageSize,
@@ -263,14 +265,16 @@ export function TableView({
           />
         )}
 
-        <FocusHeatmapCard
-          sessions={sessions}
-          compact
-          selectedDateIso={selectedDateIso}
-          onSelectDate={onSelectDate}
-          onSelectItem={onSelectItem}
-          liveItemIds={liveItemIds}
-        />
+        {showFocusActivity && (
+          <FocusHeatmapCard
+            sessions={sessions}
+            compact
+            selectedDateIso={selectedDateIso}
+            onSelectDate={onSelectDate}
+            onSelectItem={onSelectItem}
+            liveItemIds={liveItemIds}
+          />
+        )}
 
         <div className="table-card desktop-table-card">
           <table className="jira-table">

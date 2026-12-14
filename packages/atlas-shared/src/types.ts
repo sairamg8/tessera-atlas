@@ -129,6 +129,8 @@ export interface AtlasEventMap {
   "focus-tessera-item": { itemIdOrKey?: string; whiteboardId?: string };
   "focus-loreweft-note": { noteId: string };
   "bubble-setting-changed": { enabled: boolean };
+  "focus-activity-setting-changed": { showOnTable: boolean };
+  "todos-carryover-setting-changed": { enabled: boolean };
 }
 
 export interface TesseraActions {

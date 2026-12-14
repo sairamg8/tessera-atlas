@@ -43,7 +43,7 @@ export function cancelAutoPushTimer(): void {
   }
 }
 
-export function scheduleAutoPush(get: VaultGet, delayMs = 3000): void {
+export function scheduleAutoPush(get: VaultGet, delayMs = 1500): void {
   cancelAutoPushTimer();
   const st = get();
   if (!canAutoSync(st)) return;

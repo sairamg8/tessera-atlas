@@ -21,6 +21,7 @@ interface ZenDraftDependencies {
   showToast: (message: string) => void;
   allocateNextKeyNum: (items: TesseraItem[], currentNext: number) => number;
   buildItemObject: (partial: ItemDraftInput) => TesseraItem;
+  deviceId?: string;
   onRequestStartFocus?: (item: TesseraItem) => void;
 }
 
@@ -47,7 +48,7 @@ function toDraftInput(item: TesseraItem, title: string): ItemDraftInput {
 
 export function useZenDraftActions({
   snapshot, snapshotRef, prefs, activeFocusRef, zenDirtyRef, setActiveFocus, setPrefs,
-  setSnapshot, setZenTarget, askDialog, showToast, allocateNextKeyNum, buildItemObject, onRequestStartFocus
+  setSnapshot, setZenTarget, askDialog, showToast, allocateNextKeyNum, buildItemObject, deviceId = "web", onRequestStartFocus
 }: ZenDraftDependencies) {
   const openTokenRef = useRef(0);
 
@@ -136,7 +137,7 @@ export function useZenDraftActions({
         saved = { ...saved, key: `TES-${nextNum}` };
         setPrefs((p) => ({ ...p, nextKeyNum: nextNum + 1 }));
         setSnapshot((prev) => ({ ...prev, updatedAt: now, items: [saved, ...prev.items.map((it) => autoHeldIds.has(it.id) ? { ...it, status: "on_hold" as TaskStatus, updatedAt: now } : it)] }));
-        if (autoStartPlan.startImmediately) setActiveFocus(createActiveFocus(saved, now, "web"));
+        if (autoStartPlan.startImmediately) setActiveFocus(createActiveFocus(saved, now, deviceId));
         else if (autoStartPlan.requestFocusSwitch) onRequestStartFocus?.(saved);
         showToast(`Created ${saved.key}: "${saved.title}"`);
       } else {
@@ -149,7 +150,7 @@ export function useZenDraftActions({
       if (opts?.closeAfter) { zenDirtyRef.current = false; setZenTarget(null); } else setZenTarget((prev) => ({ item: saved, isNew: false, openToken: prev?.openToken ?? openTokenRef.current }));
       return saved;
     },
-    [prefs.autoStartNewTasks, prefs.singleWipMode, prefs.nextKeyNum, snapshotRef, activeFocusRef, allocateNextKeyNum, onRequestStartFocus, showToast]
+    [prefs.autoStartNewTasks, prefs.singleWipMode, prefs.nextKeyNum, snapshotRef, activeFocusRef, allocateNextKeyNum, deviceId, onRequestStartFocus, showToast]
   );
 
   const duplicateDraftInZen = useCallback(async (draft: TesseraItem) => {

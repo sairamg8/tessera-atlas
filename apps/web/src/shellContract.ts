@@ -49,6 +49,7 @@ export function parseThemeSyncDetail(detail: unknown): boolean | null {
 
 export function dispatchAtlasBack(
   state: {
+    focusActivityOpen?: boolean;
     syncCliOpen?: boolean;
     syncModalOpen: boolean;
     globalSettingsOpen: boolean;
@@ -57,6 +58,7 @@ export function dispatchAtlasBack(
     activeSplitPane: AtlasPaneId;
   },
   handlers: {
+    closeFocusActivity?: () => void;
     closeSyncCli?: () => void;
     closeSyncModal: () => void;
     closeGlobalSettings: () => void;
@@ -65,6 +67,10 @@ export function dispatchAtlasBack(
     handleLoreweftBack?: () => boolean;
   }
 ): boolean {
+  if (state.focusActivityOpen) {
+    handlers.closeFocusActivity?.();
+    return true;
+  }
   if (state.syncCliOpen) {
     handlers.closeSyncCli?.();
     return true;

@@ -175,6 +175,7 @@ export async function syncWithGoogleDrive(params: {
   refreshToken?: () => Promise<string | null>;
   policy?: ConflictPolicy;
   uploadIfClean?: boolean;
+  metadataOnlyCheck?: boolean;
   onProgress?: (ev: DriveSyncProgressEvent) => void;
 }): Promise<DriveSyncResult> {
   const { local, syncState, policy = "auto", refreshToken, onProgress } = params;
@@ -293,6 +294,25 @@ export async function syncWithGoogleDrive(params: {
       };
     }
     remoteRevId = m.headRevisionId ?? m.modifiedTime ?? remoteRevId;
+
+    if (
+      params.metadataOnlyCheck &&
+      syncState.localSeq === syncState.lastSyncedSeq &&
+      existingFileId === syncState.lastSyncedFileId &&
+      remoteRevId &&
+      remoteRevId === syncState.lastSyncedRevId
+    ) {
+      return {
+        status: "synced",
+        merged: local,
+        remoteSnapshot: null,
+        remoteFileId: existingFileId,
+        remoteRevId,
+        conflicts: [],
+        stats: zeroStats,
+        uploaded: false
+      };
+    }
 
     const dlRes = await authedFetch(`${GOOGLE_DRIVE_FILES_API}/${existingFileId}?alt=media`);
     if (dlRes.status === 404) {

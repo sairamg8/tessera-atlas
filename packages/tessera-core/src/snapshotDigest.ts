@@ -1,7 +1,8 @@
 import type {
-  ActiveFocusState, BoardTab, CardAccent, CardType, ClusterZone, ConflictPolicy, DeskTab,
+  BoardTab, CardAccent, CardType, ClusterZone, ConflictPolicy, DeskTab,
   SyncDirectionStats, TaskPriority, TesseraItem, TesseraSnapshot, VitalityState, WhiteboardDoc
 } from "./types.ts";
+import { focusStateDigest } from "./focusMerge.ts";
 import { createBlankSnapshot } from "./seed.ts";
 import { canonicalItemContent, mergeByLww, mergeItems3Way, type SyncConflict, type TimestampedEntity } from "./itemSync.ts";
 
@@ -24,12 +25,7 @@ export function stableEntityListDigest<T extends { id: string }>(
  */
 export function isSnapshotEquivalent(a: TesseraSnapshot | null, b: TesseraSnapshot | null): boolean {
   if (!a || !b) return false;
-  const focusDigest = (focus: ActiveFocusState | null | undefined) => focus
-    ? [focus.itemId, focus.workspaceId, focus.running, focus.plannedSec, focus.remainingSec, focus.overtimeSec,
-      focus.isOvertime, focus.completedSoundPlayed, focus.activeElapsedSec, focus.accumulatedActiveMs,
-      focus.lastResumedAt, focus.startedAt, focus.lastPauseAt, focus.interruptions]
-    : null;
-  if (JSON.stringify(focusDigest(a.activeFocus)) !== JSON.stringify(focusDigest(b.activeFocus))) return false;
+  if (focusStateDigest(a.activeFocus) !== focusStateDigest(b.activeFocus)) return false;
   if ((a.activeFocusUpdatedAt ?? 0) !== (b.activeFocusUpdatedAt ?? 0)) return false;
 
   const normItems = (list: TesseraItem[]) =>

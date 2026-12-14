@@ -51,6 +51,9 @@ export function EditorPropertiesPanel({
             display: "inline-flex",
             alignItems: "center",
             gap: 6,
+            flex: 1,
+            minWidth: 0,
+            overflow: "hidden",
             padding: "3px 8px",
             borderRadius: 6,
             border: "none",
@@ -60,10 +63,12 @@ export function EditorPropertiesPanel({
             cursor: "pointer",
           }}
         >
-          {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-          <span>Properties</span>
-          <span style={{ opacity: 0.7 }}>· {note.status}</span>
-          <span style={{ color: "var(--link)" }}>{note.tags.map((t) => `#${t}`).join(" ")}</span>
+          {expanded ? <ChevronDown size={14} style={{ flexShrink: 0 }} /> : <ChevronRight size={14} style={{ flexShrink: 0 }} />}
+          <span style={{ flexShrink: 0 }}>Properties</span>
+          <span style={{ opacity: 0.7, flexShrink: 0 }}>· {note.status}</span>
+          <span style={{ color: "var(--link)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {note.tags.map((t) => `#${t}`).join(" ")}
+          </span>
         </button>
         <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
           <button
@@ -115,110 +120,94 @@ export function EditorPropertiesPanel({
           </div>
           <div className="prop-grid">
             <div className="prop-cell">
-              <span style={{ color: "var(--text-secondary)" }}>status</span>
-              <AtlasSelect<NoteStatus>
-                ariaLabel="Note status"
-                size="sm"
-                value={note.status}
-                onChange={(val) => onUpdateNote(note.id, { status: val })}
-                options={[
-                  { value: "backlog", label: "backlog" },
-                  { value: "in-progress", label: "in-progress" },
-                  { value: "done", label: "done" },
-                ]}
-              />
+              <span className="prop-key">status</span>
+              <div className="prop-val-wrap">
+                <AtlasSelect<NoteStatus>
+                  ariaLabel="Note status"
+                  size="sm"
+                  value={note.status}
+                  onChange={(val) => onUpdateNote(note.id, { status: val })}
+                  options={[
+                    { value: "backlog", label: "backlog" },
+                    { value: "in-progress", label: "in-progress" },
+                    { value: "done", label: "done" },
+                  ]}
+                />
+              </div>
             </div>
             <div className="prop-cell">
-              <span style={{ color: "var(--text-secondary)" }}>folder</span>
-              <input
-                type="text"
-                value={folderDraft}
-                onChange={(e) => setFolderDraft(e.target.value)}
-                onBlur={() => {
-                  const next = folderDraft.trim() || "Inbox";
-                  onUpdateNote(note.id, { folder: next });
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
+              <span className="prop-key">folder</span>
+              <div className="prop-val-wrap">
+                <input
+                  type="text"
+                  className="prop-input"
+                  value={folderDraft}
+                  onChange={(e) => setFolderDraft(e.target.value)}
+                  onBlur={() => {
                     const next = folderDraft.trim() || "Inbox";
                     onUpdateNote(note.id, { folder: next });
-                  }
-                }}
-                style={{
-                  background: "transparent",
-                  border: "none",
-                  textAlign: "right",
-                  fontWeight: 500,
-                  width: 110,
-                  minWidth: 0,
-                  outline: "none",
-                }}
-              />
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      const next = folderDraft.trim() || "Inbox";
+                      onUpdateNote(note.id, { folder: next });
+                    }
+                  }}
+                />
+              </div>
             </div>
             <div className="prop-cell">
-              <span style={{ color: "var(--text-secondary)" }}>tags</span>
-              <input
-                type="text"
-                value={tagsDraft}
-                placeholder="tag1, tag2"
-                onChange={(e) => setTagsDraft(e.target.value)}
-                onBlur={() => {
-                  onUpdateNote(note.id, {
-                    tags: tagsDraft
-                      .split(",")
-                      .map((t) => t.trim().replace(/^#/, ""))
-                      .filter(Boolean),
-                  });
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
+              <span className="prop-key">tags</span>
+              <div className="prop-val-wrap">
+                <input
+                  type="text"
+                  className="prop-input"
+                  value={tagsDraft}
+                  placeholder="tag1, tag2"
+                  onChange={(e) => setTagsDraft(e.target.value)}
+                  onBlur={() => {
                     onUpdateNote(note.id, {
                       tags: tagsDraft
                         .split(",")
                         .map((t) => t.trim().replace(/^#/, ""))
                         .filter(Boolean),
                     });
-                  }
-                }}
-                style={{
-                  background: "transparent",
-                  border: "none",
-                  textAlign: "right",
-                  color: "var(--link)",
-                  fontWeight: 500,
-                  width: 130,
-                  minWidth: 0,
-                  outline: "none",
-                }}
-              />
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      onUpdateNote(note.id, {
+                        tags: tagsDraft
+                          .split(",")
+                          .map((t) => t.trim().replace(/^#/, ""))
+                          .filter(Boolean),
+                      });
+                    }
+                  }}
+                  style={{ color: "var(--link)" }}
+                />
+              </div>
             </div>
             {Object.entries(note.properties ?? {}).map(([k, v]) => (
               <div key={k} className="prop-cell">
-                <span style={{ color: "var(--text-secondary)" }}>{k}</span>
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                <span className="prop-key" title={k}>{k}</span>
+                <span className="prop-val-wrap">
                   <input
                     type="text"
+                    className="prop-input"
                     value={v}
                     onChange={(e) =>
                       onUpdateNote(note.id, {
                         properties: { ...(note.properties ?? {}), [k]: e.target.value },
                       })
                     }
-                    style={{
-                      background: "transparent",
-                      border: "none",
-                      textAlign: "right",
-                      fontWeight: 500,
-                      width: 96,
-                      outline: "none",
-                    }}
                   />
                   <button
                     type="button"
                     onClick={() => onRemoveCustomProperty(k)}
-                    style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer", padding: 0 }}
+                    aria-label={`Remove ${k} property`}
+                    style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer", padding: 0, flexShrink: 0 }}
                   >
                     <X size={11} />
                   </button>

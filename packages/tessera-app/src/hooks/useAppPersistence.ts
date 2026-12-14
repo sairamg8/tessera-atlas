@@ -106,13 +106,37 @@ export function useAppPersistence(deps: AppPersistenceDependencies) {
     }
   }, [prefs, storageHydrated]);
 
-  // Listen for unified Atlas theme changes initiated from Knowledge Global Settings
+  // Listen for unified Atlas theme, Focus Activity, and Daily Carry-Forward changes from Global Settings
   useEffect(() => {
-    return atlasBus.on("theme-sync", (detail) => {
+    try {
+      const showActRaw = localStorage.getItem("tessera_show_table_focus_activity_v1");
+      const carryRaw = localStorage.getItem("tessera_auto_carry_todos_v1");
+      if (showActRaw !== null || carryRaw !== null) {
+        setPrefs((prev) => ({
+          ...prev,
+          ...(showActRaw !== null ? { showTableFocusActivity: showActRaw !== "false" } : {}),
+          ...(carryRaw !== null ? { autoCarryForwardTodos: carryRaw !== "false" } : {})
+        }));
+      }
+    } catch {
+      // Ignore storage read errors
+    }
+    const offTheme = atlasBus.on("theme-sync", (detail) => {
       if (!detail || detail.source === "tessera") return;
       const nextTheme = detail.dark ? "obsidian" : "warm";
       setPrefs((prev) => (prev.theme === nextTheme ? prev : { ...prev, theme: nextTheme }));
     });
+    const offFocusAct = atlasBus.on("focus-activity-setting-changed", ({ showOnTable }) => {
+      setPrefs((prev) => (prev.showTableFocusActivity === showOnTable ? prev : { ...prev, showTableFocusActivity: showOnTable }));
+    });
+    const offCarry = atlasBus.on("todos-carryover-setting-changed", ({ enabled }) => {
+      setPrefs((prev) => (prev.autoCarryForwardTodos === enabled ? prev : { ...prev, autoCarryForwardTodos: enabled }));
+    });
+    return () => {
+      offTheme();
+      offFocusAct();
+      offCarry();
+    };
   }, [setPrefs]);
 
   useEffect(() => {
@@ -192,7 +216,7 @@ export function useAppPersistence(deps: AppPersistenceDependencies) {
   }, [syncState, storageHydrated]);
 
   const focusActionSig = activeFocus
-    ? `${activeFocus.itemId}:${activeFocus.running}:${activeFocus.plannedSec}:${activeFocus.interruptions.length}`
+    ? `${activeFocus.itemId}:${activeFocus.running}:${activeFocus.plannedSec}:${activeFocus.interruptions.length}:${Boolean(activeFocus.completedSoundPlayed)}`
     : "none";
   const lastSeenFocusSigRef = useRef(focusActionSig);
 
@@ -353,7 +377,7 @@ export function useAppPersistence(deps: AppPersistenceDependencies) {
         activeFocusUpdatedAtRef.current = loadActiveFocusUpdatedAt(activeFocusUpdatedAtRef.current);
         const applyFocus = () => {
           lastSeenFocusSigRef.current = nextFocus
-            ? `${nextFocus.itemId}:${nextFocus.running}:${nextFocus.plannedSec}:${nextFocus.interruptions.length}`
+            ? `${nextFocus.itemId}:${nextFocus.running}:${nextFocus.plannedSec}:${nextFocus.interruptions.length}:${Boolean(nextFocus.completedSoundPlayed)}`
             : "none";
           lastRemoteFocusRef.current = nextFocus;
           setActiveFocus(nextFocus);

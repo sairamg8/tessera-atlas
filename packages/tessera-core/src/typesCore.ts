@@ -4,14 +4,27 @@ import { type TesseraSnapshot } from "./typesModel.ts";
 export const ALL_WORKSPACES_ID = "all" as const;
 
 export type ThemeMode = "warm" | "obsidian";
-export type ViewLens = "table" | "board" | "desk" | "whiteboard" | "constellation" | "river" | "settings";
+export type ViewLens = "todos" | "table" | "board" | "desk" | "whiteboard" | "constellation" | "river" | "settings";
 export type TimeFilter = "all" | "today" | "this_week" | "last_week" | "this_month" | "this_year";
 
 export type CardType = "note" | "checklist" | "quote" | "code" | "sketch";
 export type VitalityState = "spark" | "active" | "crystallized" | "patina";
 export type TaskStatus = "todo" | "inprogress" | "on_hold" | "blocked" | "done" | (string & {});
-export type TaskPriority = "high" | "medium" | "low";
+export type TaskPriority = "critical" | "high" | "medium" | "low";
 export type CardAccent = "default" | "amber" | "emerald" | "sky" | "rose" | "violet";
+
+export const PRIORITY_FOLDERS: Array<{
+  key: TaskPriority;
+  code: "P0" | "P1" | "P2" | "P3";
+  label: string;
+  shortLabel: string;
+  color: string;
+}> = [
+  { key: "critical", code: "P0", label: "P0 · Critical", shortLabel: "Critical", color: "var(--danger)" },
+  { key: "high", code: "P1", label: "P1 · High", shortLabel: "High", color: "var(--spark)" },
+  { key: "medium", code: "P2", label: "P2 · Normal", shortLabel: "Normal", color: "var(--active)" },
+  { key: "low", code: "P3", label: "P3 · Low", shortLabel: "Low", color: "var(--text-muted)" }
+];
 
 export const WORKFLOW_STATUSES: Array<{ key: TaskStatus; label: string; color: string }> = [
   { key: "todo", label: "To Do", color: "var(--text-secondary)" },

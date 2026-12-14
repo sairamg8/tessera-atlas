@@ -215,12 +215,18 @@ test("mergeSnapshots3Way respects newer cleared activeFocus and nullifies focus 
   const base = createInitialSnapshot(1000);
   const item = base.items[0]!;
   const remoteFocus = createActiveFocus(item, 1500, "android");
+  const baseWithFocus = { ...base, activeFocus: remoteFocus, activeFocusUpdatedAt: 1500, updatedAt: 1500 };
   const localStopped = { ...base, activeFocus: null, activeFocusUpdatedAt: 2000, updatedAt: 2000 };
   const remoteRunning = { ...base, activeFocus: remoteFocus, activeFocusUpdatedAt: 1500, updatedAt: 1500 };
 
-  const resStopped = mergeSnapshots3Way(base, localStopped, remoteRunning, "auto");
+  const resStopped = mergeSnapshots3Way(baseWithFocus, localStopped, remoteRunning, "auto");
   assert.equal(resStopped.merged.activeFocus, null);
   assert.equal(resStopped.merged.activeFocusUpdatedAt, 2000);
+
+  // Idle device that never saw remoteFocus must NOT overwrite it with null even with clock skew
+  const resIdleClockSkew = mergeSnapshots3Way(base, localStopped, remoteRunning, "auto");
+  assert.equal(resIdleClockSkew.merged.activeFocus?.itemId, item.id);
+  assert.equal(resIdleClockSkew.merged.activeFocus?.running, true);
 
   const localDeletedItem = {
     ...base,

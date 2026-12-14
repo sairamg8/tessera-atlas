@@ -70,13 +70,13 @@ export const useVaultStore = create<VaultStore>()(
       canvasHistoryPast: [],
       canvasHistoryFuture: [],
       savedCollections: makeDefaultCollections(),
-      autoSyncEnabled: false,
+      autoSyncEnabled: true,
       diskVaultPath: null,
       gdriveAccessToken: "",
       vaultPassphrase: "",
       sync: {
         offline: false,
-        autoSyncEnabled: false,
+        autoSyncEnabled: true,
         status: "local",
         pendingDeltas: 0,
         lastSyncedAt: null,
@@ -114,12 +114,12 @@ export const useVaultStore = create<VaultStore>()(
     }),
     {
       name: "loreweft-prefs-v2",
-      version: 1,
+      version: 2,
       migrate: (persistedState, version) => {
-        if (persistedState && typeof persistedState === "object" && version < 1) {
+        if (persistedState && typeof persistedState === "object" && version < 2) {
           return {
             ...(persistedState as Record<string, unknown>),
-            autoSyncEnabled: false,
+            autoSyncEnabled: true,
           };
         }
         return persistedState as VaultStore;

@@ -1,7 +1,7 @@
 import { useCallback, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import { atlasBus, type AtlasSyncResult } from "@atlas/shared";
 import type { ActiveFocusState, AppPreferences, DriveSyncMeta, PersistedSyncState, SyncConflict, TesseraItem, TesseraSnapshot, ToneSettings } from "@tessera/core";
-import { ALL_WORKSPACES_ID, computeActiveElapsedMs, finalizeFocusSession, isSnapshotEquivalent, mergeSnapshots3Way, tickActiveFocus } from "@tessera/core";
+import { ALL_WORKSPACES_ID, computeActiveElapsedMs, finalizeFocusSession, isFocusStateEquivalent, isSnapshotEquivalent, mergeSnapshots3Way, tickActiveFocus } from "@tessera/core";
 import { fetchLocalOAuthStatus, refreshLocalOAuthTokenWithStatus, saveActiveFocusUpdatedAt, syncWithGoogleDrive } from "../services/storage";
 import { AudioEngine } from "../services/audio";
 import { buildConflictBaseSnapshot } from "./driveConflictHelpers";
@@ -36,6 +36,7 @@ interface DriveSyncDependencies {
   allocateNextKeyNum: (items: TesseraItem[], currentNext: number) => number;
   toneSettings: ToneSettings;
   showToast: (message: string) => void;
+  onRemoteFocusCompleted?: (info: { itemId: string; itemKey: string; itemTitle: string; elapsedMin: number }) => void;
 }
 
 export function useDriveSync({
@@ -67,10 +68,15 @@ export function useDriveSync({
   setSyncOpen,
   allocateNextKeyNum,
   toneSettings,
-  showToast
+  showToast,
+  onRemoteFocusCompleted
 }: DriveSyncDependencies) {
   const runDriveSync = useCallback(
-    async ({ silent = false, uploadIfClean = true }: { silent?: boolean; uploadIfClean?: boolean } = {}): Promise<AtlasSyncResult> => {
+    async ({
+      silent = false,
+      uploadIfClean = true,
+      metadataOnlyCheck = false
+    }: { silent?: boolean; uploadIfClean?: boolean; metadataOnlyCheck?: boolean } = {}): Promise<AtlasSyncResult> => {
       if (atlasBus.isOffline()) {
         return { ok: false, status: "error", message: "Offline mode is enabled" };
       }
@@ -178,6 +184,7 @@ export function useDriveSync({
               },
               policy,
               uploadIfClean: uploadIfClean || syncStateRef.current.localSeq > syncStateRef.current.lastSyncedSeq,
+              metadataOnlyCheck,
               onProgress: (ev) => {
                 atlasBus.setSyncProgress("action", {
                   phase: ev.phase,
@@ -273,20 +280,71 @@ export function useDriveSync({
             const applyFocusAndMergedSnapshot = (merged: TesseraSnapshot) => {
               let mergedSnapshot = merged;
               let finalizedLocallyDeletedFocus = false;
-              if ((merged.activeFocusUpdatedAt ?? 0) > activeFocusUpdatedAtRef.current) {
-                activeFocusUpdatedAtRef.current = merged.activeFocusUpdatedAt ?? 0;
+              const rawRemoteFocus = merged.activeFocus ?? null;
+              const remoteItem = rawRemoteFocus
+                ? merged.items.find((i) => i.id === rawRemoteFocus.itemId && !i.deletedAt)
+                : undefined;
+              const remoteItemAlive = Boolean(
+                remoteItem &&
+                rawRemoteFocus &&
+                !(
+                  remoteItem.status === "done" &&
+                  remoteItem.updatedAt > Math.max(rawRemoteFocus.startedAt || 0, rawRemoteFocus.lastResumedAt ?? 0)
+                )
+              );
+              const normalizedFocus = (remoteItemAlive ? rawRemoteFocus : null)?.running
+                ? tickActiveFocus(rawRemoteFocus!, Date.now()).next
+                : (remoteItemAlive ? rawRemoteFocus : null);
+              const focusChanged = !isFocusStateEquivalent(activeFocusRef.current, normalizedFocus);
+              const focusTsNewer = (merged.activeFocusUpdatedAt ?? 0) > activeFocusUpdatedAtRef.current;
+
+              if (focusChanged || focusTsNewer) {
+                activeFocusUpdatedAtRef.current = Math.max(activeFocusUpdatedAtRef.current, merged.activeFocusUpdatedAt ?? 0);
                 saveActiveFocusUpdatedAt(activeFocusUpdatedAtRef.current);
-                const rawRemoteFocus = merged.activeFocus ?? null;
-                const remoteItemAlive = rawRemoteFocus ? merged.items.some((i) => i.id === rawRemoteFocus.itemId && !i.deletedAt) : false;
-                const normalizedFocus = (remoteItemAlive ? rawRemoteFocus : null)?.running
-                  ? tickActiveFocus(rawRemoteFocus!, Date.now()).next : (remoteItemAlive ? rawRemoteFocus : null);
+              }
+
+              if (focusChanged) {
                 lastSeenFocusSigRef.current = normalizedFocus
-                  ? `${normalizedFocus.itemId}:${normalizedFocus.running}:${normalizedFocus.plannedSec}:${normalizedFocus.interruptions.length}` : "none";
+                  ? `${normalizedFocus.itemId}:${normalizedFocus.running}:${normalizedFocus.plannedSec}:${normalizedFocus.interruptions.length}:${Boolean(normalizedFocus.completedSoundPlayed)}`
+                  : "none";
                 const previousLocalFocus = activeFocusRef.current;
                 activeFocusRef.current = normalizedFocus;
                 setActiveFocus(normalizedFocus);
+
+                const wasRemoteOwned = Boolean(
+                  previousLocalFocus?.deviceId && previousLocalFocus.deviceId !== syncStateRef.current.deviceId
+                );
+                if (wasRemoteOwned && previousLocalFocus) {
+                  const targetItem = merged.items.find((it) => it.id === previousLocalFocus.itemId);
+                  const prevSessionIds = new Set(snapshotRef.current.sessions.map((s) => s.id));
+                  const newCompletedSession = merged.sessions.find(
+                    (s) => !prevSessionIds.has(s.id) && s.itemId === previousLocalFocus.itemId && s.completed && !s.deletedAt
+                  );
+                  const completedRemotely =
+                    (!normalizedFocus && (targetItem?.status === "done" || Boolean(newCompletedSession))) ||
+                    Boolean(
+                      normalizedFocus &&
+                      normalizedFocus.itemId === previousLocalFocus.itemId &&
+                      !previousLocalFocus.completedSoundPlayed &&
+                      normalizedFocus.completedSoundPlayed &&
+                      !normalizedFocus.running &&
+                      normalizedFocus.remainingSec === 0
+                    );
+                  if (completedRemotely) {
+                    onRemoteFocusCompleted?.({
+                      itemId: previousLocalFocus.itemId,
+                      itemKey: targetItem?.key ?? "Task",
+                      itemTitle: targetItem?.title ?? "Focus task",
+                      elapsedMin:
+                        newCompletedSession?.actualMinutes ??
+                        Math.max(1, Math.round((normalizedFocus?.plannedSec ?? previousLocalFocus.plannedSec) / 60))
+                    });
+                  }
+                }
+
                 const deletedLocalFocusItem = previousLocalFocus
-                  ? merged.items.find((item) => item.id === previousLocalFocus.itemId && Boolean(item.deletedAt)) : null;
+                  ? merged.items.find((item) => item.id === previousLocalFocus.itemId && Boolean(item.deletedAt))
+                  : null;
                 if (previousLocalFocus && deletedLocalFocusItem && previousLocalFocus.itemId !== normalizedFocus?.itemId) {
                   const now = Date.now();
                   const elapsedSec = Math.floor(computeActiveElapsedMs(previousLocalFocus, now) / 1000);
@@ -414,7 +472,10 @@ export function useDriveSync({
               lastSyncedSeq: capturedSeq,
               lastSyncedFileId: res.remoteFileId,
               lastSyncedRevId: res.remoteRevId,
-              baseSnapshot: res.remoteSnapshot ?? res.merged
+              baseSnapshot:
+                res.remoteSnapshot === null && !res.uploaded
+                  ? syncStateRef.current.baseSnapshot
+                  : (res.remoteSnapshot ?? res.merged)
             };
             syncStateRef.current = syncedState;
             setSyncState(syncedState);

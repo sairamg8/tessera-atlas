@@ -163,6 +163,9 @@ function getTauriAndroidPlugin(): TesseraNativeCapacitorPlugin | null {
     requestOverlayPermission: async () => {
       raw.requestOverlayPermission?.();
     },
+    openAppDetailsSettings: async () => {
+      raw.openAppDetailsSettings?.();
+    },
     isFloatingBubbleEnabled: async () => ({
       enabled: raw.isFloatingBubbleEnabled ? Boolean(raw.isFloatingBubbleEnabled()) : true,
     }),

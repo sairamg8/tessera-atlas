@@ -35,6 +35,8 @@ export function defaultPreferences(): AppPreferences {
     controlsHidden: false,
     singleWipMode: true,
     autoStartNewTasks: true,
+    autoCarryForwardTodos: true,
+    showTableFocusActivity: true,
     uiDensity: "default",
     docFontSize: 16,
     activeBoardTabId: "workflow",
@@ -72,7 +74,7 @@ export function normalizePreferences(
     typeof rawDocSize === "number" && Number.isFinite(rawDocSize)
       ? Math.max(13, Math.min(22, Math.round(rawDocSize)))
       : 16;
-  const validViews = new Set(["table", "board", "desk", "whiteboard", "constellation", "river", "settings"]);
+  const validViews = new Set(["todos", "table", "board", "desk", "whiteboard", "constellation", "river", "settings"]);
   const view = parsed?.view && validViews.has(parsed.view) ? parsed.view : defaults.view;
   let unifiedTheme = parsed?.theme;
   try {

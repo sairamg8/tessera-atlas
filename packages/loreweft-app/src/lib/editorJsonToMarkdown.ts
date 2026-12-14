@@ -1,5 +1,5 @@
 import type { JSONContent } from "@tiptap/react";
-import { getAttachmentKind } from "./assetResolver";
+import { getAttachmentKind } from "./assetResolver.ts";
 import { escapeAttr } from "./markdownHtmlHelpers.ts";
 
 /**
@@ -7,8 +7,15 @@ import { escapeAttr } from "./markdownHtmlHelpers.ts";
  */
 export function editorJsonToMarkdown(doc: JSONContent): string {
   if (!doc.content) return "";
-  return doc.content
-    .map((node) => serializeBlock(node, 0))
+  const blocks = doc.content.map((node) => serializeBlock(node, 0));
+  while (blocks.length > 0 && blocks[blocks.length - 1] === "") {
+    blocks.pop();
+  }
+  while (blocks.length > 0 && blocks[0] === "") {
+    blocks.shift();
+  }
+  return blocks
+    .map((block, idx) => (block === "" && idx > 0 && idx < blocks.length - 1 ? "<br>" : block))
     .filter((s) => s !== null)
     .join("\n\n")
     .trim();

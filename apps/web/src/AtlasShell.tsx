@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BookOpen, Cloud, CloudOff, RefreshCw, Settings, Zap } from "lucide-react";
+import { Activity, CheckSquare, BookOpen, Cloud, CloudOff, RefreshCw, Settings } from "lucide-react";
 import {
   atlasBus,
   type SyncLogEntry,
@@ -21,6 +21,7 @@ import {
 } from "./bridge/atlasBridge";
 import { AtlasCommandPalette } from "./bridge/AtlasCommandPalette";
 import { AtlasLogo } from "./components/AtlasLogo";
+import { GlobalFocusActivityModal } from "./components/GlobalFocusActivityModal";
 import { SyncCliModal } from "./components/SyncCliModal";
 import {
   ATLAS_MODE_STORAGE_KEY,
@@ -38,6 +39,7 @@ export function AtlasShell() {
   const [globalSettingsOpen, setGlobalSettingsOpen] = useState(false);
   const [syncModalOpen, setSyncModalOpen] = useState(false);
   const [syncCliOpen, setSyncCliOpen] = useState(false);
+  const [focusActivityOpen, setFocusActivityOpen] = useState(false);
   const [manualSyncing, setManualSyncing] = useState(false);
   const [syncLogs, setSyncLogs] = useState<SyncLogEntry[]>(() => atlasBus.getSyncLogs());
   const [syncProgress, setSyncProgress] = useState<SyncSourceProgress[]>(() => atlasBus.getSyncProgress());
@@ -212,6 +214,7 @@ export function AtlasShell() {
     window.__atlasHandleBack = () =>
       dispatchAtlasBack(
         {
+          focusActivityOpen,
           syncCliOpen,
           syncModalOpen,
           globalSettingsOpen,
@@ -220,6 +223,7 @@ export function AtlasShell() {
           activeSplitPane
         },
         {
+          closeFocusActivity: () => setFocusActivityOpen(false),
           closeSyncCli: () => setSyncCliOpen(false),
           closeSyncModal: () => setSyncModalOpen(false),
           closeGlobalSettings: () => setGlobalSettingsOpen(false),
@@ -231,7 +235,7 @@ export function AtlasShell() {
     return () => {
       delete window.__atlasHandleBack;
     };
-  }, [mode, activeSplitPane, paletteOpen, globalSettingsOpen, syncModalOpen, syncCliOpen]);
+  }, [mode, activeSplitPane, paletteOpen, globalSettingsOpen, syncModalOpen, syncCliOpen, focusActivityOpen]);
 
   const isConnected = Boolean(
     loreSync.googleConnected || loreToken.trim().length > 10 || tesseraSyncStatus?.connected
@@ -336,7 +340,7 @@ export function AtlasShell() {
     }
   };
 
-  const hasAtlasOverlay = paletteOpen || globalSettingsOpen || syncModalOpen || syncCliOpen;
+  const hasAtlasOverlay = paletteOpen || globalSettingsOpen || syncModalOpen || syncCliOpen || focusActivityOpen;
   const { isActionActive, isKnowledgeActive } = resolveAtlasPaneActivity(
     mode,
     activeSplitPane,
@@ -348,7 +352,7 @@ export function AtlasShell() {
       <header className="atlas-bar">
         <div className="atlas-bar-left">
           <div className="atlas-brand">
-            <AtlasLogo size={24} className="atlas-brand-logo" />
+            <AtlasLogo size={32} className="atlas-brand-logo" />
             <span className="atlas-brand-text">Tessera Atlas</span>
           </div>
 
@@ -357,19 +361,19 @@ export function AtlasShell() {
               type="button"
               className={`atlas-mode-btn ${mode === "action" ? "is-active" : ""}`}
               onClick={() => switchMode("action")}
-              title="Action & Focus Studio (Alt+1)"
+              title="Todos & Focus Studio (Alt+1)"
             >
-              <Zap size={14} />
-              <span>Action</span>
+              <CheckSquare size={14} />
+              <span>Todos</span>
             </button>
             <button
               type="button"
               className={`atlas-mode-btn ${mode === "knowledge" ? "is-active" : ""}`}
               onClick={() => switchMode("knowledge")}
-              title="Knowledge Vault (Alt+2)"
+              title="Wiki & Knowledge Vault (Alt+2)"
             >
               <BookOpen size={14} />
-              <span>Knowledge</span>
+              <span>Wiki</span>
             </button>
           </nav>
         </div>
@@ -377,7 +381,17 @@ export function AtlasShell() {
         <div className="atlas-bar-right">
           <button
             type="button"
-            className="atlas-action-btn atlas-sync-btn"
+            className="atlas-action-btn atlas-icon-only"
+            onClick={() => setFocusActivityOpen(true)}
+            title="Focus Activity"
+            aria-label="Focus Activity"
+          >
+            <Activity size={15} />
+          </button>
+
+          <button
+            type="button"
+            className="atlas-action-btn atlas-icon-only atlas-sync-btn"
             onClick={handleTopBarSyncClick}
             title={
               isOffline
@@ -388,39 +402,34 @@ export function AtlasShell() {
                 ? "Google Drive Connected — Click to Sync & View Log"
                 : "Sign in with Google to enable sync"
             }
+            aria-label={
+              isOffline
+                ? "Offline — Open Sync Console"
+                : isSyncing
+                ? "Syncing with Google Drive"
+                : isConnected
+                ? "Sync with Google Drive"
+                : "Sign in with Google to enable sync"
+            }
           >
             <span className={`atlas-sync-dot ${syncDotClass}`} aria-hidden="true" />
             {isSyncing ? (
-              <RefreshCw size={13} className="atlas-spin" />
+              <RefreshCw size={15} className="atlas-spin" />
             ) : isOffline ? (
-              <CloudOff size={13} />
+              <CloudOff size={15} />
             ) : (
-              <Cloud size={13} />
+              <Cloud size={15} />
             )}
-            <span>
-              {isSyncing ? (
-                "Syncing…"
-              ) : isOffline ? (
-                "Offline"
-              ) : isConnected ? (
-                "Sync Now"
-              ) : (
-                <>
-                  Sign in<span className="atlas-sync-extra"> with Google</span>
-                </>
-              )}
-            </span>
           </button>
 
           <button
             type="button"
-            className="atlas-action-btn"
+            className="atlas-action-btn atlas-icon-only"
             onClick={() => setGlobalSettingsOpen(true)}
             title="Global Settings (Ctrl/Cmd+,)"
             aria-label="Global Settings"
           >
-            <Settings size={14} />
-            <span className="atlas-action-label">Settings</span>
+            <Settings size={15} />
           </button>
         </div>
       </header>
@@ -490,6 +499,11 @@ export function AtlasShell() {
             setSyncModalOpen(true);
           }}
           onClose={() => setSyncCliOpen(false)}
+        />
+        <GlobalFocusActivityModal
+          open={focusActivityOpen}
+          onClose={() => setFocusActivityOpen(false)}
+          onSelectTask={(itemId) => openAtlasUri(`tessera://item/${encodeURIComponent(itemId)}`, switchMode, mode)}
         />
       </div>
 

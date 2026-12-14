@@ -79,7 +79,7 @@ export function sanitizeSnapshot(raw: unknown, now: number = Date.now()): Tesser
         ? it.vitality
         : "spark",
       status: typeof it.status === "string" && it.status.trim() ? it.status : "todo",
-      priority: (["high", "medium", "low"] as TaskPriority[]).includes(it.priority) ? it.priority : "medium",
+      priority: (["critical", "high", "medium", "low"] as TaskPriority[]).includes(it.priority) ? it.priority : "medium",
       estimatedMin:
         typeof it.estimatedMin === "number" && Number.isFinite(it.estimatedMin)
           ? Math.min(480, Math.max(1, Math.round(it.estimatedMin)))
@@ -89,6 +89,7 @@ export function sanitizeSnapshot(raw: unknown, now: number = Date.now()): Tesser
           ? Math.max(0, it.loggedMin)
           : 0,
       dueDate: typeof it.dueDate === "string" ? it.dueDate : null,
+      carriedFromDate: typeof it.carriedFromDate === "string" ? it.carriedFromDate : null,
       accent: (["default", "amber", "emerald", "sky", "rose", "violet"] as CardAccent[]).includes(it.accent)
         ? it.accent
         : "amber",

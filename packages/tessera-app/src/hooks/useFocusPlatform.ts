@@ -20,7 +20,8 @@ export function useFocusPlatform(
   setSnapshot: Dispatch<SetStateAction<TesseraSnapshot>>,
   toneSettings: ToneSettings,
   showToast: (message: string) => void,
-  storageHydrated = true
+  storageHydrated = true,
+  localDeviceId = "web"
 ): TesseraItem | null {
   const androidAlarmFailureShownRef = useRef(false);
   const lastDismissKeyRef = useRef<string>("");
@@ -86,9 +87,11 @@ export function useFocusPlatform(
     const alarmVolume = toneSettings.alarmVolume ?? 85;
     const alarmPreset = toneSettings.preset ?? "chime";
     const overtimeNudge15m = Boolean(toneSettings.overtimeNudge15m);
+    const isRemoteOwned = Boolean(activeFocus?.deviceId && activeFocus.deviceId !== localDeviceId);
+    const alarmFocus = isRemoteOwned ? null : activeFocus;
 
     void syncAndroidFocusNotification(
-      activeFocus,
+      alarmFocus,
       activeFocusItem?.title,
       alarmDurationSec,
       alarmVolume,
@@ -102,10 +105,12 @@ export function useFocusPlatform(
       }
     }).catch(() => {});
 
-    syncDesktopFocusNotification(activeFocus, activeFocusItem?.title, alarmDurationSec, alarmVolume);
+    syncDesktopFocusNotification(alarmFocus, activeFocusItem?.title, alarmDurationSec, alarmVolume);
     const title = activeFocusItem?.title || "Deep Focus";
     if (!activeFocus) {
       setDesktopTrayStatus("Tessera Atlas — Running in background");
+    } else if (isRemoteOwned) {
+      setDesktopTrayStatus(`Tessera Atlas — Synced Focus: ${title}`);
     } else if (activeFocus.running) {
       setDesktopTrayStatus(`Tessera Atlas — Focusing: ${title}`);
     } else if (activeFocus.remainingSec === 0 && !activeFocus.isOvertime) {
@@ -114,7 +119,7 @@ export function useFocusPlatform(
       setDesktopTrayStatus(`Tessera Atlas — Paused: ${title}`);
     }
 
-    const dismissPlan = resolveFocusAlarmDismissPlan(activeFocus, lastDismissKeyRef.current);
+    const dismissPlan = resolveFocusAlarmDismissPlan(alarmFocus, lastDismissKeyRef.current);
     lastDismissKeyRef.current = dismissPlan.nextDismissKey;
     if (dismissPlan.shouldDismissDesktop) {
       dismissDesktopFocusAlarm();
@@ -126,6 +131,8 @@ export function useFocusPlatform(
     activeFocus?.plannedSec,
     activeFocus?.accumulatedActiveMs,
     activeFocus?.lastResumedAt,
+    activeFocus?.deviceId,
+    localDeviceId,
     activeFocusItem?.title,
     toneSettings.alarmDurationSec,
     toneSettings.alarmVolume,

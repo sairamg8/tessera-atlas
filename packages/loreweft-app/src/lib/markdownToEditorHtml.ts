@@ -1,5 +1,5 @@
 import { marked } from "marked";
-import { getAttachmentKind } from "./assetResolver";
+import { getAttachmentKind } from "./assetResolver.ts";
 import {
   ATTACHMENT_EXT_RE,
   convertGfmTaskListsDom,
@@ -86,6 +86,13 @@ export function markdownToEditorHtml(markdown: string): string {
 
       const trimmed = line.trim();
 
+      // 1b. Preserved interior blank paragraph (<br> on its own line)
+      if (/^<br\s*\/?>$/i.test(trimmed)) {
+        processed.push(stashBlock("<p></p>"));
+        i++;
+        continue;
+      }
+
       // 2. Obsidian media embeds: ![[diagram.png]] or ![[Assets/spec.pdf|Spec]] or ![[img.png|50%]]
       const obsidianEmbed = trimmed.match(/^!\[\[([^\]|]+)(?:\|([^\]]+))?\]\]$/);
       if (obsidianEmbed && ATTACHMENT_EXT_RE.test(obsidianEmbed[1].trim())) {
@@ -150,7 +157,7 @@ export function markdownToEditorHtml(markdown: string): string {
   let html = marked.parse(processed.join("\n"), {
     async: false,
     gfm: true,
-    breaks: false,
+    breaks: true,
     renderer: safeRenderer,
   }) as string;
 

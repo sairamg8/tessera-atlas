@@ -1,7 +1,7 @@
-import type { Dispatch, SetStateAction } from "react";
+import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import type { ActiveBreakState, ActiveFocusState, TesseraItem } from "@tessera/core";
 import { formatClock, formatFocusDisplay, toggleFocusPause } from "@tessera/core";
-import { Check, ChevronUp, Coffee, Pause, Play, X } from "lucide-react";
+import { Check, ChevronUp, Coffee, Maximize2, Minimize2, Pause, Play, X } from "lucide-react";
 import type { BreakPromptState } from "../hooks/useBreakTimer";
 import { useSheetSwipeDismiss } from "../hooks/useSheetSwipeDismiss";
 
@@ -36,9 +36,15 @@ export function FocusBar({
   onStopAlarm, onOpenFocusComplete,
   androidUi = false, focusSheetOpen = false, setFocusSheetOpen
 }: FocusBarProps) {
+  const [minimized, setMinimized] = useState(false);
   const { sheetRef: focusSheetRef, sheetSwipeHandlers: focusSheetSwipeHandlers } = useSheetSwipeDismiss({
     onDismiss: () => setFocusSheetOpen?.(false)
   });
+
+  const isTimeUpCheck = Boolean(activeFocus?.completedSoundPlayed && activeFocus.remainingSec === 0 && !activeFocus.isOvertime);
+  useEffect(() => {
+    if (!activeFocus || isTimeUpCheck) setMinimized(false);
+  }, [Boolean(activeFocus), isTimeUpCheck]);
 
   if (!activeFocus || !activeFocusItem) {
     if (activeBreak) {
@@ -216,6 +222,21 @@ export function FocusBar({
           : "PAUSED";
     const toneClass = activeFocus.isOvertime ? "overtime" : isTimeUp ? "time-up" : "";
 
+    if (minimized) {
+      return (
+        <button
+          type="button"
+          className={`android-focus-mini is-minimized ${toneClass}`}
+          aria-label={`Expand active focus timer for ${activeFocusItem.key}`}
+          onClick={() => setMinimized(false)}
+        >
+          <span className={`android-focus-dot ${toneClass} ${isPaused ? "paused" : ""}`} />
+          <span className={`android-focus-mini-time ${toneClass}`}>{formatFocusDisplay(activeFocus)}</span>
+          <Maximize2 size={13} style={{ color: "var(--text-muted)" }} />
+        </button>
+      );
+    }
+
     return (
       <>
         <div
@@ -271,6 +292,15 @@ export function FocusBar({
               }}
             >
               <Check size={16} />
+            </button>
+            <button
+              type="button"
+              className="android-focus-mini-btn"
+              aria-label="Minimize focus bar"
+              title="Minimize"
+              onClick={() => setMinimized(true)}
+            >
+              <Minimize2 size={15} />
             </button>
           </div>
         </div>
@@ -376,6 +406,39 @@ export function FocusBar({
     );
   }
 
+  if (minimized) {
+    return (
+      <button
+        type="button"
+        className={`active-focus-pill is-minimized ${activeFocus.isOvertime ? "overtime" : ""} ${isTimeUp ? "time-up" : ""}`}
+        aria-label={`Expand active focus timer for ${activeFocusItem.key}`}
+        title={`Expand ${activeFocusItem.key} · ${activeFocusItem.title}`}
+        onClick={() => setMinimized(false)}
+      >
+        <span
+          style={{
+            width: 8,
+            height: 8,
+            borderRadius: "50%",
+            flexShrink: 0,
+            background: activeFocus.isOvertime ? "var(--spark)" : "var(--crystal)"
+          }}
+        />
+        <span
+          className="focus-pill-time"
+          style={{
+            fontFamily: "var(--font-mono)",
+            fontWeight: 700,
+            color: activeFocus.isOvertime ? "var(--spark)" : "var(--crystal)"
+          }}
+        >
+          {formatFocusDisplay(activeFocus)}
+        </span>
+        <Maximize2 size={13} style={{ color: "var(--text-muted)" }} />
+      </button>
+    );
+  }
+
   return (
     <>
         {/* Active focus controls: extend estimate, pause, hold, block, complete, or stop */}
@@ -465,6 +528,15 @@ export function FocusBar({
               </button>
               <button type="button" className="pill-btn" onClick={handleStopFocus} title="Stop Focus & log partial time">
                 ✕
+              </button>
+              <button
+                type="button"
+                className="pill-btn"
+                aria-label="Minimize focus bar"
+                title="Minimize"
+                onClick={() => setMinimized(true)}
+              >
+                <Minimize2 size={13} />
               </button>
             </div>
           </div>

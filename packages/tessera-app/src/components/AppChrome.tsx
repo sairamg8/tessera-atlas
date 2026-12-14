@@ -2,6 +2,7 @@ import type { Dispatch, ReactNode, SetStateAction } from "react";
 import { normalizeIsoDate, type AppPreferences, type TesseraItem, type TesseraSnapshot, type TimeFilter, type ViewLens, type Workspace } from "@tessera/core";
 import { useLocalDayKey } from "../hooks/useLocalDayKey";
 import {
+  CheckSquare,
   Columns3,
   Eye,
   EyeOff,
@@ -51,6 +52,7 @@ export function AppChrome({
   const dayKey = useLocalDayKey();
   const activeDateIso = normalizeIsoDate(prefs.selectedDateIso, dayKey);
   const lenses: Array<{ key: ViewLens; label: string; icon: ReactNode }> = [
+    { key: "todos", label: "Todos", icon: <CheckSquare size={14} /> },
     { key: "table", label: "Table", icon: <Table2 size={14} /> },
     { key: "board", label: "Board", icon: <Columns3 size={14} /> },
     { key: "desk", label: "Desk", icon: <LayoutGrid size={14} /> },
@@ -108,7 +110,7 @@ export function AppChrome({
             activeWorkspaceId={prefs.activeWorkspaceId}
             timeFilter={prefs.timeFilter}
             selectedDateIso={activeDateIso}
-            showTimeRibbon={prefs.view !== "desk" && prefs.view !== "whiteboard" && prefs.view !== "river" && prefs.view !== "settings"}
+            showTimeRibbon={prefs.view !== "todos" && prefs.view !== "desk" && prefs.view !== "whiteboard" && prefs.view !== "river" && prefs.view !== "settings"}
             filteredCount={filteredCount}
             totalInWorkspace={totalInWorkspace}
             singleWipMode={prefs.singleWipMode !== false}

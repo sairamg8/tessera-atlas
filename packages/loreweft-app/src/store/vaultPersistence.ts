@@ -22,10 +22,11 @@ import type {
   WorkspaceSnapshotData,
 } from "../types/vault.ts";
 import { buildSnapshotFromState } from "./vaultHelpers.ts";
+import { clearDirtyNoteIfNotNewer, clearDirtyWorkspaceJournal } from "./dirtyNoteJournal.ts";
 import type { VaultStore } from "./vaultTypes.ts";
 
 const diskSaveTimers = new Map<string, ReturnType<typeof setTimeout>>();
-const pendingDiskNotes = new Map<string, { vaultPath: string; note: VaultNote; gen: number }>();
+const pendingDiskNotes = new Map<string, { vaultPath: string; note: VaultNote; gen: number; workspaceId?: string }>();
 export const noteDiskPathMap = new Map<string, string>();
 export const noteWriteChains = new Map<string, Promise<void>>();
 const inFlightWrites = new Set<Promise<void>>();
@@ -110,6 +111,7 @@ export function clearPendingIdbSnapshotForWorkspace(workspaceId: string): void {
     }
     pendingIdbSnapshot = null;
   }
+  clearDirtyWorkspaceJournal(workspaceId, Number.MAX_SAFE_INTEGER);
 }
 
 function trackInFlight(p: Promise<void>): Promise<void> {
@@ -119,7 +121,7 @@ function trackInFlight(p: Promise<void>): Promise<void> {
   });
 }
 
-function enqueueDiskNoteWrite(vaultPath: string, note: VaultNote, gen: number): Promise<void> {
+function enqueueDiskNoteWrite(vaultPath: string, note: VaultNote, gen: number, workspaceId?: string): Promise<void> {
   const prevChain = noteWriteChains.get(note.id) ?? Promise.resolve();
   const nextChain = prevChain
     .catch(() => {})
@@ -129,6 +131,9 @@ function enqueueDiskNoteWrite(vaultPath: string, note: VaultNote, gen: number): 
       const nextRel = await saveDiskNote(vaultPath, note, prevRel);
       if (gen === activeWorkspaceGen) {
         noteDiskPathMap.set(note.id, nextRel);
+        if (workspaceId) {
+          clearDirtyNoteIfNotNewer(workspaceId, note.id, note.updatedAt);
+        }
       }
     })
     .catch(() => {});
@@ -153,7 +158,7 @@ export function scheduleDiskNoteSave(
 ): void {
   if (!vaultPath || !isDesktopRuntime()) return;
   const gen = activeWorkspaceGen;
-  pendingDiskNotes.set(note.id, { vaultPath, note, gen });
+  pendingDiskNotes.set(note.id, { vaultPath, note, gen, workspaceId: opts?.workspaceId });
   const existing = diskSaveTimers.get(note.id);
   if (existing) clearTimeout(existing);
   const timer = setTimeout(() => {
@@ -161,7 +166,7 @@ export function scheduleDiskNoteSave(
     const entry = pendingDiskNotes.get(note.id);
     pendingDiskNotes.delete(note.id);
     if (!entry || !isPendingSaveValid(entry.vaultPath, entry.gen, opts)) return;
-    void enqueueDiskNoteWrite(entry.vaultPath, entry.note, entry.gen);
+    void enqueueDiskNoteWrite(entry.vaultPath, entry.note, entry.gen, entry.workspaceId);
   }, 250);
   diskSaveTimers.set(note.id, timer);
 }
@@ -245,6 +250,14 @@ export function scheduleDiskAttachmentsMetaSave(
   }, 200);
 }
 
+async function persistIdbSnapshotNow(snapshot: WorkspaceSnapshotData, gen: number): Promise<void> {
+  await idbPutWorkspace(snapshot);
+  if (gen === activeWorkspaceGen) {
+    const maxNoteTs = snapshot.notes.reduce((m, n) => Math.max(m, n.updatedAt), 0);
+    clearDirtyWorkspaceJournal(snapshot.workspaceId, Math.max(snapshot.updatedAt, maxNoteTs));
+  }
+}
+
 export function scheduleIdbWorkspaceSave(snapshot: WorkspaceSnapshotData): void {
   const gen = activeWorkspaceGen;
   pendingIdbSnapshot = { snapshot, gen };
@@ -254,7 +267,7 @@ export function scheduleIdbWorkspaceSave(snapshot: WorkspaceSnapshotData): void 
     const pending = pendingIdbSnapshot;
     pendingIdbSnapshot = null;
     if (!pending || pending.gen !== activeWorkspaceGen) return;
-    void trackInFlight(idbPutWorkspace(pending.snapshot).catch(() => {}));
+    void trackInFlight(persistIdbSnapshotNow(pending.snapshot, pending.gen).catch(() => {}));
   }, 250);
 }
 
@@ -322,7 +335,7 @@ export async function flushAllPendingWrites(): Promise<void> {
   for (const [, entry] of pendingDiskNotes.entries()) {
     pendingDiskNotes.delete(entry.note.id);
     if (entry.gen === activeWorkspaceGen) {
-      notePromises.push(enqueueDiskNoteWrite(entry.vaultPath, entry.note, entry.gen));
+      notePromises.push(enqueueDiskNoteWrite(entry.vaultPath, entry.note, entry.gen, entry.workspaceId));
     }
   }
 
@@ -388,7 +401,7 @@ export async function flushAllPendingWrites(): Promise<void> {
     const pending = pendingIdbSnapshot;
     pendingIdbSnapshot = null;
     if (pending.gen === activeWorkspaceGen) {
-      notePromises.push(trackInFlight(idbPutWorkspace(pending.snapshot).catch(() => {})));
+      notePromises.push(trackInFlight(persistIdbSnapshotNow(pending.snapshot, pending.gen).catch(() => {})));
     }
   }
 
@@ -432,6 +445,9 @@ if (typeof window !== "undefined") {
       if (document.visibilityState === "hidden") {
         void flushAllPendingWrites();
       }
+    });
+    window.addEventListener("blur", () => {
+      void flushAllPendingWrites();
     });
     window.addEventListener("pagehide", () => {
       void flushAllPendingWrites();

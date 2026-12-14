@@ -434,6 +434,10 @@ export async function executePushToGoogleDrive(
     ) {
       for (const note of pushNotes) {
         if (isStaleSyncContext(get, expectedWsId, startGen, startResetAt)) break;
+        const live = get().notes.find((n) => n.id === note.id);
+        if (live && live.updatedAt > note.updatedAt) {
+          continue;
+        }
         const prevRel = noteDiskPathMap.get(note.id);
         const rel = await saveDiskNote(diskPath, note, prevRel);
         if (!isStaleSyncContext(get, expectedWsId, startGen, startResetAt)) {
@@ -502,27 +506,32 @@ export async function executePushToGoogleDrive(
     if (staleBeforeCommit) return staleBeforeCommit;
 
     set((s) => {
-      const remainingDeltas = Math.max(0, s.sync.pendingDeltas - snapshotDelta);
-      let finalNotes = pushNotes;
-      if (remainingDeltas > 0) {
-        const sNoteIds = new Set(s.notes.map((n) => n.id));
-        const mergedById = new Map(pushNotes.map((n) => [n.id, n]));
-        for (const prevId of snapshotNoteIds) {
-          if (!sNoteIds.has(prevId) && (s.deletedNotes[prevId] ?? 0) >= (snapshotDeletedKeys[prevId] ?? 0)) {
-            mergedById.delete(prevId);
-          }
+      let remainingDeltas = Math.max(0, s.sync.pendingDeltas - snapshotDelta);
+      const sNoteIds = new Set(s.notes.map((n) => n.id));
+      const mergedById = new Map(pushNotes.map((n) => [n.id, n]));
+      let concurrentNoteEdits = false;
+      for (const prevId of snapshotNoteIds) {
+        if (!sNoteIds.has(prevId) && (s.deletedNotes[prevId] ?? 0) >= (snapshotDeletedKeys[prevId] ?? 0)) {
+          mergedById.delete(prevId);
+          concurrentNoteEdits = true;
         }
-        for (const cur of s.notes) {
-          if (prePackPolicy.remoteOverridesLocalReset && cur.updatedAt <= prePackPolicy.remoteResetAt) {
-            continue;
-          }
-          const snapTs = snapshotNoteUpdatedAt.get(cur.id);
-          if (snapTs === undefined || cur.updatedAt > snapTs) {
-            mergedById.set(cur.id, cur);
-          }
-        }
-        finalNotes = Array.from(mergedById.values());
       }
+      for (const cur of s.notes) {
+        if (prePackPolicy.remoteOverridesLocalReset && cur.updatedAt <= prePackPolicy.remoteResetAt) {
+          continue;
+        }
+        const snapTs = snapshotNoteUpdatedAt.get(cur.id);
+        if (snapTs === undefined || cur.updatedAt > snapTs) {
+          mergedById.set(cur.id, cur);
+          concurrentNoteEdits = true;
+        }
+      }
+      if (concurrentNoteEdits && remainingDeltas === 0) {
+        remainingDeltas = 1;
+      }
+      const finalNotes = concurrentNoteEdits || remainingDeltas > 0
+        ? Array.from(mergedById.values())
+        : pushNotes;
       const liveAttachments = prePackPolicy.remoteOverridesLocalReset
         ? s.attachments.filter((a) => a.createdAt > prePackPolicy.remoteResetAt)
         : s.attachments;

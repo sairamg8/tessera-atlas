@@ -26,6 +26,7 @@ interface FocusActionDependencies {
   showToast: (message: string) => void;
   toneSettings: ToneSettings;
   singleWipMode?: boolean;
+  deviceId?: string;
   onFocusFinished?: (taskKey: string, taskTitle: string, elapsedMin: number) => void;
 }
 
@@ -40,6 +41,7 @@ export function useFocusActions({
   showToast,
   toneSettings,
   singleWipMode = true,
+  deviceId = "web",
   onFocusFinished
 }: FocusActionDependencies) {
   // FlexPomo Single-Active-Task Focus Lock (accepts id or fresh item object, enforces Auto-Hold)
@@ -58,7 +60,7 @@ export function useFocusActions({
         if (!curFocus.running && requestedTarget.status !== "inprogress") {
           applyItemUpdateWithWip(requestedTarget.id, { status: "inprogress" });
         }
-        setActiveFocus((cur) => (cur ? toggleFocusPause(cur, now) : cur));
+        setActiveFocus((cur) => (cur ? { ...toggleFocusPause(cur, now), deviceId } : cur));
         AudioEngine.playPop(curFocus.running ? 420 : 600, 0.05);
         return;
       }
@@ -109,7 +111,7 @@ export function useFocusActions({
                 return it;
               })
             }));
-            setActiveFocus(createActiveFocus(target, Date.now(), "web"));
+            setActiveFocus(createActiveFocus(target, Date.now(), deviceId));
             AudioEngine.playPop(620, 0.07);
             showToast(`Focusing on ${target.key}: ${target.title}`);
             return;
@@ -120,7 +122,7 @@ export function useFocusActions({
       if (target.status !== "inprogress") {
         applyItemUpdateWithWip(target.id, { status: "inprogress" });
       }
-      setActiveFocus(createActiveFocus(target, Date.now(), "web"));
+      setActiveFocus(createActiveFocus(target, Date.now(), deviceId));
       AudioEngine.playPop(620, 0.07);
       showToast(`Focusing on ${target.key}: ${target.title}`);
       if (isAndroidNative()) {
@@ -140,14 +142,14 @@ export function useFocusActions({
         });
       }
     },
-    [snapshot.items, snapshotRef, askDialog, applyItemUpdateWithWip, showToast, singleWipMode]
+    [snapshot.items, snapshotRef, askDialog, applyItemUpdateWithWip, showToast, singleWipMode, deviceId]
   );
 
   const handleHoldOrBlockFocus = (nextStatus: "on_hold" | "blocked") => {
     const cur = activeFocusRef.current;
     if (!cur) return;
     const now = Date.now();
-    const paused = pauseActiveFocus(cur, now);
+    const paused = { ...pauseActiveFocus(cur, now), deviceId };
     setActiveFocus(paused);
     applyItemUpdateWithWip(cur.itemId, { status: nextStatus });
     AudioEngine.playPop(400, 0.06);
@@ -197,7 +199,7 @@ export function useFocusActions({
     setActiveFocus((current) => {
       if (current?.itemId !== latestItem.id) return current;
       const extended = extendActiveFocus(current, minutesToAdd, now);
-      return resumeAfterExtension ? toggleFocusPause(extended, now) : extended;
+      return { ...(resumeAfterExtension ? toggleFocusPause(extended, now) : extended), deviceId };
     });
     setSnapshot((previous) => ({
       ...previous, updatedAt: now,
@@ -322,7 +324,7 @@ export function useFocusActions({
     setActiveFocus((current) => {
       if (current?.itemId !== latestItem.id) return current;
       const extended = extendActiveFocus(current, minutesToAdd, now);
-      return resumeAfterExtension ? toggleFocusPause(extended, now) : extended;
+      return { ...(resumeAfterExtension ? toggleFocusPause(extended, now) : extended), deviceId };
     });
     setSnapshot((previous) => ({
       ...previous,
@@ -340,7 +342,7 @@ export function useFocusActions({
   const handleContinueOvertime = () => {
     const cur = activeFocusRef.current;
     if (!cur) return;
-    setActiveFocus((current) => (current && !current.running ? toggleFocusPause(current, Date.now()) : current));
+    setActiveFocus((current) => (current && !current.running ? { ...toggleFocusPause(current, Date.now()), deviceId } : current));
     AudioEngine.playPop(620, 0.06);
     showToast("Continuing in Overtime (+MM:SS OT)");
   };
@@ -403,7 +405,7 @@ export function useFocusActions({
         return it;
       })
     }));
-    setActiveFocus(createActiveFocus(nextItem, now, "web"));
+    setActiveFocus(createActiveFocus(nextItem, now, deviceId));
     AudioEngine.playPop(640, 0.07);
     showToast(
       session

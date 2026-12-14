@@ -8,6 +8,7 @@ interface DriveSyncEffectDependencies {
   pendingSync: boolean;
   syncState: PersistedSyncState;
   driveConnected: boolean;
+  hasActiveFocus?: boolean;
   hasPendingDeviceAuth: boolean;
   hasPendingConflicts: boolean;
   isOnline: boolean;
@@ -18,11 +19,15 @@ interface DriveSyncEffectDependencies {
   backoffAttemptRef: MutableRefObject<number>;
   lastPullAtRef: MutableRefObject<number>;
   retryTimerRef: MutableRefObject<number | null>;
-  runDriveSync: (options?: { silent?: boolean; uploadIfClean?: boolean }) => Promise<AtlasSyncResult | void>;
+  runDriveSync: (options?: {
+    silent?: boolean;
+    uploadIfClean?: boolean;
+    metadataOnlyCheck?: boolean;
+  }) => Promise<AtlasSyncResult | void>;
 }
 
 export function useDriveSyncEffects({
-  storageHydrated = true, pendingSync, syncState, driveConnected, hasPendingDeviceAuth, hasPendingConflicts, isOnline, setIsOnline, setActiveFocus,
+  storageHydrated = true, pendingSync, syncState, driveConnected, hasActiveFocus = false, hasPendingDeviceAuth, hasPendingConflicts, isOnline, setIsOnline, setActiveFocus,
   driveConnectedRef, syncStateRef, backoffAttemptRef, lastPullAtRef, retryTimerRef, runDriveSync
 }: DriveSyncEffectDependencies) {
   const [autoSyncEnabled, setAutoSyncEnabled] = useState(() => atlasBus.isAutoSyncEnabled());
@@ -57,9 +62,36 @@ export function useDriveSyncEffects({
       if (storageHydratedRef.current && atlasBus.isAutoSyncEnabled() && !atlasBus.isOffline()) {
         void runDriveSync({ silent: true, uploadIfClean: true });
       }
-    }, 3000);
+    }, 1000);
     return () => window.clearTimeout(timer);
   }, [storageHydrated, autoSyncEnabled, pendingSync, syncState.localSeq, driveConnected, isOnline, hasPendingConflicts, runDriveSync]);
+
+  // Fast 15s metadata-only poll while a focus timer or in-progress task is active
+  useEffect(() => {
+    if (!hasActiveFocus || !storageHydrated || !autoSyncEnabled || !driveConnected || !isOnline || hasPendingConflicts || hasPendingDeviceAuth) {
+      return;
+    }
+    const activeTimer = window.setInterval(() => {
+      if (
+        !storageHydratedRef.current ||
+        !atlasBus.isAutoSyncEnabled() ||
+        document.visibilityState !== "visible" ||
+        atlasBus.isOffline() ||
+        !navigator.onLine ||
+        !driveConnectedRef.current ||
+        hasPendingConflictsRef.current ||
+        hasPendingDeviceAuthRef.current
+      ) {
+        return;
+      }
+      void runDriveSync({
+        silent: true,
+        uploadIfClean: syncStateRef.current.localSeq > syncStateRef.current.lastSyncedSeq,
+        metadataOnlyCheck: true
+      });
+    }, 15_000);
+    return () => window.clearInterval(activeTimer);
+  }, [hasActiveFocus, storageHydrated, autoSyncEnabled, driveConnected, isOnline, hasPendingConflicts, hasPendingDeviceAuth, driveConnectedRef, runDriveSync, syncStateRef]);
 
   // Listen for unified Atlas offline toggle (Knowledge offline-changed) and foreground 60s poll
   useEffect(() => {

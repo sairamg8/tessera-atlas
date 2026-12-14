@@ -159,6 +159,14 @@
 .app-root.is-android-ui .android-focus-mini.time-up {
   border-color: var(--spark);
 }
+.app-root.is-android-ui .android-focus-mini.is-minimized {
+  right: auto;
+  width: auto;
+  min-height: 40px;
+  padding: 6px 12px;
+  gap: 7px;
+  cursor: pointer;
+}
 
 .android-focus-mini-trigger {
   display: flex;

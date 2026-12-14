@@ -162,9 +162,10 @@ export function NewBoardWizardModal({
             <label style={{ display: "flex", alignItems: "center", gap: 5 }}>
               Priority:
               <select className="select-pill" value={priority} onChange={(e) => setPriority(e.target.value as TaskPriority)}>
-                <option value="high">🔴 High</option>
-                <option value="medium">🟡 Medium</option>
-                <option value="low">🟢 Low</option>
+                <option value="critical">🔥 P0 Critical</option>
+                <option value="high">🔴 P1 High</option>
+                <option value="medium">🟡 P2 Normal</option>
+                <option value="low">🟢 P3 Low</option>
               </select>
             </label>
             <label style={{ display: "flex", alignItems: "center", gap: 5 }}>

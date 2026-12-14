@@ -6,7 +6,7 @@ export const ATLAS_SMART_SYNC_DIRTY_KEY = "atlas_smart_sync_dirty_v1";
 export const DEFAULT_SMART_SYNC_PREFS: SmartSyncPreferences = {
   autoSyncEnabled: true,
   manualOffline: false,
-  pollIntervalMs: 120_000,
+  pollIntervalMs: 60_000,
   debounceMs: 2_500,
 };
 

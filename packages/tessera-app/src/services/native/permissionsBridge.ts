@@ -117,6 +117,12 @@ export async function requestAndroidOverlayPermission(): Promise<void> {
   await plugin.requestOverlayPermission().catch(() => {});
 }
 
+export async function openAndroidAppInfoSettings(): Promise<void> {
+  const plugin = getCapacitorNativePlugin();
+  if (!plugin?.openAppDetailsSettings) return;
+  await plugin.openAppDetailsSettings().catch(() => {});
+}
+
 export async function checkAndroidBatteryOptimizationExemption(): Promise<boolean> {
   const plugin = getCapacitorNativePlugin();
   if (!plugin?.hasBatteryOptimizationExemption) return true;

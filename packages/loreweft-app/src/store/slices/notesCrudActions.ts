@@ -1,5 +1,6 @@
 import type { VaultNote } from "../../types/vault.ts";
 import { expandFolderAncestors, nextPostResetTimestamp, normalizeFolderPath, uid } from "../vaultHelpers.ts";
+import { recordDirtyNote } from "../dirtyNoteJournal.ts";
 import { persistActiveWorkspaceSnapshot, scheduleDiskNoteSave } from "../vaultPersistence.ts";
 import type { VaultGet, VaultSet, VaultStore } from "../vaultTypes.ts";
 
@@ -46,7 +47,9 @@ export function createNotesCrudActions(
         activeNoteId: switchToNew ? id : s.activeNoteId,
         activeMode: switchToNew ? "page" : s.activeMode,
       }));
-      scheduleDiskNoteSave(get().diskVaultPath, note);
+      const wsId = get().activeWorkspaceId;
+      recordDirtyNote(wsId, note);
+      scheduleDiskNoteSave(get().diskVaultPath, note, { workspaceId: wsId });
       persistActiveWorkspaceSnapshot(get());
       get().markDirty();
       return id;
@@ -75,7 +78,9 @@ export function createNotesCrudActions(
           : {}),
       }));
       if (updated) {
-        scheduleDiskNoteSave(get().diskVaultPath, updated);
+        const wsId = get().activeWorkspaceId;
+        recordDirtyNote(wsId, updated);
+        scheduleDiskNoteSave(get().diskVaultPath, updated, { workspaceId: wsId });
       }
       persistActiveWorkspaceSnapshot(get());
       get().markDirty();
@@ -134,8 +139,10 @@ export function createNotesCrudActions(
         }),
       }));
       const vaultPath = get().diskVaultPath;
+      const wsId = get().activeWorkspaceId;
       for (const mn of modifiedNotes) {
-        scheduleDiskNoteSave(vaultPath, mn);
+        recordDirtyNote(wsId, mn);
+        scheduleDiskNoteSave(vaultPath, mn, { workspaceId: wsId });
       }
       if (modifiedNotes.length > 0) {
         persistActiveWorkspaceSnapshot(get());
@@ -179,7 +186,9 @@ export function createNotesCrudActions(
         activeNoteId: copyId,
         activeMode: "page",
       }));
-      scheduleDiskNoteSave(get().diskVaultPath, clone);
+      const wsId = get().activeWorkspaceId;
+      recordDirtyNote(wsId, clone);
+      scheduleDiskNoteSave(get().diskVaultPath, clone, { workspaceId: wsId });
       persistActiveWorkspaceSnapshot(get());
       get().markDirty();
       return copyId;
@@ -202,7 +211,9 @@ export function createNotesCrudActions(
         };
       });
       if (trashedNote) {
-        scheduleDiskNoteSave(get().diskVaultPath, trashedNote);
+        const wsId = get().activeWorkspaceId;
+        recordDirtyNote(wsId, trashedNote);
+        scheduleDiskNoteSave(get().diskVaultPath, trashedNote, { workspaceId: wsId });
       }
       persistActiveWorkspaceSnapshot(get());
       get().markDirty();
@@ -224,7 +235,9 @@ export function createNotesCrudActions(
         }),
       }));
       if (updated) {
-        scheduleDiskNoteSave(get().diskVaultPath, updated);
+        const wsId = get().activeWorkspaceId;
+        recordDirtyNote(wsId, updated);
+        scheduleDiskNoteSave(get().diskVaultPath, updated, { workspaceId: wsId });
       }
       persistActiveWorkspaceSnapshot(get());
       get().markDirty();
@@ -246,7 +259,9 @@ export function createNotesCrudActions(
         }),
       }));
       if (updated) {
-        scheduleDiskNoteSave(get().diskVaultPath, updated);
+        const wsId = get().activeWorkspaceId;
+        recordDirtyNote(wsId, updated);
+        scheduleDiskNoteSave(get().diskVaultPath, updated, { workspaceId: wsId });
       }
       persistActiveWorkspaceSnapshot(get());
       get().markDirty();

@@ -7,6 +7,7 @@ import {
 import { computeNoteRelPath, deleteDiskNote, isDesktopRuntime, saveDiskWorkspaceMeta } from "../../lib/nativeVault.ts";
 import type { VaultNote } from "../../types/vault.ts";
 import { nextPostResetTimestamp, selectLiveNotes } from "../vaultHelpers.ts";
+import { clearDirtyNoteIfNotNewer, recordDirtyNote } from "../dirtyNoteJournal.ts";
 import { cancelPendingNoteWrite, noteDiskPathMap, persistActiveWorkspaceSnapshot, scheduleDiskBoardsSave, scheduleDiskCheckpointsSave, scheduleDiskNoteSave } from "../vaultPersistence.ts";
 import type { VaultGet, VaultSet, VaultStore } from "../vaultTypes.ts";
 
@@ -34,7 +35,9 @@ export function createNotesTrashDailyActions(
         activeMode: "page",
       }));
       if (restored) {
-        scheduleDiskNoteSave(get().diskVaultPath, restored);
+        const wsId = get().activeWorkspaceId;
+        recordDirtyNote(wsId, restored);
+        scheduleDiskNoteSave(get().diskVaultPath, restored, { workspaceId: wsId });
       }
       persistActiveWorkspaceSnapshot(get());
       get().markDirty();
@@ -44,7 +47,9 @@ export function createNotesTrashDailyActions(
       const target = get().notes.find((n) => n.id === id);
       if (!target) return;
       const vaultPath = get().diskVaultPath;
+      const wsId = get().activeWorkspaceId;
       cancelPendingNoteWrite(id);
+      clearDirtyNoteIfNotNewer(wsId, id, Number.MAX_SAFE_INTEGER);
 
       set((s) => {
         const remaining = s.notes.filter((n) => n.id !== id);
@@ -107,6 +112,7 @@ export function createNotesTrashDailyActions(
 
       for (const t of trashed) {
         cancelPendingNoteWrite(t.id);
+        clearDirtyNoteIfNotNewer(state.activeWorkspaceId, t.id, Number.MAX_SAFE_INTEGER);
       }
 
       const trashedMaxUpdatedAt = trashed.reduce((m, t) => Math.max(m, t.updatedAt ?? 0), 0);

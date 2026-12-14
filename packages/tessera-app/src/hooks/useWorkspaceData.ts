@@ -49,6 +49,9 @@ export function useWorkspaceData(snapshot: TesseraSnapshot, prefs: AppPreference
   }, [workspaceSessions, activeDateIso]);
 
   const filteredItems = useMemo(() => {
+    if (prefs.view === "todos") {
+      return workspaceItems;
+    }
     if (activeDateIso) {
       return workspaceItems.filter((item) => matchesIsoDate(item, activeDateIso, dateSessionItemIds ?? undefined));
     }

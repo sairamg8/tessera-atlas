@@ -4,6 +4,7 @@ import { DeskPanel } from "./DeskPanel";
 import { FocusBar } from "./FocusBar";
 import { SettingsPanel } from "./SettingsPanel";
 import { TablePanel } from "./TablePanel";
+import { TodosView } from "./TodosView";
 import { ZenEditorPanel } from "./ZenEditorPanel";
 
 export type AppStageProps = Parameters<typeof TablePanel>[0]
@@ -34,6 +35,24 @@ export function AppStage(props: AppStageProps) {
   } = props;
   return (
       <main className="stage-main">
+        {prefs.view === "todos" && (
+          <TodosView
+            items={workspaceItems}
+            overdueItems={overdueItems}
+            activeWorkspaceId={prefs.activeWorkspaceId}
+            defaultWorkspaceId={snapshot.workspaces.find((w) => !w.deletedAt)?.id ?? "ws_personal"}
+            activeFocus={activeFocus}
+            autoCarryForward={prefs.autoCarryForwardTodos !== false}
+            onRollOverOverdue={handleRollOverOverdue}
+            onCreateInline={(payload, opts) => {
+              commitNewItem(payload, opts);
+              showToast("Added todo");
+            }}
+            onUpdateItem={applyItemUpdateWithWip}
+            onSelectItem={(id) => void openItemInZen(id)}
+            onStartFocus={(id) => void handleStartFocus(id)}
+          />
+        )}
         <TablePanel
           prefs={prefs}
           setPrefs={setPrefs}

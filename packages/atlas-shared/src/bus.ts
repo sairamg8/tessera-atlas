@@ -56,7 +56,7 @@ export function createAtlasBus(): AtlasShellBus {
   let tesseraSyncStatus: TesseraSyncStatus | null = null;
   let loreweftSyncStatus: LoreweftSyncStatus | null = null;
   let offlineMode = false;
-  let autoSyncEnabled = false;
+  let autoSyncEnabled = true;
   const tesseraActions: TesseraActions = {};
   const loreweftActions: LoreweftActions = {};
 
@@ -173,7 +173,7 @@ export function createAtlasBus(): AtlasShellBus {
       tesseraSyncStatus = null;
       loreweftSyncStatus = null;
       offlineMode = false;
-      autoSyncEnabled = false;
+      autoSyncEnabled = true;
       logStore.reset();
       delete tesseraActions.sync;
       delete tesseraActions.reset;

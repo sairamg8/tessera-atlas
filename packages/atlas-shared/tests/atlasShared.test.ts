@@ -303,15 +303,15 @@ test("@atlas/shared bus offline state and Atlas Drive folder isolation helpers",
 
 test("@atlas/shared bus manages autoSyncEnabled, sync logs, and per-source live progress", () => {
   const bus = createAtlasBus();
-  assert.equal(bus.isAutoSyncEnabled(), false);
+  assert.equal(bus.isAutoSyncEnabled(), true);
 
   const autoEvents: boolean[] = [];
   const offAuto = bus.on("auto-sync-changed", (p) => autoEvents.push(p.enabled));
-  bus.setAutoSyncEnabled(true);
-  bus.setAutoSyncEnabled(true); // no-op when unchanged
   bus.setAutoSyncEnabled(false);
+  bus.setAutoSyncEnabled(false); // no-op when unchanged
+  bus.setAutoSyncEnabled(true);
   offAuto();
-  assert.deepEqual(autoEvents, [true, false]);
+  assert.deepEqual(autoEvents, [false, true]);
 
   let logUpdateCount = 0;
   const offLog = bus.on("sync-log-updated", () => {
@@ -355,12 +355,12 @@ test("@atlas/shared bus manages autoSyncEnabled, sync logs, and per-source live 
   assert.equal(bus.getSyncLogs().length, 0);
 
   offLog();
-  bus.setAutoSyncEnabled(true);
+  bus.setAutoSyncEnabled(false);
   bus.setSyncProgress("action", { phase: "Testing" });
   bus.appendSyncLog({ source: "atlas", level: "info", message: "before reset" });
   bus.reset();
 
-  assert.equal(bus.isAutoSyncEnabled(), false);
+  assert.equal(bus.isAutoSyncEnabled(), true);
   assert.equal(bus.getSyncLogs().length, 0);
   assert.equal(bus.getSyncProgress().length, 0);
 });

@@ -3,6 +3,7 @@ import { atlasBus } from "@atlas/shared";
 import { CheckCircle2, ShieldAlert, Smartphone } from "lucide-react";
 import {
   isAndroidFloatingBubbleEnabled,
+  openAndroidAppInfoSettings,
   requestAndroidBatteryOptimizationExemption,
   requestAndroidExactAlarmPermission,
   requestAndroidNotificationPermission,
@@ -123,6 +124,38 @@ export function AndroidPermissionSettings({
               </span>
             </div>
             <PermissionStatus granted={overlayGranted} allowedLabel="Allow Overlay" onRequest={requestAndroidOverlayPermission} onRefresh={refreshAndroidPermissions} />
+            {overlayGranted !== true && (
+              <div
+                style={{
+                  flexBasis: "100%",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 8,
+                  flexWrap: "wrap",
+                  padding: "6px 10px",
+                  borderRadius: 8,
+                  background: "var(--surface-2)",
+                  border: "1px solid var(--border-subtle)",
+                  fontSize: "var(--text-micro)",
+                  color: "var(--text-secondary)"
+                }}
+              >
+                <span style={{ flex: "1 1 220px" }}>
+                  If &ldquo;Display over other apps&rdquo; is greyed out on Android 13+, open <strong>App Info → ⋮ → Allow restricted settings</strong> first.
+                </span>
+                <button
+                  type="button"
+                  className="pill-btn"
+                  onClick={async () => {
+                    await openAndroidAppInfoSettings();
+                    await refreshAndroidPermissions();
+                  }}
+                >
+                  App Info
+                </button>
+              </div>
+            )}
           </div>
           <div style={rowStyle}>
             <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
@@ -190,13 +223,13 @@ function PermissionStatus({
         {granted ? <CheckCircle2 size={12} /> : <ShieldAlert size={12} />}
         {granted ? "Granted" : isChecking ? "Checking…" : "Not Granted"}
       </span>
-      <button type="button" className={granted || isChecking ? "pill-btn" : "primary-btn"} onClick={async () => {
-        if (granted === false) {
+      <button type="button" className={granted ? "pill-btn" : "primary-btn"} onClick={async () => {
+        if (granted !== true) {
           await onRequest();
         }
         await onRefresh();
       }}>
-        {granted || isChecking ? "Recheck" : allowedLabel}
+        {granted ? "Recheck" : allowedLabel}
       </button>
     </div>
   );

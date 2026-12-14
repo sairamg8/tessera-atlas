@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { atlasBus, type TesseraSyncStatus } from "@atlas/shared";
-import { Cloud, CloudOff, FolderOpen, LogIn, Palette, RefreshCw, Settings, Terminal, X } from "lucide-react";
+import { Activity, Cloud, CloudOff, FolderOpen, LogIn, Palette, RefreshCw, Settings, Terminal, X } from "lucide-react";
 import { isAndroidTauriRuntime, isDesktopRuntime } from "../lib/nativeVault";
 import { selectLiveNotes, THEME_OPTIONS, useVaultStore } from "../store/useVaultStore";
 import {
@@ -10,6 +10,19 @@ import {
 import { FactoryResetSection } from "./settings/FactoryResetSection";
 
 const BUBBLE_ENABLED_STORAGE_KEY = "tessera_floating_bubble_enabled_v1";
+const TABLE_FOCUS_ACTIVITY_KEY = "tessera_show_table_focus_activity_v1";
+const AUTO_CARRY_TODOS_KEY = "tessera_auto_carry_todos_v1";
+
+function readBoolStorage(key: string, defaultValue: boolean): boolean {
+  if (typeof window === "undefined") return defaultValue;
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw === null) return defaultValue;
+    return raw !== "false";
+  } catch {
+    return defaultValue;
+  }
+}
 
 function readBubbleEnabled(): boolean {
   if (typeof window === "undefined") return true;
@@ -69,6 +82,12 @@ export function GlobalSettingsModal({
   const [feedback, setFeedback] = useState<string | null>(null);
   const isAndroidRuntime = isAndroidTauriRuntime();
   const [bubbleEnabled, setBubbleEnabled] = useState<boolean>(() => readBubbleEnabled());
+  const [showTableFocusActivity, setShowTableFocusActivity] = useState<boolean>(() =>
+    readBoolStorage(TABLE_FOCUS_ACTIVITY_KEY, true)
+  );
+  const [autoCarryTodos, setAutoCarryTodos] = useState<boolean>(() =>
+    readBoolStorage(AUTO_CARRY_TODOS_KEY, true)
+  );
   const [androidPerms, setAndroidPerms] = useState<AndroidPermissionSnapshot>({
     overlay: null,
     notif: null,
@@ -116,6 +135,12 @@ export function GlobalSettingsModal({
       }
     };
     const onBubbleSync = () => setBubbleEnabled(readBubbleEnabled());
+    const offFocusAct = atlasBus.on("focus-activity-setting-changed", ({ showOnTable }) =>
+      setShowTableFocusActivity(showOnTable)
+    );
+    const offCarry = atlasBus.on("todos-carryover-setting-changed", ({ enabled }) =>
+      setAutoCarryTodos(enabled)
+    );
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onFocus);
     const offBubble = atlasBus.on("bubble-setting-changed", onBubbleSync);
@@ -123,6 +148,8 @@ export function GlobalSettingsModal({
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onFocus);
       offBubble();
+      offFocusAct();
+      offCarry();
     };
   }, [open, isAndroidRuntime, refreshAndroidPerms]);
 
@@ -378,6 +405,89 @@ export function GlobalSettingsModal({
               </button>
             ) : null}
           </div>
+        </section>
+
+        <section className="lw-sync-card">
+          <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 600, fontSize: "var(--fs-secondary)" }}>
+            <Activity size={14} style={{ color: "var(--accent)" }} />
+            Focus Activity &amp; Daily Todos
+          </div>
+
+          <label
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 10,
+              padding: "8px 10px",
+              borderRadius: 9,
+              background: "var(--bg-app)",
+              border: "1px solid var(--border-subtle)",
+              cursor: "pointer",
+            }}
+          >
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: "var(--text-meta)", fontWeight: 600, color: "var(--text-primary)" }}>
+                Show Focus Activity on Table
+              </div>
+              <div style={{ fontSize: "var(--text-micro)", color: "var(--text-secondary)", lineHeight: 1.4 }}>
+                Displayed by default in Todos Table; always accessible globally from the top bar.
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={showTableFocusActivity}
+              onChange={(e) => {
+                const next = e.target.checked;
+                setShowTableFocusActivity(next);
+                try {
+                  localStorage.setItem(TABLE_FOCUS_ACTIVITY_KEY, next ? "true" : "false");
+                } catch {
+                  // Ignore storage write errors
+                }
+                atlasBus.emit("focus-activity-setting-changed", { showOnTable: next });
+              }}
+              style={{ width: 18, height: 18, accentColor: "var(--accent)", flexShrink: 0 }}
+            />
+          </label>
+
+          <label
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 10,
+              padding: "8px 10px",
+              borderRadius: 9,
+              background: "var(--bg-app)",
+              border: "1px solid var(--border-subtle)",
+              cursor: "pointer",
+            }}
+          >
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: "var(--text-meta)", fontWeight: 600, color: "var(--text-primary)" }}>
+                Auto-carry forward unfinished daily todos
+              </div>
+              <div style={{ fontSize: "var(--text-micro)", color: "var(--text-secondary)", lineHeight: 1.4 }}>
+                Automatically rolls over unfinished tasks from prior days into Today.
+              </div>
+            </div>
+            <input
+              type="checkbox"
+              checked={autoCarryTodos}
+              onChange={(e) => {
+                const next = e.target.checked;
+                setAutoCarryTodos(next);
+                try {
+                  localStorage.setItem(AUTO_CARRY_TODOS_KEY, next ? "true" : "false");
+                } catch {
+                  // Ignore storage write errors
+                }
+                atlasBus.emit("todos-carryover-setting-changed", { enabled: next });
+              }}
+              style={{ width: 18, height: 18, accentColor: "var(--accent)", flexShrink: 0 }}
+            />
+          </label>
         </section>
 
         {isAndroidRuntime && (

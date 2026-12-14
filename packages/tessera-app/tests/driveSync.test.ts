@@ -341,3 +341,40 @@ test("Action sync never discards unsynced local tasks when localSeq is 0 and bas
     restore();
   }
 });
+
+test("metadataOnlyCheck skips snapshot download and upload when remote revision matches", async () => {
+  const { base } = fixtures();
+  const cleanState: PersistedSyncState = {
+    deviceId: "test-device",
+    localSeq: 3,
+    lastSyncedSeq: 3,
+    lastSyncedFileId: "drive-file",
+    lastSyncedRevId: "rev-1",
+    baseSnapshot: base
+  };
+  const urls: string[] = [];
+  const restore = withFetch((url) => {
+    urls.push(url);
+    if (url.includes("application%2Fvnd.google-apps.folder")) {
+      return okJson({ files: [{ id: "atlas-folder-1" }] });
+    }
+    if (url.includes("/files?")) return listFiles();
+    if (url.includes("/files/drive-file?fields=")) return metadata();
+    return new Response("should not download or upload", { status: 500 });
+  });
+  try {
+    const res = await syncWithGoogleDrive({
+      local: base,
+      syncState: cleanState,
+      accessToken: "token",
+      metadataOnlyCheck: true
+    });
+    assert.equal(res.status, "synced");
+    assert.equal(res.uploaded, false);
+    assert.equal(res.remoteSnapshot, null);
+    assert.equal(urls.some((u) => u.includes("alt=media")), false);
+    assert.equal(urls.some((u) => u.includes("upload/drive")), false);
+  } finally {
+    restore();
+  }
+});

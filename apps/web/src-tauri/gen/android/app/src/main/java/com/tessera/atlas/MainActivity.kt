@@ -855,8 +855,43 @@ class MainActivity : TauriActivity() {
             }
             startActivity(intent)
           } catch (_: Exception) {
-            suppressNextBubbleOnStop = false
+            try {
+              val generic = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+              }
+              startActivity(generic)
+            } catch (_: Exception) {
+              try {
+                val appDetails = Intent(
+                  Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                  Uri.parse("package:$packageName")
+                ).apply {
+                  addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                startActivity(appDetails)
+              } catch (_: Exception) {
+                suppressNextBubbleOnStop = false
+              }
+            }
           }
+        }
+      }
+    }
+
+    @JavascriptInterface
+    fun openAppDetailsSettings() {
+      runOnUiThread {
+        suppressNextBubble()
+        try {
+          val intent = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.parse("package:$packageName")
+          ).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+          }
+          startActivity(intent)
+        } catch (_: Exception) {
+          suppressNextBubbleOnStop = false
         }
       }
     }

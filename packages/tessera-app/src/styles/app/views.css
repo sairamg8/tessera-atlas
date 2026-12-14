@@ -172,6 +172,12 @@
   font-size: 12px;
   max-width: calc(100% - 32px);
 }
+.active-focus-pill.is-minimized {
+  width: auto;
+  padding: 6px 12px;
+  gap: 7px;
+  cursor: pointer;
+}
 .focus-pill-info {
   display: flex;
   align-items: center;

@@ -49,10 +49,11 @@ interface ItemCreationDependencies {
   setPrefs: Dispatch<SetStateAction<AppPreferences>>;
   setActiveFocus: Dispatch<SetStateAction<ActiveFocusState | null>>;
   setSnapshot: Dispatch<SetStateAction<TesseraSnapshot>>;
+  deviceId?: string;
   onRequestStartFocus?: (item: TesseraItem) => void;
 }
 
-export function useItemCreation({ snapshot, prefs, activeFocusRef, setPrefs, setActiveFocus, setSnapshot, onRequestStartFocus }: ItemCreationDependencies) {
+export function useItemCreation({ snapshot, prefs, activeFocusRef, setPrefs, setActiveFocus, setSnapshot, deviceId = "web", onRequestStartFocus }: ItemCreationDependencies) {
   const nextKeyNumRef = useRef(prefs.nextKeyNum);
   if (prefs.nextKeyNum > nextKeyNumRef.current) {
     nextKeyNumRef.current = prefs.nextKeyNum;
@@ -148,12 +149,12 @@ export function useItemCreation({ snapshot, prefs, activeFocusRef, setPrefs, set
           )
         ]
       }));
-      if (autoStartPlan.startImmediately) setActiveFocus(createActiveFocus(newItem, newItem.createdAt, "web"));
+      if (autoStartPlan.startImmediately) setActiveFocus(createActiveFocus(newItem, newItem.createdAt, deviceId));
       else if (autoStartPlan.requestFocusSwitch) onRequestStartFocus?.(newItem);
       AudioEngine.playPop(560, 0.06);
       return newItem;
     },
-    [buildItemObject, onRequestStartFocus, prefs.autoStartNewTasks, prefs.nextKeyNum, prefs.singleWipMode, setActiveFocus, snapshot.items]
+    [buildItemObject, deviceId, onRequestStartFocus, prefs.autoStartNewTasks, prefs.nextKeyNum, prefs.singleWipMode, setActiveFocus, snapshot.items]
   );
 
   return { allocateNextKeyNum, buildItemObject, commitNewItem };

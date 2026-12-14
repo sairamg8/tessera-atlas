@@ -5,6 +5,7 @@ import type {
 import { createBlankSnapshot } from "./seed.ts";
 import { canonicalItemContent, mergeByLww, mergeItems3Way, type SyncConflict, type TimestampedEntity } from "./itemSync.ts";
 import { countDirectionalDiffs } from "./snapshotDigest.ts";
+import { mergeActiveFocus3Way } from "./focusMerge.ts";
 
 export interface ExcalidrawElementLike {
   id: string;
@@ -165,19 +166,12 @@ export function mergeSnapshots3Way(
       ? mergeByLww(local.deskTabs ?? [], remote.deskTabs ?? [])
       : undefined;
 
-  const localFocusTs = local.activeFocusUpdatedAt ?? 0;
-  const remoteFocusTs = remote.activeFocusUpdatedAt ?? 0;
-  const rawMergedFocus =
-    remoteFocusTs > localFocusTs
-      ? (remote.activeFocus ?? null)
-      : localFocusTs > remoteFocusTs
-        ? (local.activeFocus ?? null)
-        : (local.activeFocus ?? remote.activeFocus ?? null);
-  const mergedFocus =
-    rawMergedFocus && items.some((it) => it.id === rawMergedFocus.itemId && !it.deletedAt)
-      ? rawMergedFocus
-      : null;
-  const mergedFocusTs = Math.max(localFocusTs, remoteFocusTs);
+  const { activeFocus: mergedFocus, activeFocusUpdatedAt: mergedFocusTs } = mergeActiveFocus3Way(
+    base,
+    local,
+    remote,
+    items
+  );
 
   return {
     merged: {
@@ -191,7 +185,7 @@ export function mergeSnapshots3Way(
       boardTabs: mergedBoardTabs,
       deskTabs: mergedDeskTabs,
       activeFocus: mergedFocus,
-      activeFocusUpdatedAt: mergedFocusTs || undefined,
+      activeFocusUpdatedAt: mergedFocusTs,
       updatedAt: Math.max(local.updatedAt, remote.updatedAt, Date.now())
     },
     conflicts,

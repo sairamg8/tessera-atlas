@@ -85,6 +85,7 @@ export interface TesseraNativeCapacitorPlugin {
   requestBatteryOptimizationExemption?(): Promise<void>;
   hasOverlayPermission(): Promise<{ granted: boolean }>;
   requestOverlayPermission(): Promise<void>;
+  openAppDetailsSettings?(): Promise<void>;
   isFloatingBubbleEnabled?(): Promise<{ enabled: boolean }>;
   setFloatingBubbleEnabled?(opts: { enabled: boolean }): Promise<void>;
   setSystemBarTheme(opts: { theme: "warm" | "obsidian" }): Promise<void>;
@@ -149,6 +150,7 @@ export interface TauriAndroidJavascriptBridge {
   requestExactAlarmPermission?: () => void;
   hasOverlayPermission?: () => boolean;
   requestOverlayPermission?: () => void;
+  openAppDetailsSettings?: () => void;
   isFloatingBubbleEnabled?: () => boolean;
   setFloatingBubbleEnabled?: (enabled: boolean) => void;
   isIgnoringBatteryOptimizations?: () => boolean;

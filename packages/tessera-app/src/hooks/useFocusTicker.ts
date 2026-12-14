@@ -17,7 +17,9 @@ export function useFocusTicker(
   setActiveFocus: Dispatch<SetStateAction<ActiveFocusState | null>>,
   toneSettings: ToneSettings,
   showToast: (message: string) => void,
-  activeFocusRef: MutableRefObject<ActiveFocusState | null>
+  activeFocusRef: MutableRefObject<ActiveFocusState | null>,
+  localDeviceId = "web",
+  onRemoteFocusCompleted?: (info: { itemId: string; plannedSec: number }) => void
 ) {
   const initialCompletedKey =
     activeFocus &&
@@ -180,6 +182,7 @@ export function useFocusTicker(
       return;
     }
     const key = `${activeFocus.itemId}:${activeFocus.plannedSec}`;
+    const isRemoteOwned = Boolean(activeFocus.deviceId && activeFocus.deviceId !== localDeviceId);
     if (
       activeFocus.completedSoundPlayed &&
       !activeFocus.running &&
@@ -188,31 +191,35 @@ export function useFocusTicker(
       lastOvertimeBeepedItemRef.current !== key
     ) {
       lastOvertimeBeepedItemRef.current = key;
-      const durationSec = Math.min(120, Math.max(5, toneSettings.alarmDurationSec ?? 30));
-      const targetEndMs = lastTargetEndEpochMsRef.current;
-      const msSinceTargetEnd = targetEndMs !== null ? Date.now() - targetEndMs : Number.POSITIVE_INFINITY;
+      if (isRemoteOwned) {
+        onRemoteFocusCompleted?.({ itemId: activeFocus.itemId, plannedSec: activeFocus.plannedSec });
+      } else {
+        const durationSec = Math.min(120, Math.max(5, toneSettings.alarmDurationSec ?? 30));
+        const targetEndMs = lastTargetEndEpochMsRef.current;
+        const msSinceTargetEnd = targetEndMs !== null ? Date.now() - targetEndMs : Number.POSITIVE_INFINITY;
 
-      if (isAndroidNative()) {
-        // Query native TesseraFocusService instead of blindly starting a fake 30s UI countdown
-        void syncAndroidAlarmUiFromNative().then((isRinging) => {
-          if (!isRinging && msSinceTargetEnd >= -1000 && msSinceTargetEnd <= 2500) {
-            androidJitterTimeoutRef.current = window.setTimeout(() => {
-              androidJitterTimeoutRef.current = null;
-              void syncAndroidAlarmUiFromNative();
-            }, 550);
-          }
-        });
-      } else if (msSinceTargetEnd <= durationSec * 1000) {
-        AudioEngine.startCompletionAlarm(toneSettings);
+        if (isAndroidNative()) {
+          // Query native TesseraFocusService instead of blindly starting a fake 30s UI countdown
+          void syncAndroidAlarmUiFromNative().then((isRinging) => {
+            if (!isRinging && msSinceTargetEnd >= -1000 && msSinceTargetEnd <= 2500) {
+              androidJitterTimeoutRef.current = window.setTimeout(() => {
+                androidJitterTimeoutRef.current = null;
+                void syncAndroidAlarmUiFromNative();
+              }, 550);
+            }
+          });
+        } else if (msSinceTargetEnd <= durationSec * 1000) {
+          AudioEngine.startCompletionAlarm(toneSettings);
+        }
+        showToast("Focus target reached — choose your next step");
       }
-      showToast("Focus target reached — choose your next step");
     }
     const bucket = activeFocus.isOvertime ? Math.floor(activeFocus.overtimeSec / 900) : 0;
     if (bucket === 0) {
       lastCheckpointBucketRef.current = 0;
     } else if (bucket !== lastCheckpointBucketRef.current) {
       lastCheckpointBucketRef.current = bucket;
-      if (toneSettings.overtimeNudge15m) {
+      if (toneSettings.overtimeNudge15m && !isRemoteOwned) {
         if (!isAndroidNative()) {
           AudioEngine.playCompletionTone(toneSettings);
         }
@@ -229,6 +236,9 @@ export function useFocusTicker(
     activeFocus?.remainingSec,
     activeFocus?.isOvertime,
     activeFocus?.overtimeSec,
+    activeFocus?.deviceId,
+    localDeviceId,
+    onRemoteFocusCompleted,
     toneSettings,
     showToast,
     syncAndroidAlarmUiFromNative

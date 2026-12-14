@@ -407,7 +407,7 @@ test("Phase 1 regression guard: zero legacy __atlas globals or CustomEvent('atla
   }
 });
 
-test("Sync CLI modal, manual-only default auto-sync, and back priority contracts", () => {
+test("Sync CLI modal, 60s default auto-sync, and back priority contracts", () => {
   const calls: string[] = [];
   const handled = dispatchAtlasBack(
     {
@@ -437,8 +437,8 @@ test("Sync CLI modal, manual-only default auto-sync, and back priority contracts
     path.join(REPO_ROOT, "packages/loreweft-app/src/store/useVaultStore.ts"),
     "utf8"
   );
-  assert.ok(vaultStoreSrc.includes("autoSyncEnabled: false"));
-  assert.ok(vaultStoreSrc.includes("version: 1"));
+  assert.ok(vaultStoreSrc.includes("autoSyncEnabled: true"));
+  assert.ok(vaultStoreSrc.includes("version: 2"));
 
   const tesseraEffectsSrc = fs.readFileSync(
     path.join(REPO_ROOT, "packages/tessera-app/src/hooks/useDriveSyncEffects.ts"),
