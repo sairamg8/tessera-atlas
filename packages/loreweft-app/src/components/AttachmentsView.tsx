@@ -37,8 +37,36 @@ export function AttachmentsView() {
     setMode,
   } = useVaultStore();
 
-  const [filter, setFilter] = useState<FilterKind>("all");
-  const [sourceFilter, setSourceFilter] = useState<SourceFilter>("all");
+  const [filter, setFilterState] = useState<FilterKind>(() => {
+    try {
+      const saved = localStorage.getItem("loreweft_attachments_filter_v1");
+      if (saved === "all" || saved === "image" || saved === "pdf" || saved === "media" || saved === "file" || saved === "orphans") {
+        return saved;
+      }
+    } catch { /* ignore */ }
+    return "all";
+  });
+  const setFilter = (next: FilterKind) => {
+    setFilterState(next);
+    try {
+      localStorage.setItem("loreweft_attachments_filter_v1", next);
+    } catch { /* ignore */ }
+  };
+  const [sourceFilter, setSourceFilterState] = useState<SourceFilter>(() => {
+    try {
+      const saved = localStorage.getItem("loreweft_attachments_source_filter_v1");
+      if (saved === "all" || saved === "knowledge" || saved === "action") {
+        return saved;
+      }
+    } catch { /* ignore */ }
+    return "all";
+  });
+  const setSourceFilter = (next: SourceFilter) => {
+    setSourceFilterState(next);
+    try {
+      localStorage.setItem("loreweft_attachments_source_filter_v1", next);
+    } catch { /* ignore */ }
+  };
   const [query, setQuery] = useState("");
   const [draggingOver, setDraggingOver] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -132,6 +160,7 @@ export function AttachmentsView() {
   const orphanList = useMemo(
     () =>
       attachments.filter((a) => {
+        if (a.pinned) return false;
         const u = usageMap.get(a.relPath);
         return !u || (u.noteRefs.length === 0 && u.canvasCount === 0);
       }),

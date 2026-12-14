@@ -39,7 +39,21 @@ export function CollectionsView() {
     typeof window !== "undefined" && window.innerWidth <= 768 ? "board" : "table"
   );
   const [filter, setFilter] = useState("");
-  const [statusFilter, setStatusFilter] = useState<NoteStatus | "all">("all");
+  const [statusFilter, setStatusFilterState] = useState<NoteStatus | "all">(() => {
+    try {
+      const saved = localStorage.getItem("loreweft_collections_status_filter_v1");
+      if (saved === "backlog" || saved === "in-progress" || saved === "done" || saved === "all") {
+        return saved;
+      }
+    } catch { /* ignore */ }
+    return "all";
+  });
+  const setStatusFilter = (next: NoteStatus | "all") => {
+    setStatusFilterState(next);
+    try {
+      localStorage.setItem("loreweft_collections_status_filter_v1", next);
+    } catch { /* ignore */ }
+  };
   const [sortBy, setSortBy] = useState<"updatedAt" | "title" | "status">("updatedAt");
   const [sortAsc, setSortAsc] = useState(false);
   const [renamingColId, setRenamingColId] = useState<string | null>(null);

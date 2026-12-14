@@ -89,7 +89,7 @@ export function dispatchAtlasBack(
   }
   if (
     typeof document !== "undefined" &&
-    document.querySelector(".atlas-focus-portal-host :is(.app-dialog-backdrop, .focus-complete-backdrop, .android-sheet-backdrop, .focus-popover-backdrop)") &&
+    document.querySelector(".atlas-focus-portal-host :is(.conflict-resolver-backdrop, .app-dialog-backdrop, .focus-complete-backdrop, .android-sheet-backdrop, .focus-popover-backdrop)") &&
     handlers.handleTesseraBack?.()
   ) {
     return true;

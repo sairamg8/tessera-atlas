@@ -59,7 +59,7 @@ export function scheduleAutoPush(get: VaultGet, delayMs = 1500): void {
 export async function runSerializedSync<
   T extends { ok: boolean; message: string; skipped?: boolean }
 >(mode: "auto" | "manual", get: VaultGet, task: () => Promise<T>): Promise<T> {
-  if (syncInFlight) {
+  while (syncInFlight) {
     if (mode === "auto") {
       autoPushQueued = true;
       return {

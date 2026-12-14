@@ -49,6 +49,8 @@ export function TablePanel({
             timeFilter={prefs.timeFilter}
             selectedDateIso={activeDateIso}
             onSelectDate={(iso) => setPrefs((p) => ({ ...p, selectedDateIso: iso }))}
+            priorityFilter={prefs.priorityFilter ?? "all"}
+            onChangePriorityFilter={(pf) => setPrefs((p) => ({ ...p, priorityFilter: pf }))}
             activeFocus={activeFocus}
             autoStartNewTasks={prefs.autoStartNewTasks !== false}
             showFocusActivity={prefs.showTableFocusActivity !== false}

@@ -182,8 +182,9 @@ export function useBreakTimer(
       }
       const msg = "Break complete — ready for your next focus block";
       showToast(msg);
-      if (!isDesktopNative()) {
+      if (isDesktopNative()) {
         sendDesktopNotification("Tessera Atlas — Break Complete", msg);
+      } else {
         showWebFocusNotification({
           title: "Tessera Atlas — Break Complete",
           body: msg,

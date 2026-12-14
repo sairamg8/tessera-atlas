@@ -47,6 +47,8 @@ interface TableViewProps {
   timeFilter?: TimeFilter;
   selectedDateIso?: string | null;
   onSelectDate?: (isoDate: string | null) => void;
+  priorityFilter?: PriorityFilter;
+  onChangePriorityFilter?: (next: PriorityFilter) => void;
   activeFocus: ActiveFocusState | null;
   autoStartNewTasks: boolean;
   showFocusActivity?: boolean;
@@ -94,6 +96,8 @@ export function TableView({
   timeFilter,
   selectedDateIso = null,
   onSelectDate,
+  priorityFilter: controlledPriorityFilter,
+  onChangePriorityFilter,
   activeFocus,
   autoStartNewTasks,
   showFocusActivity = true,
@@ -110,7 +114,12 @@ export function TableView({
 }: TableViewProps) {
   const todayIso = useLocalDayKey();
   const [search, setSearch] = useState("");
-  const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>("all");
+  const [localPriorityFilter, setLocalPriorityFilter] = useState<PriorityFilter>("all");
+  const priorityFilter = controlledPriorityFilter ?? localPriorityFilter;
+  const setPriorityFilter = (next: PriorityFilter) => {
+    setLocalPriorityFilter(next);
+    onChangePriorityFilter?.(next);
+  };
   const [groupBy, setGroupBy] = useState<TableGroupMode>("none");
   const [sortField, setSortField] = useState<SortField>("priority");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");

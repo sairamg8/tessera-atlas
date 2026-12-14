@@ -394,7 +394,7 @@ public class TesseraFocusService extends Service {
                         return START_NOT_STICKY;
                     }
                 } else {
-                    getSharedPreferences(TIMER_PREFS, MODE_PRIVATE)
+                    getSharedPreferences(TIMER_STATE_PREFS, MODE_PRIVATE)
                         .edit()
                         .putString("pending_native_control_action", controlAction)
                         .apply();

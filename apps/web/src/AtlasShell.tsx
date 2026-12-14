@@ -556,7 +556,7 @@ export function AtlasShell() {
 
       <div className="atlas-scope-tessera atlas-focus-portal-host" />
 
-      <div className="atlas-scope-loreweft atlas-modal-host">
+      <div className="atlas-scope-loreweft atlas-shell-modal-host">
         <GlobalSettingsModal
           open={globalSettingsOpen}
           onClose={() => setGlobalSettingsOpen(false)}
@@ -578,8 +578,13 @@ export function AtlasShell() {
           actionItemCount={tesseraSyncStatus?.itemCount ?? 0}
           knowledgeNoteCount={selectLiveNotes(loreNotes).length}
           knowledgePendingDeltas={loreSync.pendingDeltas}
+          conflictCount={tesseraSyncStatus?.conflictCount ?? 0}
           lastSyncedAt={Math.max(loreSync.lastSyncedAt ?? 0, tesseraSyncStatus?.lastSyncedAt ?? 0) || null}
           onRunSync={() => void runUnifiedSync()}
+          onResolveConflicts={() => {
+            setSyncCliOpen(false);
+            switchMode("action");
+          }}
           onClearLogs={() => atlasBus.clearSyncLogs()}
           onOpenSyncOptions={() => {
             setSyncCliOpen(false);

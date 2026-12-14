@@ -220,35 +220,46 @@ export class AtlasSyncCoordinator {
     }
     const run = async (): Promise<Record<SyncTabId, AtlasSyncResult | null>> => {
       const results: Record<SyncTabId, AtlasSyncResult | null> = { action: null, knowledge: null };
-      const order: SyncTabId[] =
-        target === "all" ? (this.activeTab === "knowledge" ? ["knowledge", "action"] : ["action", "knowledge"]) : [target];
-      for (const tab of order) {
-        const adapter = this.adapters.get(tab);
-        if (!adapter) continue;
-        results[tab] = await executeTabSync({
-          bus: this.bus,
-          reachability: this.reachability,
-          prefs: this.prefs,
-          adapter,
-          tab,
-          st: this.tabStates[tab],
-          dirty: this.dirtyTabs[tab],
-          reason,
-          now: this.now,
-          random: this.random,
-          canAutoRun: (t) => this.canAutoRun(t),
-          clearDebounce: (t) => this.timers.clearDebounce(t),
-          clearDirty: (t) => this.clearDirty(t),
-          scheduleRetry: (t, ms) => this.timers.scheduleRetry(t, ms),
-          emitTelemetry: () => this.emitTelemetry(),
-        });
-      }
-      this.timers.schedulePoll();
-      if (this.queuedReasons.length > 0) {
-        const next = this.queuedReasons.shift()!;
-        this.queuedReasons = [];
-        const follow = await this.syncNow(next.target, next.reason);
-        return { action: follow.action ?? results.action, knowledge: follow.knowledge ?? results.knowledge };
+      let currentTarget = target;
+      let currentReason = reason;
+      while (true) {
+        const order: SyncTabId[] =
+          currentTarget === "all"
+            ? this.activeTab === "knowledge"
+              ? ["knowledge", "action"]
+              : ["action", "knowledge"]
+            : [currentTarget];
+        for (const tab of order) {
+          const adapter = this.adapters.get(tab);
+          if (!adapter) continue;
+          const res = await executeTabSync({
+            bus: this.bus,
+            reachability: this.reachability,
+            prefs: this.prefs,
+            adapter,
+            tab,
+            st: this.tabStates[tab],
+            dirty: this.dirtyTabs[tab],
+            reason: currentReason,
+            now: this.now,
+            random: this.random,
+            canAutoRun: (t) => this.canAutoRun(t),
+            clearDebounce: (t) => this.timers.clearDebounce(t),
+            clearDirty: (t) => this.clearDirty(t),
+            scheduleRetry: (t, ms) => this.timers.scheduleRetry(t, ms),
+            emitTelemetry: () => this.emitTelemetry(),
+          });
+          if (res !== null) results[tab] = res;
+        }
+        this.timers.schedulePoll();
+        if (this.queuedReasons.length === 0) break;
+        const queued = this.queuedReasons.splice(0);
+        const queuedTargets = new Set(queued.map((q) => q.target));
+        currentTarget =
+          queuedTargets.has("all") || (queuedTargets.has("action") && queuedTargets.has("knowledge"))
+            ? "all"
+            : (queued[0]?.target ?? "all");
+        currentReason = queued[queued.length - 1]?.reason ?? currentReason;
       }
       return results;
     };

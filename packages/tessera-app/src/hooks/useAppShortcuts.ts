@@ -70,7 +70,7 @@ export function useAppShortcuts({
   useEffect(() => {
     if (isActive || (!focusCompleteOpen && !dialogConfig)) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || hasOpenForeignTesseraOverlay()) return;
       if (dialogConfig) {
         e.stopPropagation();
         closeDialog(null);

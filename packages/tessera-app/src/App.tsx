@@ -517,6 +517,7 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
 
       <ConflictOverlay
         activeConflict={activeConflict}
+        androidUi={androidUi}
         setPendingConflicts={setPendingConflicts}
         setSnapshot={setSnapshot}
         setSyncState={setSyncState}

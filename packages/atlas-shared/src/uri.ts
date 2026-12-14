@@ -1,18 +1,26 @@
 import { atlasBus, type AtlasShellBus } from "./bus.ts";
 import type { AtlasMode, ParsedAtlasUri } from "./types.ts";
 
+function safeDecode(value: string): string | null {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return null;
+  }
+}
+
 export function parseAtlasUri(uri: string): ParsedAtlasUri | null {
   const trimmed = uri.trim();
   if (trimmed.startsWith("tessera://")) {
     const rest = trimmed.slice("tessera://".length);
     const [kind, ...parts] = rest.split("/");
-    const id = decodeURIComponent(parts.join("/"));
+    const id = safeDecode(parts.join("/"));
     if (kind && id) return { app: "tessera", kind, id };
   }
   if (trimmed.startsWith("loreweft://")) {
     const rest = trimmed.slice("loreweft://".length);
     const [kind, ...parts] = rest.split("/");
-    const id = decodeURIComponent(parts.join("/"));
+    const id = safeDecode(parts.join("/"));
     if (kind && id) return { app: "loreweft", kind, id };
   }
   return null;

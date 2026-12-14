@@ -232,7 +232,7 @@ function main() {
       throw new Error(`Expected .deb artifact in ${debDir}, found none.`);
     }
     for (const debSrc of debs) {
-      const debDest = path.join(RELEASES_DIR, path.basename(debSrc));
+      const debDest = path.join(RELEASES_DIR, path.basename(debSrc).replace(/\s+/g, "-"));
       fs.copyFileSync(debSrc, debDest);
       produced.push(debDest);
     }
@@ -243,7 +243,7 @@ function main() {
       throw new Error(`Expected .rpm artifact in ${rpmDir}, found none.`);
     }
     for (const rpmSrc of rpms) {
-      const rpmDest = path.join(RELEASES_DIR, path.basename(rpmSrc));
+      const rpmDest = path.join(RELEASES_DIR, path.basename(rpmSrc).replace(/\s+/g, "-"));
       fs.copyFileSync(rpmSrc, rpmDest);
       produced.push(rpmDest);
     }

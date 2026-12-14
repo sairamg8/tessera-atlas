@@ -154,3 +154,58 @@ test("classifySyncError distinguishes auth, rate_limit, network, and passphrase"
   assert.equal(classifySyncError(new Error("PASSPHRASE_REQUIRED")).kind, "passphrase");
   assert.equal(typeof atlasSyncCoordinator.getTelemetry().prefs.autoSyncEnabled, "boolean");
 });
+
+test("AtlasSyncCoordinator.syncNow drains queued targets without self-deadlock", async () => {
+  const reach = new ReachabilityMonitor({ probeFn: async () => true });
+  reach.handleNativeSignal({ online: true, validated: true });
+  const coord = new AtlasSyncCoordinator({
+    bus: createAtlasBus(),
+    reachability: reach,
+    storage: createMemoryStorage(),
+    bindLifecycle: false,
+  });
+
+  const runs: string[] = [];
+  let releaseFirst!: () => void;
+  const firstGate = new Promise<void>((r) => {
+    releaseFirst = r;
+  });
+  let firstCall = true;
+
+  coord.registerTab({
+    tab: "action",
+    isConnected: () => true,
+    isDirty: () => false,
+    runSync: async ({ reason }) => {
+      runs.push(`action:${reason}`);
+      if (firstCall) {
+        firstCall = false;
+        await firstGate;
+      }
+      return { ok: true, status: "synced", message: "action ok" };
+    },
+  });
+  coord.registerTab({
+    tab: "knowledge",
+    isConnected: () => true,
+    isDirty: () => false,
+    runSync: async ({ reason }) => {
+      runs.push(`knowledge:${reason}`);
+      return { ok: true, status: "synced", message: "knowledge ok" };
+    },
+  });
+
+  const p1 = coord.syncNow("action", "manual");
+  // Queue both knowledge and action while p1 is in flight
+  const p2 = coord.syncNow("knowledge", "manual");
+  const p3 = coord.syncNow("action", "debounce");
+
+  releaseFirst();
+  const [res] = await Promise.all([p1, p2, p3]);
+  assert.equal(res.action?.status, "synced");
+  assert.equal(res.knowledge?.status, "synced");
+  assert.deepEqual(runs, ["action:manual", "action:debounce", "knowledge:debounce"]);
+
+  coord.destroy();
+  reach.destroy();
+});

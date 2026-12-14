@@ -649,7 +649,7 @@ class MainActivity : TauriActivity() {
 
     @JavascriptInterface
     fun consumePendingFocusAction(): String? {
-      val prefs = getSharedPreferences(TesseraFocusService.TIMER_PREFS, Context.MODE_PRIVATE)
+      val prefs = getSharedPreferences(TesseraFocusService.TIMER_STATE_PREFS, Context.MODE_PRIVATE)
       val action = prefs.getString("pending_native_control_action", null)
       if (!action.isNullOrEmpty()) {
         prefs.edit().remove("pending_native_control_action").apply()

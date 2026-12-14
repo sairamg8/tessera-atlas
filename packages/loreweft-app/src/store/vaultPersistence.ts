@@ -111,6 +111,13 @@ export function clearPendingIdbSnapshotForWorkspace(workspaceId: string): void {
     }
     pendingIdbSnapshot = null;
   }
+  if (pendingWsMetaSave?.record.id === workspaceId) {
+    if (wsMetaSaveTimer) {
+      clearTimeout(wsMetaSaveTimer);
+      wsMetaSaveTimer = null;
+    }
+    pendingWsMetaSave = null;
+  }
   clearDirtyWorkspaceJournal(workspaceId, Number.MAX_SAFE_INTEGER);
 }
 

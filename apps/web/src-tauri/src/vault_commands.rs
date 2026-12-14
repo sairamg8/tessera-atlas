@@ -258,7 +258,16 @@ pub(crate) fn vault_save_note(
     let next_rel_str = next_rel.to_string_lossy().replace('\\', "/");
     if let Some(prev) = previous_rel_path {
         if prev != next_rel_str {
-            let _ = vault.delete_note(Path::new(&prev));
+            let same_file = match (
+                std::fs::canonicalize(vault.root().join(&prev)),
+                std::fs::canonicalize(vault.root().join(&next_rel)),
+            ) {
+                (Ok(a), Ok(b)) => a == b,
+                _ => false,
+            };
+            if !same_file {
+                let _ = vault.delete_note(Path::new(&prev));
+            }
         }
     }
 

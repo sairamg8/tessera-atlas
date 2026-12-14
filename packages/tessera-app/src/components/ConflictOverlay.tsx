@@ -6,6 +6,7 @@ import { upsertItemInBaseSnapshot } from "../hooks/driveConflictHelpers";
 
 interface ConflictOverlayProps {
   activeConflict: SyncConflict | null;
+  androidUi?: boolean;
   setPendingConflicts: Dispatch<SetStateAction<SyncConflict[]>>;
   setSnapshot: Dispatch<SetStateAction<TesseraSnapshot>>;
   setSyncState: Dispatch<SetStateAction<PersistedSyncState>>;
@@ -14,12 +15,13 @@ interface ConflictOverlayProps {
 }
 
 export function ConflictOverlay({
-  activeConflict, setPendingConflicts, setSnapshot, setSyncState, commitNewItem, showToast
+  activeConflict, androidUi = false, setPendingConflicts, setSnapshot, setSyncState, commitNewItem, showToast
 }: ConflictOverlayProps) {
   return (
     <>
       <ConflictResolverModal
         conflict={activeConflict}
+        androidUi={androidUi}
         onClose={() => setPendingConflicts([])}
         onKeepLocal={() => {
           if (!activeConflict) return;

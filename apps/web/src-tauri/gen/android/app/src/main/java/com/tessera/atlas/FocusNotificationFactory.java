@@ -12,7 +12,7 @@ final class FocusNotificationFactory {
     static final int FOCUS_NOTIFICATION_ID = 4101;
     static final int COMPLETION_NOTIFICATION_ID = 4102;
     private static final int BREAK_NOTIFICATION_ID = 4104;
-    private static final int OVERTIME_NUDGE_NOTIFICATION_ID = 4105;
+    static final int OVERTIME_NUDGE_NOTIFICATION_ID = 4105;
     private static final String FOCUS_CHANNEL_ID = "tessera_focus_channel";
     private static final String COMPLETION_CHANNEL_ID = "tessera_focus_completion_channel";
 

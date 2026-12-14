@@ -30,6 +30,7 @@ export function defaultPreferences(): AppPreferences {
     deskTimeFilter: "today",
     vitalityFilter: "all",
     statusFilter: "all",
+    priorityFilter: "all",
     clusterFilter: "all",
     tablePageSize: 15,
     nextKeyNum: 1,
@@ -106,9 +107,15 @@ export function normalizePreferences(
   const selectedDateIso = opts?.preserveSelectedDate
     ? normalizeIsoDate(parsed?.selectedDateIso, todayIso)
     : null;
+  const rawPrioFilter = parsed?.priorityFilter;
+  const priorityFilter: AppPreferences["priorityFilter"] =
+    rawPrioFilter === "critical" || rawPrioFilter === "high" || rawPrioFilter === "medium" || rawPrioFilter === "low"
+      ? rawPrioFilter
+      : "all";
   return {
     ...defaults,
     ...(parsed ?? {}),
+    priorityFilter,
     selectedDateIso,
     theme: unifiedTheme === "obsidian" ? "obsidian" : "warm",
     ...(unifiedShowFocusAct !== undefined ? { showTableFocusActivity: unifiedShowFocusAct } : {}),

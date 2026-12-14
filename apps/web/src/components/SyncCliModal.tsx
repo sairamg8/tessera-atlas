@@ -14,8 +14,10 @@ interface SyncCliModalProps {
   actionItemCount: number;
   knowledgeNoteCount: number;
   knowledgePendingDeltas: number;
+  conflictCount?: number;
   lastSyncedAt: number | null;
   onRunSync: () => void;
+  onResolveConflicts?: () => void;
   onClearLogs: () => void;
   onOpenSyncOptions: () => void;
   onClose: () => void;
@@ -52,13 +54,27 @@ export function SyncCliModal({
   actionItemCount,
   knowledgeNoteCount,
   knowledgePendingDeltas,
+  conflictCount = 0,
   lastSyncedAt,
   onRunSync,
+  onResolveConflicts,
   onClearLogs,
   onOpenSyncOptions,
   onClose,
 }: SyncCliModalProps) {
-  const [filter, setFilter] = useState<"all" | "errors">("all");
+  const [filter, setFilterState] = useState<"all" | "errors">(() => {
+    try {
+      const saved = localStorage.getItem("atlas_sync_cli_filter_v1");
+      if (saved === "all" || saved === "errors") return saved;
+    } catch { /* ignore */ }
+    return "all";
+  });
+  const setFilter = (next: "all" | "errors") => {
+    setFilterState(next);
+    try {
+      localStorage.setItem("atlas_sync_cli_filter_v1", next);
+    } catch { /* ignore */ }
+  };
   const [copied, setCopied] = useState(false);
   const logViewportRef = useRef<HTMLDivElement | null>(null);
 
@@ -86,6 +102,19 @@ export function SyncCliModal({
     const timer = window.setTimeout(() => setCopied(false), 1800);
     return () => window.clearTimeout(timer);
   }, [copied]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
 
   if (!open) return null;
 
@@ -257,6 +286,16 @@ export function SyncCliModal({
             <Settings2 size={14} />
             <span>Sync Options</span>
           </button>
+
+          {conflictCount > 0 && onResolveConflicts && (
+            <button
+              type="button"
+              className="atlas-cli-primary-btn is-warn"
+              onClick={onResolveConflicts}
+            >
+              <span>Resolve Conflicts ({conflictCount})</span>
+            </button>
+          )}
 
           {isOffline ? (
             <button

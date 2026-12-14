@@ -90,10 +90,22 @@ export function extendBreakTimer(
   const elapsedMs = state.accumulatedMs + (state.running && state.lastResumedAt ? Math.max(0, nowTs - state.lastResumedAt) : 0);
   const elapsedSec = Math.floor(elapsedMs / 1000);
   const nextPlannedSec = Math.min(60 * 60, Math.max(state.plannedSec, elapsedSec) + addSec);
+  const remainingSec = Math.max(0, nextPlannedSec - elapsedSec);
+  if (remainingSec <= 0) {
+    return {
+      ...state,
+      plannedSec: nextPlannedSec,
+      remainingSec: 0,
+      completed: true,
+      running: false,
+      accumulatedMs: elapsedMs,
+      lastResumedAt: null
+    };
+  }
   return {
     ...state,
     plannedSec: nextPlannedSec,
-    remainingSec: Math.max(0, nextPlannedSec - elapsedSec),
+    remainingSec,
     completed: false,
     running: true,
     accumulatedMs: elapsedMs,

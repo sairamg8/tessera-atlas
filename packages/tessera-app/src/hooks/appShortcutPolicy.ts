@@ -33,7 +33,7 @@ const HIDDEN_PANE_SELECTOR =
   ".atlas-pane.is-hidden, .atlas-knowledge-modal-host.is-hidden, [aria-hidden='true'], [inert], [hidden]";
 const FOREIGN_TESSERA_BLOCKER_SELECTOR = ".atlas-scope-loreweft, .atlas-palette-backdrop";
 const FOREIGN_MODAL_SELECTOR =
-  ".atlas-palette-backdrop, .atlas-modal-host .lw-modal-backdrop, .atlas-modal-host .cmd-backdrop";
+  ".atlas-palette-backdrop, .atlas-cli-backdrop, .atlas-modal-host .lw-modal-backdrop, .atlas-modal-host .cmd-backdrop, .atlas-shell-modal-host .lw-modal-backdrop, .atlas-shell-modal-host .cmd-backdrop";
 
 export function hasOpenForeignTesseraOverlay(): boolean {
   if (typeof document === "undefined") return false;

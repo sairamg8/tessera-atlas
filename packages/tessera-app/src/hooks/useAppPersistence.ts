@@ -274,9 +274,13 @@ export function useAppPersistence(deps: AppPersistenceDependencies) {
           const clean = sanitizeSnapshot(reconciledSnap);
           setRawSnapshot(clean);
           saveSnapshot(clean);
-          if ((clean.activeFocusUpdatedAt ?? 0) > activeFocusUpdatedAtRef.current) {
-            activeFocusUpdatedAtRef.current = clean.activeFocusUpdatedAt ?? 0;
-            saveActiveFocusUpdatedAt(activeFocusUpdatedAtRef.current);
+          const cleanFocusUpdatedAt = clean.activeFocusUpdatedAt ?? 0;
+          if (cleanFocusUpdatedAt > activeFocusUpdatedAtRef.current || (!activeFocusRef.current && clean.activeFocus)) {
+            activeFocusUpdatedAtRef.current = cleanFocusUpdatedAt;
+            saveActiveFocusUpdatedAt(cleanFocusUpdatedAt);
+            lastRemoteFocusRef.current = clean.activeFocus ?? null;
+            setActiveFocus(clean.activeFocus ?? null);
+            saveActiveFocus(clean.activeFocus ?? null);
           }
         }
       } catch {
@@ -367,11 +371,14 @@ export function useAppPersistence(deps: AppPersistenceDependencies) {
       }
       if (e.key === PREFS_STORAGE_KEY && e.newValue) {
         const nextPrefs = loadPreferences();
-        lastRemotePrefsRef.current = nextPrefs;
-        setPrefs((prev) => ({
-          ...nextPrefs,
-          selectedDateIso: prev.timeFilter !== nextPrefs.timeFilter ? null : prev.selectedDateIso
-        }));
+        setPrefs((prev) => {
+          const merged = {
+            ...nextPrefs,
+            selectedDateIso: prev.timeFilter !== nextPrefs.timeFilter ? null : prev.selectedDateIso
+          };
+          lastRemotePrefsRef.current = merged;
+          return merged;
+        });
         return;
       }
       if (e.key === DRIVE_STORAGE_KEY && e.newValue) {

@@ -169,6 +169,7 @@ export interface AppPreferences {
   deskTimeFilter: TimeFilter;
   vitalityFilter: VitalityState | "all";
   statusFilter: TaskStatus | "all";
+  priorityFilter?: TaskPriority | "all";
   clusterFilter: string | "all";
   tablePageSize: number;
   nextKeyNum: number;

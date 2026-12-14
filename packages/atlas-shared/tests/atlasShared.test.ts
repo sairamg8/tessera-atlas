@@ -168,6 +168,8 @@ test("@atlas/shared parseAtlasUri and openAtlasUri emit onto injected AtlasShell
     id: "TES-7"
   });
   assert.equal(parseAtlasUri("http://invalid"), null);
+  assert.equal(parseAtlasUri("tessera://item/100%"), null);
+  assert.equal(parseAtlasUri("loreweft://note/%E0%A4%A"), null);
 
   const switched: AtlasMode[] = [];
   const scheduled: Array<() => void> = [];
