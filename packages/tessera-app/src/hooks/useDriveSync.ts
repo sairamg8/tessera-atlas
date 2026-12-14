@@ -277,7 +277,7 @@ export function useDriveSync({
               });
             };
 
-            const applyFocusAndMergedSnapshot = (merged: TesseraSnapshot) => {
+            const applyFocusAndMergedSnapshot = (merged: TesseraSnapshot): boolean => {
               let mergedSnapshot = merged;
               let finalizedLocallyDeletedFocus = false;
               const rawRemoteFocus = merged.activeFocus ?? null;
@@ -342,22 +342,27 @@ export function useDriveSync({
                   }
                 }
 
-                const deletedLocalFocusItem = previousLocalFocus
+                const deletedLocalFocusItem = previousLocalFocus && !wasRemoteOwned
                   ? merged.items.find((item) => item.id === previousLocalFocus.itemId && Boolean(item.deletedAt))
                   : null;
                 if (previousLocalFocus && deletedLocalFocusItem && previousLocalFocus.itemId !== normalizedFocus?.itemId) {
-                  const now = Date.now();
-                  const elapsedSec = Math.floor(computeActiveElapsedMs(previousLocalFocus, now) / 1000);
-                  if (elapsedSec >= 15) {
-                    const session = finalizeFocusSession(previousLocalFocus, deletedLocalFocusItem, false, now);
-                    mergedSnapshot = {
-                      ...merged,
-                      updatedAt: now,
-                      sessions: [session, ...merged.sessions],
-                      items: merged.items.map((item) => item.id === deletedLocalFocusItem.id
-                        ? { ...item, loggedMin: item.loggedMin + session.actualMinutes, updatedAt: now } : item)
-                    };
-                    finalizedLocallyDeletedFocus = true;
+                  const alreadyLogged = merged.sessions.some(
+                    (s) => !s.deletedAt && s.itemId === previousLocalFocus.itemId && s.startTime === previousLocalFocus.startedAt
+                  );
+                  if (!alreadyLogged) {
+                    const now = Date.now();
+                    const elapsedSec = Math.floor(computeActiveElapsedMs(previousLocalFocus, now) / 1000);
+                    if (elapsedSec >= 15) {
+                      const session = finalizeFocusSession(previousLocalFocus, deletedLocalFocusItem, false, now);
+                      mergedSnapshot = {
+                        ...merged,
+                        updatedAt: now,
+                        sessions: [session, ...merged.sessions],
+                        items: merged.items.map((item) => item.id === deletedLocalFocusItem.id
+                          ? { ...item, loggedMin: item.loggedMin + session.actualMinutes, updatedAt: now } : item)
+                      };
+                      finalizedLocallyDeletedFocus = true;
+                    }
                   }
                 }
               }
@@ -366,6 +371,7 @@ export function useDriveSync({
                 if (finalizedLocallyDeletedFocus) setSnapshot(mergedSnapshot);
                 else setRawSnapshot(mergedSnapshot);
               }
+              return finalizedLocallyDeletedFocus;
             };
 
             if (res.status === "conflicts") {
@@ -466,9 +472,12 @@ export function useDriveSync({
             }
 
             reconcilePrefsFromMerged(res.merged);
-            applyFocusAndMergedSnapshot(res.merged);
+            const finalizedDeletedFocus = applyFocusAndMergedSnapshot(res.merged);
             const syncedState: PersistedSyncState = {
               ...syncStateRef.current,
+              localSeq: finalizedDeletedFocus
+                ? Math.max(syncStateRef.current.localSeq, capturedSeq) + 1
+                : syncStateRef.current.localSeq,
               lastSyncedSeq: capturedSeq,
               lastSyncedFileId: res.remoteFileId,
               lastSyncedRevId: res.remoteRevId,
@@ -479,6 +488,7 @@ export function useDriveSync({
             };
             syncStateRef.current = syncedState;
             setSyncState(syncedState);
+            if (finalizedDeletedFocus) pendingResyncRef.current = true;
             const summaryParts: string[] = [];
             if (res.stats.cloudToLocal > 0) summaryParts.push(`${res.stats.cloudToLocal} ↓ cloud`);
             if (res.stats.localToCloud > 0) summaryParts.push(`${res.stats.localToCloud} ↑ local`);

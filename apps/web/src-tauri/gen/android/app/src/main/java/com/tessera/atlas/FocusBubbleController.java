@@ -101,8 +101,9 @@ final class FocusBubbleController {
             PixelFormat.TRANSLUCENT
         );
         bubbleParams.gravity = Gravity.TOP | Gravity.START;
-        bubbleParams.x = dp(16);
-        bubbleParams.y = dp(96);
+        android.content.SharedPreferences prefs = owner.getSharedPreferences(TesseraFocusService.BUBBLE_PREFS, Context.MODE_PRIVATE);
+        bubbleParams.x = prefs.getInt("bubble_x", dp(16));
+        bubbleParams.y = prefs.getInt("bubble_y", dp(96));
 
         LinearLayout container = new LinearLayout(overlayContext);
         container.setOrientation(LinearLayout.HORIZONTAL);
@@ -183,10 +184,16 @@ final class FocusBubbleController {
                         }
                         return true;
                     case MotionEvent.ACTION_UP:
-                        if (!moved) {
+                        if (moved) {
+                            owner.getSharedPreferences(TesseraFocusService.BUBBLE_PREFS, Context.MODE_PRIVATE)
+                                .edit()
+                                .putInt("bubble_x", bubbleParams.x)
+                                .putInt("bubble_y", bubbleParams.y)
+                                .apply();
+                        } else {
                             v.performClick();
                             boolean shouldSilence = TesseraFocusService.alarmRinging
-                                || (!owner.currentRunning && owner.currentRemainingSec == 0);
+                                || (!owner.currentRunning && owner.currentRemainingSec == 0 && !owner.currentOvertime);
                             Intent launch = new Intent(owner, MainActivity.class);
                             if (shouldSilence) {
                                 launch.putExtra(TesseraFocusService.EXTRA_FROM_NOTIFICATION, true);
@@ -283,11 +290,17 @@ final class FocusBubbleController {
     void updateTimerText() {
         if (bubbleTimeText == null) return;
         long now = System.currentTimeMillis();
-        boolean isCompleted = !owner.currentRunning && owner.currentRemainingSec == 0;
+        boolean isCompleted = !owner.currentRunning && owner.currentRemainingSec == 0 && !owner.currentOvertime;
+        boolean isPausedOvertime = !owner.currentRunning && owner.currentOvertime;
         if (bubbleDot != null && bubbleDot.getBackground() instanceof GradientDrawable) {
-            ((GradientDrawable) bubbleDot.getBackground()).setColor(
-                Color.parseColor(isCompleted ? "#10B981" : "#38BDF8")
-            );
+            String dotHex = isCompleted
+                ? "#10B981"
+                : owner.currentOvertime
+                    ? "#F59E0B"
+                    : !owner.currentRunning
+                        ? "#94A3B8"
+                        : "#38BDF8";
+            ((GradientDrawable) bubbleDot.getBackground()).setColor(Color.parseColor(dotHex));
         }
         if (owner.currentRunning) {
             if (!owner.currentOvertime) {
@@ -301,8 +314,11 @@ final class FocusBubbleController {
                 long otSec = Math.max(0, (now - owner.currentEndsAtMs) / 1000);
                 bubbleTimeText.setText(String.format("+%02d:%02d OT", otSec / 60, otSec % 60));
             }
-        } else if (owner.currentRemainingSec == 0) {
+        } else if (isCompleted) {
             bubbleTimeText.setText("DONE!");
+        } else if (isPausedOvertime) {
+            long otSec = Math.max(0, owner.currentOvertimeSec);
+            bubbleTimeText.setText(String.format("⏸ +%02d:%02d OT", otSec / 60, otSec % 60));
         } else {
             bubbleTimeText.setText(String.format("%02d:%02d", owner.currentRemainingSec / 60, owner.currentRemainingSec % 60));
         }

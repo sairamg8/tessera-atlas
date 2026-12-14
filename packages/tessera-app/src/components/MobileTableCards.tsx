@@ -1,10 +1,13 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { Check, Paperclip, Play } from "lucide-react";
-import type { ActiveFocusState, TesseraItem, Workspace } from "@tessera/core";
-import { formatDueDateLabel, formatFocusDisplay, getTimeBucketLabel } from "@tessera/core";
+import { PRIORITY_FOLDERS, formatDueDateLabel, formatFocusDisplay, getTimeBucketLabel, type ActiveFocusState, type TaskPriority, type TesseraItem, type Workspace } from "@tessera/core";
+import { useLocalDayKey } from "../hooks/useLocalDayKey";
 import type { TableGroup } from "./DesktopTableRows";
 import { triggerHaptic } from "../services/nativeBridge";
+
+const PRIO_META = new Map(PRIORITY_FOLDERS.map((p) => [p.key, p]));
+const PRIO_CYCLE: TaskPriority[] = ["critical", "high", "medium", "low"];
 
 interface MobileTableCardsProps {
   grouped: TableGroup[];
@@ -16,6 +19,7 @@ interface MobileTableCardsProps {
   onSelectItem: (id: string) => void;
   onUpdateItem: (id: string, patch: Partial<TesseraItem>) => void;
   onStartFocus: (id: string) => void;
+  onClearFilters?: () => void;
 }
 
 type CompletionPhase = "completing" | "collapsing";
@@ -29,8 +33,10 @@ export function MobileTableCards({
   activeFocus,
   onSelectItem,
   onUpdateItem,
-  onStartFocus
+  onStartFocus,
+  onClearFilters
 }: MobileTableCardsProps) {
+  useLocalDayKey();
   const [completionMap, setCompletionMap] = useState<Record<string, CompletionPhase>>({});
   const itemTimersRef = useRef<Map<string, number[]>>(new Map());
   const cardRefs = useRef<Record<string, HTMLElement | null>>({});
@@ -63,13 +69,21 @@ export function MobileTableCards({
   }, []);
 
   useEffect(() => {
-    const visibleIds = new Set(grouped.flatMap((g) => g.rows.map((r) => r.id)));
+    const rowById = new Map(grouped.flatMap((g) => g.rows.map((r) => [r.id, r])));
     setCompletionMap((prev) => {
       let changed = false;
       const next: Record<string, CompletionPhase> = {};
       for (const [id, phase] of Object.entries(prev)) {
-        if (visibleIds.has(id)) {
+        const row = rowById.get(id);
+        if (row && row.status !== "done") {
           next[id] = phase;
+        } else if (!row) {
+          // Keep in-flight timer intact if list refreshed briefly, or clean up only when marked done
+          if (itemTimersRef.current.has(id)) {
+            next[id] = phase;
+          } else {
+            changed = true;
+          }
         } else {
           clearItemTimers(id);
           changed = true;
@@ -334,6 +348,36 @@ export function MobileTableCards({
                         {excerpt && <div className="mobile-note-excerpt">{excerpt}</div>}
                         <div className="mobile-note-meta">
                           <span className="mobile-meta-key">{item.key}</span>
+                          {(() => {
+                            const prio = PRIO_META.get(item.priority || "medium") ?? PRIORITY_FOLDERS[2]!;
+                            return (
+                              <>
+                                <span className="mobile-meta-dot" aria-hidden="true">·</span>
+                                <button
+                                  type="button"
+                                  className="todo-prio-pill"
+                                  style={{ ["--prio-color" as string]: prio.color }}
+                                  aria-label={`Priority ${prio.label}, tap to change`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    const idx = PRIO_CYCLE.indexOf(item.priority || "medium");
+                                    const next = PRIO_CYCLE[(idx + 1) % PRIO_CYCLE.length] ?? "medium";
+                                    onUpdateItem(item.id, { priority: next });
+                                  }}
+                                >
+                                  {prio.code}
+                                </button>
+                              </>
+                            );
+                          })()}
+                          {item.carriedFromDate && !isDone && (
+                            <>
+                              <span className="mobile-meta-dot" aria-hidden="true">·</span>
+                              <span className="todo-carried-pill" title={`Carried forward from ${item.carriedFromDate}`}>
+                                ↻ Carried
+                              </span>
+                            </>
+                          )}
                           {isAllWs && (
                             <>
                               <span className="mobile-meta-dot" aria-hidden="true">·</span>
@@ -403,8 +447,13 @@ export function MobileTableCards({
       ))}
 
       {empty && (
-        <div className="mobile-note-card mobile-empty-card">
-          No notes match the current workspace or timeframe filter.
+        <div className="mobile-note-card mobile-empty-card" style={{ flexDirection: "column", gap: 10, alignItems: "center" }}>
+          <span>No notes match the current workspace or filter.</span>
+          {onClearFilters && (
+            <button type="button" className="pill-btn" onClick={onClearFilters}>
+              Clear filters
+            </button>
+          )}
         </div>
       )}
     </>

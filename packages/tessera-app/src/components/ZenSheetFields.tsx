@@ -1,9 +1,10 @@
 
-import type { Dispatch, RefObject, SetStateAction } from "react";
+import { useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { AtlasSelect } from "@atlas/theme/AtlasSelect";
 import type { BoardTab, TaskPriority, TaskStatus, TesseraItem, VitalityState, WhiteboardDoc } from "@tessera/core";
-import { buildStatusOptions, formatDueDateLabel, isItemOverdue, shiftLocalIsoDate, toLocalIsoDate } from "@tessera/core";
+import { buildStatusOptions, formatDueDateLabel, isItemOverdue, shiftLocalIsoDate } from "@tessera/core";
 import { Calendar, PenTool } from "lucide-react";
+import { useLocalDayKey } from "../hooks/useLocalDayKey";
 import { createLocalId } from "../services/createLocalId";
 
 export const DURATION_OPTIONS = [15, 25, 45, 60, 90];
@@ -27,8 +28,27 @@ export function ZenSheetFields({
   linkedBoards, boardTabs, titleInputRef, patchDraft,
   onCommitForWhiteboard, onOpenLinkedWhiteboard
 }: ZenSheetFieldsProps) {
+  const todayIso = useLocalDayKey();
+  const [dateError, setDateError] = useState<string | null>(null);
   const statusOptions = buildStatusOptions(boardTabs);
   const hasCurrentStatus = statusOptions.some((s) => s.key === draft.status);
+  const tomorrowIso = shiftLocalIsoDate(todayIso, 1);
+  const overdue = isItemOverdue(draft);
+  const dueMeta = formatDueDateLabel(draft.dueDate);
+  const enforceFutureMin = isNewDraft || draft.status !== "done";
+
+  const applyDueDate = (nextDate: string | null) => {
+    if (nextDate && enforceFutureMin && nextDate < todayIso) {
+      setDateError("Due date cannot be in the past");
+      return;
+    }
+    setDateError(null);
+    const clearCarried = nextDate === null || nextDate > todayIso || (nextDate === todayIso && draft.dueDate !== todayIso);
+    patchDraft({
+      dueDate: nextDate,
+      ...(clearCarried ? { carriedFromDate: null } : {})
+    });
+  };
 
   return (
     <>
@@ -173,6 +193,7 @@ export function ZenSheetFields({
               {customMinMode && (
                 <input
                   type="number"
+                  inputMode="numeric"
                   min={1}
                   max={480}
                   className="inline-field"
@@ -194,53 +215,47 @@ export function ZenSheetFields({
               <span>Due:</span>
             </span>
             <div className="zen-due-controls">
-              {(() => {
-                const todayIso = toLocalIsoDate(Date.now());
-                const tomorrowIso = shiftLocalIsoDate(todayIso, 1);
-                const overdue = isItemOverdue(draft);
-                const dueMeta = formatDueDateLabel(draft.dueDate);
-                return (
-                  <>
-                    <button
-                      type="button"
-                      className={`ws-tab ${draft.dueDate === todayIso ? "active" : ""}`}
-                      style={{ fontSize: "var(--text-micro)", padding: "2px 8px" }}
-                      onClick={() => patchDraft({ dueDate: todayIso })}
-                    >
-                      Today
-                    </button>
-                    <button
-                      type="button"
-                      className={`ws-tab ${draft.dueDate === tomorrowIso ? "active" : ""}`}
-                      style={{ fontSize: "var(--text-micro)", padding: "2px 8px" }}
-                      onClick={() => patchDraft({ dueDate: tomorrowIso })}
-                    >
-                      Tomorrow
-                    </button>
-                    <input
-                      type="date"
-                      aria-label="Due date"
-                      className={`inline-field zen-due-input ${overdue ? "overdue" : ""}`}
-                      value={draft.dueDate ?? ""}
-                      onChange={(e) => patchDraft({ dueDate: e.target.value || null })}
-                    />
-                    {draft.dueDate && (
-                      <button
-                        type="button"
-                        className="tab-del-x"
-                        title="Clear due date"
-                        aria-label="Clear due date"
-                        onClick={() => patchDraft({ dueDate: null })}
-                      >
-                        ✕
-                      </button>
-                    )}
-                    {overdue && (
-                      <span className="due-badge overdue">{dueMeta.label}</span>
-                    )}
-                  </>
-                );
-              })()}
+              <button
+                type="button"
+                className={`ws-tab ${draft.dueDate === todayIso ? "active" : ""}`}
+                style={{ fontSize: "var(--text-micro)", padding: "2px 8px" }}
+                onClick={() => applyDueDate(todayIso)}
+              >
+                Today
+              </button>
+              <button
+                type="button"
+                className={`ws-tab ${draft.dueDate === tomorrowIso ? "active" : ""}`}
+                style={{ fontSize: "var(--text-micro)", padding: "2px 8px" }}
+                onClick={() => applyDueDate(tomorrowIso)}
+              >
+                Tomorrow
+              </button>
+              <input
+                type="date"
+                aria-label="Due date"
+                min={enforceFutureMin ? todayIso : undefined}
+                className={`inline-field zen-due-input ${overdue ? "overdue" : ""}`}
+                value={draft.dueDate ?? ""}
+                onChange={(e) => applyDueDate(e.target.value || null)}
+              />
+              {draft.dueDate && (
+                <button
+                  type="button"
+                  className="tab-del-x"
+                  title="Clear due date"
+                  aria-label="Clear due date"
+                  onClick={() => applyDueDate(null)}
+                >
+                  ✕
+                </button>
+              )}
+              {overdue && (
+                <span className="due-badge overdue">{dueMeta.label}</span>
+              )}
+              {dateError && (
+                <span className="zen-title-error" role="alert">{dateError}</span>
+              )}
             </div>
           </div>
 

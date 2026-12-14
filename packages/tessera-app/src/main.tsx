@@ -27,7 +27,7 @@ class AppErrorBoundary extends Component<
             fontFamily: "system-ui, sans-serif",
             background: "#f6f8fc",
             color: "#1f2937",
-            minHeight: "100vh"
+            minHeight: "100dvh"
           }}
         >
           <h2 style={{ marginTop: 0 }}>Tessera Flow hit a startup error</h2>

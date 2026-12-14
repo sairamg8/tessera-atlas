@@ -1,13 +1,15 @@
 import { useMemo, useState } from "react";
-import type { ActiveFocusState, CardType, TaskPriority, TaskStatus, TesseraItem, VitalityState } from "@tessera/core";
-import { ALL_WORKSPACES_ID, PRIORITY_FOLDERS, toLocalIsoDate } from "@tessera/core";
-import { Check, ChevronDown, ChevronRight, Pause, Play, Plus } from "lucide-react";
+import type { ActiveFocusState, CardType, TaskPriority, TaskStatus, TesseraItem, VitalityState, Workspace } from "@tessera/core";
+import { PRIORITY_FOLDERS, formatDueDateLabel, isItemOverdue } from "@tessera/core";
+import { Check, ChevronDown, ChevronRight, Pause, Play, RotateCcw, Search, X } from "lucide-react";
 import { useLocalDayKey } from "../hooks/useLocalDayKey";
 import type { CommitNewItemOptions } from "../hooks/useItemCreation";
+import { TodosQuickAdd } from "./TodosQuickAdd";
 
 interface TodosViewProps {
   items: TesseraItem[];
   overdueItems: TesseraItem[];
+  workspaces?: Workspace[];
   activeWorkspaceId: string;
   defaultWorkspaceId: string;
   activeFocus: ActiveFocusState | null;
@@ -33,16 +35,25 @@ interface TodosViewProps {
   onStartFocus: (id: string) => void;
 }
 
-type TodoScope = "today" | "open" | "done";
-const SCOPE_TABS: ReadonlyArray<{ id: TodoScope; label: string }> = [
-  { id: "today", label: "Today" },
-  { id: "open", label: "All Open" },
-  { id: "done", label: "Done" }
-];
+type TodoScope = "today" | "upcoming" | "open" | "done";
+
+const PRIO_META = new Map(PRIORITY_FOLDERS.map((p) => [p.key, p]));
+const PRIO_CYCLE: TaskPriority[] = ["critical", "high", "medium", "low"];
+
+function formatHeadingDate(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  if (!y || !m || !d) return iso;
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, {
+    weekday: "short",
+    month: "short",
+    day: "numeric"
+  });
+}
 
 export function TodosView({
   items,
   overdueItems,
+  workspaces = [],
   activeWorkspaceId,
   defaultWorkspaceId,
   activeFocus,
@@ -53,17 +64,24 @@ export function TodosView({
   onSelectItem,
   onStartFocus
 }: TodosViewProps) {
-  const dayKey = useLocalDayKey();
-  const todayIso = toLocalIsoDate(Date.now());
+  const todayIso = useLocalDayKey();
   const [scope, setScope] = useState<TodoScope>("today");
   const [search, setSearch] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
-  const [drafts, setDrafts] = useState<Record<TaskPriority, string>>({
-    critical: "",
-    high: "",
-    medium: "",
-    low: ""
-  });
+
+  const counts = useMemo(() => {
+    const live = items.filter((it) => !it.deletedAt);
+    const todayOpen = live.filter((it) => it.dueDate === todayIso && it.status !== "done");
+    return {
+      today: live.filter((it) => it.dueDate === todayIso).length,
+      openToday: todayOpen.length,
+      carriedToday: todayOpen.filter((it) => Boolean(it.carriedFromDate)).length,
+      upcoming: live.filter((it) => it.status !== "done" && Boolean(it.dueDate && it.dueDate > todayIso)).length,
+      open: live.filter((it) => it.status !== "done").length,
+      done: live.filter((it) => it.status === "done").length
+    };
+  }, [items, todayIso]);
 
   const scopedItems = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -71,6 +89,8 @@ export function TodosView({
       if (item.deletedAt) return false;
       if (scope === "today") {
         if (item.dueDate !== todayIso) return false;
+      } else if (scope === "upcoming") {
+        if (item.status === "done" || !item.dueDate || item.dueDate <= todayIso) return false;
       } else if (scope === "open") {
         if (item.status === "done") return false;
       } else if (scope === "done") {
@@ -83,211 +103,273 @@ export function TodosView({
         item.tags.some((t) => t.toLowerCase().includes(q))
       );
     });
-  }, [items, scope, search, todayIso, dayKey]);
+  }, [items, scope, search, todayIso]);
 
-  const stats = useMemo(() => {
-    const todayItems = items.filter((it) => !it.deletedAt && it.dueDate === todayIso);
-    return {
-      openToday: todayItems.filter((it) => it.status !== "done").length,
-      carriedToday: todayItems.filter((it) => it.status !== "done" && Boolean(it.carriedFromDate)).length,
-      doneToday: todayItems.filter((it) => it.status === "done").length
-    };
-  }, [items, todayIso, dayKey]);
+  const scopeTabs: Array<{ id: TodoScope; label: string; count: number }> = [
+    { id: "today", label: "Today", count: counts.today },
+    { id: "upcoming", label: "Upcoming", count: counts.upcoming },
+    { id: "open", label: "All Open", count: counts.open },
+    { id: "done", label: "Done", count: counts.done }
+  ];
 
-  const submitDraft = (priority: TaskPriority) => {
-    const title = drafts[priority].trim();
-    if (!title) return;
-    const targetWs = activeWorkspaceId === ALL_WORKSPACES_ID ? defaultWorkspaceId : activeWorkspaceId;
-    onCreateInline(
-      {
-        title,
-        type: "note",
-        status: "todo",
-        vitality: "spark",
-        priority,
-        estimatedMin: 25,
-        workspaceId: targetWs,
-        clusterId: null,
-        dueDate: todayIso,
-        tags: []
-      },
-      { autoStart: false }
-    );
-    setDrafts((prev) => ({ ...prev, [priority]: "" }));
+  const nonEmptyFolders = useMemo(() => {
+    return PRIORITY_FOLDERS.map((folder) => {
+      const folderItems = scopedItems
+        .filter((it) => (it.priority || "medium") === folder.key)
+        .sort((a, b) => {
+          const aDone = a.status === "done" ? 1 : 0;
+          const bDone = b.status === "done" ? 1 : 0;
+          if (aDone !== bDone) return aDone - bDone;
+          return b.updatedAt - a.updatedAt;
+        });
+      return { folder, folderItems };
+    }).filter((entry) => entry.folderItems.length > 0);
+  }, [scopedItems]);
+
+  const cyclePriority = (item: TesseraItem) => {
+    const cur = item.priority || "medium";
+    const idx = PRIO_CYCLE.indexOf(cur);
+    const next = PRIO_CYCLE[(idx + 1) % PRIO_CYCLE.length] ?? "medium";
+    onUpdateItem(item.id, { priority: next });
   };
+
+  const showSearchInput = searchOpen || search.trim().length > 0;
 
   return (
     <div className="scroll-view">
       <div className="view-shell todos-shell">
         <div className="todos-header-bar">
-          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            <div className="todos-scope-tabs" role="tablist" aria-label="Todo Scope">
-              {SCOPE_TABS.map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={scope === tab.id}
-                  className={`todos-scope-tab ${scope === tab.id ? "active" : ""}`}
-                  onClick={() => setScope(tab.id)}
-                >
-                  {tab.label}
-                </button>
-              ))}
+          <div className="todos-header-top">
+            <div className="todos-day-title-group">
+              <h2 className="todos-day-heading">{formatHeadingDate(todayIso)}</h2>
+              <span className="key-badge">{counts.openToday} open</span>
+              {counts.carriedToday > 0 && (
+                <span className="todo-carried-pill" title="Tasks carried forward from earlier days">
+                  ↻ {counts.carriedToday} carried
+                </span>
+              )}
             </div>
-            <span className="key-badge">{stats.openToday} open today</span>
-            {stats.carriedToday > 0 && (
-              <span className="todo-carried-pill">{stats.carriedToday} carried forward</span>
-            )}
-            <span className="key-badge">{stats.doneToday} done</span>
-            {!autoCarryForward && overdueItems.length > 0 && (
-              <button type="button" className="pill-btn" onClick={onRollOverOverdue}>
-                Carry forward {overdueItems.length} overdue
-              </button>
-            )}
+
+            <button
+              type="button"
+              className={`icon-btn todos-search-toggle ${showSearchInput ? "active" : ""}`}
+              aria-label={showSearchInput ? "Close search" : "Search todos"}
+              onClick={() => {
+                if (showSearchInput) {
+                  setSearch("");
+                  setSearchOpen(false);
+                } else {
+                  setSearchOpen(true);
+                }
+              }}
+            >
+              {showSearchInput ? <X size={15} /> : <Search size={15} />}
+            </button>
           </div>
 
-          <div className="todos-header-right">
-            <input
-              type="search"
-              className="todos-search"
-              placeholder="Filter todos…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
+          {showSearchInput && (
+            <div className="todos-search-row">
+              <Search size={14} color="var(--text-muted)" />
+              <input
+                type="search"
+                autoFocus
+                className="todos-search"
+                placeholder="Filter by title, TES key, or #tag…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
+              {search && (
+                <button type="button" className="tab-del-x" aria-label="Clear search" onClick={() => setSearch("")}>
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+          )}
+
+          <div className="todos-scope-tabs" role="tablist" aria-label="Todo Scope">
+            {scopeTabs.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={scope === tab.id}
+                className={`todos-scope-tab ${scope === tab.id ? "active" : ""}`}
+                onClick={() => setScope(tab.id)}
+              >
+                <span>{tab.label}</span>
+                <span className="todos-scope-count">{tab.count}</span>
+              </button>
+            ))}
           </div>
         </div>
 
-        <div className="todos-folder-grid">
-          {PRIORITY_FOLDERS.map((folder) => {
-            const folderItems = scopedItems
-              .filter((it) => (it.priority || "medium") === folder.key)
-              .sort((a, b) => {
-                const aDone = a.status === "done" ? 1 : 0;
-                const bDone = b.status === "done" ? 1 : 0;
-                if (aDone !== bDone) return aDone - bDone;
-                return b.updatedAt - a.updatedAt;
-              });
-            const openCount = folderItems.filter((it) => it.status !== "done").length;
-            const isCollapsed = Boolean(collapsed[folder.key]);
+        {scope !== "done" && (
+          <TodosQuickAdd
+            todayIso={todayIso}
+            activeWorkspaceId={activeWorkspaceId}
+            defaultWorkspaceId={defaultWorkspaceId}
+            workspaces={workspaces}
+            onCreateInline={onCreateInline}
+          />
+        )}
 
-            return (
-              <section key={folder.key} className="todos-folder-card" aria-label={folder.label}>
-                <button
-                  type="button"
-                  className="todos-folder-head"
-                  onClick={() => setCollapsed((c) => ({ ...c, [folder.key]: !c[folder.key] }))}
-                >
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-                    {isCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
-                    <span className="todos-folder-dot" style={{ background: folder.color }} />
-                    <span>{folder.label}</span>
-                  </span>
-                  <span className="key-badge">{openCount}</span>
-                </button>
+        {scope === "today" && !autoCarryForward && overdueItems.length > 0 && (
+          <div className="todos-carryover-callout" role="region" aria-label="Overdue tasks">
+            <div className="todos-carryover-info">
+              <RotateCcw size={15} color="var(--spark)" />
+              <span>
+                <strong>{overdueItems.length}</strong> unfinished {overdueItems.length === 1 ? "task" : "tasks"} from earlier days
+              </span>
+            </div>
+            <button type="button" className="pill-btn todos-carryover-btn" onClick={onRollOverOverdue}>
+              Carry forward to Today
+            </button>
+          </div>
+        )}
 
-                {!isCollapsed && (
-                  <>
-                    {scope !== "done" && (
-                      <div className="todos-quick-add">
-                        <Plus size={14} style={{ color: "var(--text-muted)", flexShrink: 0 }} />
-                        <input
-                          type="text"
-                          className="todos-quick-input"
-                          placeholder={`Add ${folder.code} ${folder.shortLabel} todo…`}
-                          value={drafts[folder.key]}
-                          onChange={(e) => setDrafts((d) => ({ ...d, [folder.key]: e.target.value }))}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter") {
-                              e.preventDefault();
-                              submitDraft(folder.key);
-                            }
-                          }}
-                        />
-                        {drafts[folder.key].trim().length > 0 && (
-                          <button type="button" className="pill-btn" onClick={() => submitDraft(folder.key)}>
-                            Add
-                          </button>
-                        )}
-                      </div>
-                    )}
+        {nonEmptyFolders.length === 0 ? (
+          <div className="todos-empty-card">
+            <div className="todos-empty-title">
+              {search.trim()
+                ? `No tasks matched "${search.trim()}"`
+                : scope === "today"
+                  ? "Nothing queued for Today yet"
+                  : scope === "upcoming"
+                    ? "No upcoming scheduled tasks"
+                    : scope === "done"
+                      ? "No completed tasks yet"
+                      : "All caught up — zero open tasks"}
+            </div>
+            <div className="todos-empty-sub">
+              {search.trim()
+                ? "Try clearing your filter or switching tabs."
+                : scope === "today"
+                  ? "Add a priority task above to focus on today."
+                  : "Tasks you create or schedule will appear here grouped by priority."}
+            </div>
+            {search.trim() && (
+              <button type="button" className="pill-btn" onClick={() => setSearch("")}>
+                Clear search
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="todos-folder-grid">
+            {nonEmptyFolders.map(({ folder, folderItems }) => {
+              const badgeCount =
+                scope === "done"
+                  ? folderItems.length
+                  : folderItems.filter((it) => it.status !== "done").length;
+              const isCollapsed = Boolean(collapsed[folder.key]);
 
+              return (
+                <section key={folder.key} className="todos-folder-card" aria-label={folder.label}>
+                  <button
+                    type="button"
+                    className="todos-folder-head"
+                    onClick={() => setCollapsed((c) => ({ ...c, [folder.key]: !c[folder.key] }))}
+                  >
+                    <span className="todos-folder-head-left">
+                      {isCollapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+                      <span className="todos-folder-dot" style={{ background: folder.color }} />
+                      <span>{folder.label}</span>
+                    </span>
+                    <span className="key-badge">{badgeCount}</span>
+                  </button>
+
+                  {!isCollapsed && (
                     <div className="todos-list">
-                      {folderItems.length === 0 ? (
-                        <div className="todos-empty">No tasks in {folder.code}</div>
-                      ) : (
-                        folderItems.map((item) => {
-                          const isDone = item.status === "done";
-                          const isFocused = activeFocus?.itemId === item.id;
-                          const isRunning = Boolean(isFocused && activeFocus?.running);
-                          return (
-                            <div key={item.id} className={`todo-row ${isDone ? "is-done" : ""}`}>
-                              <div className="todo-row-main">
+                      {folderItems.map((item) => {
+                        const isDone = item.status === "done";
+                        const isFocused = activeFocus?.itemId === item.id;
+                        const isRunning = Boolean(isFocused && activeFocus?.running);
+                        const prio = PRIO_META.get(item.priority || "medium") ?? PRIORITY_FOLDERS[2]!;
+                        const dueMeta = formatDueDateLabel(item.dueDate);
+                        const overdue = isItemOverdue(item);
+
+                        return (
+                          <div key={item.id} className={`todo-card-row ${isDone ? "is-done" : ""} ${isFocused ? "is-focusing" : ""}`}>
+                            <button
+                              type="button"
+                              className={`todo-check-hit ${isDone ? "checked" : ""}`}
+                              aria-label={isDone ? `Reopen ${item.title}` : `Complete ${item.title}`}
+                              aria-pressed={isDone}
+                              onClick={() => onUpdateItem(item.id, { status: isDone ? "todo" : "done" })}
+                            >
+                              <span className="todo-check-circle" aria-hidden="true">
+                                {isDone && <Check size={12} strokeWidth={3} />}
+                              </span>
+                            </button>
+
+                            <div className="todo-card-main" onClick={() => onSelectItem(item.id)}>
+                              <button
+                                type="button"
+                                className="todo-title-btn"
+                                title={item.title}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onSelectItem(item.id);
+                                }}
+                              >
+                                {item.title}
+                              </button>
+                              <div className="todo-card-meta">
+                                <span className="key-badge">{item.key}</span>
                                 <button
                                   type="button"
-                                  className={`todo-check-btn ${isDone ? "checked" : ""}`}
-                                  aria-label={isDone ? `Reopen ${item.title}` : `Complete ${item.title}`}
-                                  onClick={() => onUpdateItem(item.id, { status: isDone ? "todo" : "done" })}
+                                  className="todo-prio-pill"
+                                  style={{ ["--prio-color" as string]: prio.color }}
+                                  title="Tap to cycle priority"
+                                  aria-label={`Priority ${prio.label}, tap to change`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    cyclePriority(item);
+                                  }}
                                 >
-                                  {isDone && <Check size={13} strokeWidth={3} />}
-                                </button>
-                                <span className="key-badge" style={{ flexShrink: 0 }}>{item.key}</span>
-                                <button
-                                  type="button"
-                                  className="todo-title-btn"
-                                  title={item.title}
-                                  onClick={() => onSelectItem(item.id)}
-                                >
-                                  {item.title}
+                                  {prio.code}
                                 </button>
                                 {item.carriedFromDate && !isDone && (
                                   <span
                                     className="todo-carried-pill"
                                     title={`Carried forward from ${item.carriedFromDate}`}
                                   >
-                                    Carried
+                                    ↻ Carried
+                                  </span>
+                                )}
+                                {(scope !== "today" || overdue) && dueMeta.tone !== "none" && (
+                                  <span className={`todo-due-chip ${overdue ? "is-overdue" : ""}`}>
+                                    {dueMeta.label}
+                                  </span>
+                                )}
+                                {!isDone && item.status !== "todo" && (
+                                  <span className="todo-status-chip" data-status={item.status}>
+                                    {item.status === "inprogress" ? "In Progress" : item.status === "on_hold" ? "On Hold" : item.status}
                                   </span>
                                 )}
                               </div>
-
-                              <div className="todo-row-actions">
-                                <select
-                                  aria-label={`Priority for ${item.key}`}
-                                  className="todo-prio-select"
-                                  value={item.priority || "medium"}
-                                  onChange={(e) =>
-                                    onUpdateItem(item.id, { priority: e.target.value as TaskPriority })
-                                  }
-                                >
-                                  {PRIORITY_FOLDERS.map((p) => (
-                                    <option key={p.key} value={p.key}>
-                                      {p.code}
-                                    </option>
-                                  ))}
-                                </select>
-                                {!isDone && (
-                                  <button
-                                    type="button"
-                                    className={`icon-btn ${isRunning ? "active" : ""}`}
-                                    aria-label={isRunning ? `Pause ${item.key}` : `Start focus on ${item.key}`}
-                                    title={isRunning ? "Pause Focus" : "Start Focus"}
-                                    onClick={() => onStartFocus(item.id)}
-                                  >
-                                    {isRunning ? <Pause size={13} /> : <Play size={13} />}
-                                  </button>
-                                )}
-                              </div>
                             </div>
-                          );
-                        })
-                      )}
+
+                            {!isDone && (
+                              <button
+                                type="button"
+                                className={`todo-focus-btn ${isRunning ? "active" : ""}`}
+                                aria-label={isRunning ? `Pause ${item.key}` : `Start focus on ${item.key}`}
+                                title={isRunning ? "Pause Focus" : "Start Focus"}
+                                onClick={() => onStartFocus(item.id)}
+                              >
+                                {isRunning ? <Pause size={14} /> : <Play size={14} fill="currentColor" />}
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
-                  </>
-                )}
-              </section>
-            );
-          })}
-        </div>
+                  )}
+                </section>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );

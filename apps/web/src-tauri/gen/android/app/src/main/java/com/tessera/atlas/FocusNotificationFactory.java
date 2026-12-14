@@ -12,6 +12,7 @@ final class FocusNotificationFactory {
     static final int FOCUS_NOTIFICATION_ID = 4101;
     static final int COMPLETION_NOTIFICATION_ID = 4102;
     private static final int BREAK_NOTIFICATION_ID = 4104;
+    private static final int OVERTIME_NUDGE_NOTIFICATION_ID = 4105;
     private static final String FOCUS_CHANNEL_ID = "tessera_focus_channel";
     private static final String COMPLETION_CHANNEL_ID = "tessera_focus_completion_channel";
 
@@ -53,6 +54,9 @@ final class FocusNotificationFactory {
         dismissIntent.setAction(TesseraFocusService.ACTION_DISMISS_ALARM);
         PendingIntent dismissPi = PendingIntent.getBroadcast(context, 11, dismissIntent, piFlags);
 
+        PendingIntent continueOtPi = buildControlPendingIntent("continue_ot", 21, piFlags);
+        PendingIntent completePi = buildControlPendingIntent("complete", 22, piFlags);
+
         Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
             ? new Notification.Builder(context, COMPLETION_CHANNEL_ID)
             : new Notification.Builder(context);
@@ -60,21 +64,38 @@ final class FocusNotificationFactory {
         builder
             .setSmallIcon(R.drawable.ic_stat_tessera)
             .setContentTitle("Focus Target Reached!")
-            .setContentText(taskTitle + " — Open to Extend, Continue OT, or Done")
+            .setContentText(taskTitle + " — Complete, Extend, or Continue in Overtime (OT)")
             .setContentIntent(openPi)
             .setDeleteIntent(dismissPi)
-            .setAutoCancel(true)
+            .setAutoCancel(false)
             .setCategory(Notification.CATEGORY_ALARM);
 
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             builder.setPriority(Notification.PRIORITY_HIGH);
         }
 
-        builder.addAction(new Notification.Action.Builder(0, "Dismiss Alarm", dismissPi).build());
+        builder.addAction(new Notification.Action.Builder(0, "Continue OT", continueOtPi).build());
+        builder.addAction(new Notification.Action.Builder(0, "Complete", completePi).build());
+        builder.addAction(new Notification.Action.Builder(0, "Silence", dismissPi).build());
         nm.notify(COMPLETION_NOTIFICATION_ID, builder.build());
     }
 
+    private PendingIntent buildControlPendingIntent(String controlAction, int requestCode, int piFlags) {
+        Intent intent = new Intent(context, TesseraAlarmReceiver.class);
+        intent.setAction(TesseraFocusService.ACTION_NOTIFICATION_CONTROL);
+        intent.putExtra(TesseraFocusService.EXTRA_CONTROL_ACTION, controlAction);
+        return PendingIntent.getBroadcast(context, requestCode, intent, piFlags);
+    }
+
     void showSimpleAlertNotification(String title, String body) {
+        showAlertNotification(BREAK_NOTIFICATION_ID, 12, title, body);
+    }
+
+    void showOvertimeNudgeNotification(String title, String body) {
+        showAlertNotification(OVERTIME_NUDGE_NOTIFICATION_ID, 13, title, body);
+    }
+
+    private void showAlertNotification(int notifId, int requestCode, String title, String body) {
         NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
         ensureCompletionChannel(nm);
@@ -86,7 +107,7 @@ final class FocusNotificationFactory {
         Intent openIntent = new Intent(context, MainActivity.class);
         openIntent.putExtra(TesseraFocusService.EXTRA_FROM_NOTIFICATION, true);
         openIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        PendingIntent openPi = PendingIntent.getActivity(context, 12, openIntent, piFlags);
+        PendingIntent openPi = PendingIntent.getActivity(context, requestCode, openIntent, piFlags);
 
         Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
             ? new Notification.Builder(context, COMPLETION_CHANNEL_ID)
@@ -103,7 +124,7 @@ final class FocusNotificationFactory {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             builder.setPriority(Notification.PRIORITY_HIGH);
         }
-        nm.notify(BREAK_NOTIFICATION_ID, builder.build());
+        nm.notify(notifId, builder.build());
     }
 
     void cancelCompletionNotification() {
@@ -118,10 +139,15 @@ final class FocusNotificationFactory {
         if (nm != null) {
             nm.cancel(COMPLETION_NOTIFICATION_ID);
             nm.cancel(BREAK_NOTIFICATION_ID);
+            nm.cancel(OVERTIME_NUDGE_NOTIFICATION_ID);
         }
     }
 
     Notification buildOngoingNotification(boolean running, String taskTitle, long endsAtEpochMs, int remainingSec, boolean isOvertime) {
+        return buildOngoingNotification(running, taskTitle, endsAtEpochMs, remainingSec, isOvertime, 0);
+    }
+
+    Notification buildOngoingNotification(boolean running, String taskTitle, long endsAtEpochMs, int remainingSec, boolean isOvertime, int overtimeSec) {
         NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel ch = new NotificationChannel(
@@ -133,15 +159,16 @@ final class FocusNotificationFactory {
             nm.createNotificationChannel(ch);
         }
 
+        boolean isTimeUp = !running && remainingSec == 0 && !isOvertime;
         Intent launchIntent = new Intent(context, MainActivity.class);
-        if (!running && remainingSec == 0) {
+        if (isTimeUp || isOvertime) {
             launchIntent.putExtra(TesseraFocusService.EXTRA_FROM_NOTIFICATION, true);
         }
         launchIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         int piFlags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
             ? PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT
             : PendingIntent.FLAG_UPDATE_CURRENT;
-        PendingIntent pi = PendingIntent.getActivity(context, (!running && remainingSec == 0) ? 1 : 0, launchIntent, piFlags);
+        PendingIntent pi = PendingIntent.getActivity(context, isTimeUp ? 1 : 0, launchIntent, piFlags);
 
         Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
             ? new Notification.Builder(context, FOCUS_CHANNEL_ID)
@@ -149,10 +176,14 @@ final class FocusNotificationFactory {
 
         builder
             .setSmallIcon(R.drawable.ic_stat_tessera)
-            .setContentTitle(taskTitle)
+            .setContentTitle(isOvertime ? "Overtime (+OT) · " + taskTitle : taskTitle)
             .setContentIntent(pi)
-            .setOngoing(running)
+            .setOngoing(running || isOvertime)
             .setOnlyAlertOnce(true);
+
+        PendingIntent togglePi = buildControlPendingIntent("toggle_pause", 31, piFlags);
+        PendingIntent continueOtPi = buildControlPendingIntent("continue_ot", 32, piFlags);
+        PendingIntent completePi = buildControlPendingIntent("complete", 33, piFlags);
 
         if (running) {
             long now = System.currentTimeMillis();
@@ -166,23 +197,36 @@ final class FocusNotificationFactory {
                         builder.setChronometerCountDown(true);
                     }
                 } else {
-                    builder.setContentText("Target reached · Tap to Extend or Done");
+                    builder.setContentText("Target reached · Tap to Extend or Complete");
                     builder.setUsesChronometer(false);
                 }
             } else {
-                builder.setContentText("Overtime active");
+                builder.setContentText("Overtime (+OT) running — tap to Complete or Pause");
                 builder.setWhen(Math.min(now, endsAtEpochMs));
                 builder.setShowWhen(true);
                 builder.setUsesChronometer(true);
             }
-        } else if (remainingSec == 0) {
-            builder.setContentText("Target reached · Tap to Extend or Done");
+            builder.addAction(new Notification.Action.Builder(0, "Pause", togglePi).build());
+            builder.addAction(new Notification.Action.Builder(0, "Complete", completePi).build());
+        } else if (isTimeUp) {
+            builder.setContentText("Target reached · Tap to Complete or Continue OT");
             builder.setUsesChronometer(false);
+            builder.addAction(new Notification.Action.Builder(0, "Continue OT", continueOtPi).build());
+            builder.addAction(new Notification.Action.Builder(0, "Complete", completePi).build());
+        } else if (isOvertime) {
+            int otMin = Math.max(0, overtimeSec) / 60;
+            int otSec = Math.max(0, overtimeSec) % 60;
+            builder.setContentText(String.format("Paused in Overtime (+%02d:%02d OT)", otMin, otSec));
+            builder.setUsesChronometer(false);
+            builder.addAction(new Notification.Action.Builder(0, "Resume OT", togglePi).build());
+            builder.addAction(new Notification.Action.Builder(0, "Complete", completePi).build());
         } else {
             int mm = Math.max(0, remainingSec) / 60;
             int ss = Math.max(0, remainingSec) % 60;
             builder.setContentText(String.format("Paused · %02d:%02d left", mm, ss));
             builder.setUsesChronometer(false);
+            builder.addAction(new Notification.Action.Builder(0, "Resume", togglePi).build());
+            builder.addAction(new Notification.Action.Builder(0, "Complete", completePi).build());
         }
 
         return builder.build();

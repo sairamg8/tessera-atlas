@@ -187,6 +187,36 @@ export function mergeItems3Way(
       hasTrueCollision = lHash !== rHash;
     }
 
+    // Prevent a stale local/remote carry-forward rollover from overwriting or date-corrupting a completed task
+    const localOnlyRolledOver =
+      localItem.status !== "done" &&
+      remoteItem.status === "done" &&
+      Boolean(localItem.carriedFromDate) &&
+      (!b || (b.status !== "done" && localItem.status === b.status));
+    const remoteOnlyRolledOver =
+      remoteItem.status !== "done" &&
+      localItem.status === "done" &&
+      Boolean(remoteItem.carriedFromDate) &&
+      (!b || (b.status !== "done" && remoteItem.status === b.status));
+    if (localOnlyRolledOver) {
+      merged.status = "done";
+      merged.dueDate = remoteItem.dueDate;
+      merged.carriedFromDate = remoteItem.carriedFromDate ?? null;
+      hasTrueCollision = false;
+    } else if (remoteOnlyRolledOver) {
+      merged.status = "done";
+      merged.dueDate = localItem.dueDate;
+      merged.carriedFromDate = localItem.carriedFromDate ?? null;
+      hasTrueCollision = false;
+    } else if (merged.status === "done" && b) {
+      const doneSide = remoteItem.status === "done" ? remoteItem : localItem.status === "done" ? localItem : null;
+      const otherSide = doneSide === remoteItem ? localItem : remoteItem;
+      if (doneSide && otherSide.status !== "done" && otherSide.carriedFromDate && !doneSide.carriedFromDate) {
+        merged.dueDate = doneSide.dueDate;
+        merged.carriedFromDate = null;
+      }
+    }
+
     if (!hasTrueCollision) {
       stats.autoResolved += 1;
       stats.cloudToLocal += 1;

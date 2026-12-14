@@ -590,6 +590,7 @@ export function PageEditor() {
             }}
             onTogglePin={() => togglePinNote(note.id)}
             onToggleFavorite={() => toggleFavoriteNote(note.id)}
+            onToggleInspector={() => useVaultStore.getState().toggleInspector()}
           />
 
           <EditorPropertiesPanel

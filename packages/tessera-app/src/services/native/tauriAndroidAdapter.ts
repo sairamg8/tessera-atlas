@@ -84,7 +84,8 @@ function getTauriAndroidPlugin(): TesseraNativeCapacitorPlugin | null {
         Number(opts.alarmVolume ?? 85),
         opts.alarmPreset || "chime",
         Boolean(opts.overtimeNudge15m),
-        Boolean(opts.isOvertime)
+        Boolean(opts.isOvertime),
+        Math.max(0, Math.round(Number(opts.overtimeSec) || 0))
       );
       if (ok === false) {
         throw new Error("Unable to start the Android focus service");

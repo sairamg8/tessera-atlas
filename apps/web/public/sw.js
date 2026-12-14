@@ -1,5 +1,15 @@
-const CACHE_NAME = "tessera-flow-v1";
-const PRECACHE_URLS = ["/", "/index.html", "/manifest.webmanifest", "/icon.svg"];
+const CACHE_NAME = "tessera-atlas-v2";
+const PRECACHE_URLS = [
+  "/",
+  "/index.html",
+  "/manifest.webmanifest",
+  "/icon.svg",
+  "/favicon-32x32.png",
+  "/apple-touch-icon.png",
+  "/icon-192.png",
+  "/icon-512.png",
+  "/icon-maskable-512.png"
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

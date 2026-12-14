@@ -96,6 +96,7 @@ class MainActivity : TauriActivity() {
 
     val content = findViewById<View>(android.R.id.content)
     if (content != null) {
+      var lastImeVisible: Boolean? = null
       ViewCompat.setOnApplyWindowInsetsListener(content) { v, windowInsets ->
         val bars = windowInsets.getInsets(
           WindowInsetsCompat.Type.systemBars()
@@ -103,6 +104,17 @@ class MainActivity : TauriActivity() {
             or WindowInsetsCompat.Type.ime()
         )
         v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+        val imeVisible = windowInsets.isVisible(WindowInsetsCompat.Type.ime())
+        if (lastImeVisible != imeVisible) {
+          lastImeVisible = imeVisible
+          val wv = attachedWebView ?: findWebView(v)
+          wv?.post {
+            wv.evaluateJavascript(
+              "document.documentElement.classList.toggle('atlas-ime-open', $imeVisible);",
+              null
+            )
+          }
+        }
         WindowInsetsCompat.CONSUMED
       }
       ViewCompat.requestApplyInsets(content)
@@ -304,6 +316,12 @@ class MainActivity : TauriActivity() {
     if (intent != null && intent.getBooleanExtra(TesseraFocusService.EXTRA_FROM_NOTIFICATION, false)) {
       intent.removeExtra(TesseraFocusService.EXTRA_FROM_NOTIFICATION)
       silenceRingingAlarm()
+      attachedWebView?.post {
+        attachedWebView?.evaluateJavascript(
+          "(function(){ if (typeof window.__tesseraOnNotificationTap === 'function') window.__tesseraOnNotificationTap(); })()",
+          null
+        )
+      }
     }
   }
 
@@ -317,6 +335,15 @@ class MainActivity : TauriActivity() {
           val title = intent.getStringExtra(TesseraFocusService.EXTRA_TITLE) ?: "Deep Focus"
           val payload = JSONObject().put("title", title)
           emitNativeEventToWeb("focusCompleted", payload)
+        } else if (TesseraFocusService.ACTION_NATIVE_FOCUS_ACTION == action) {
+          val controlAction = intent.getStringExtra(TesseraFocusService.EXTRA_CONTROL_ACTION) ?: return
+          val safeAction = JSONObject.quote(controlAction)
+          attachedWebView?.post {
+            attachedWebView?.evaluateJavascript(
+              "window.__tesseraOnNativeFocusAction && window.__tesseraOnNativeFocusAction($safeAction);",
+              null
+            )
+          }
         }
       }
     }
@@ -324,6 +351,7 @@ class MainActivity : TauriActivity() {
     val filter = IntentFilter().apply {
       addAction(TesseraFocusService.ACTION_FOCUS_COMPLETED)
       addAction(TesseraFocusService.ACTION_ALARM_DISMISSED)
+      addAction(TesseraFocusService.ACTION_NATIVE_FOCUS_ACTION)
     }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
       registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
@@ -616,7 +644,8 @@ class MainActivity : TauriActivity() {
       alarmVolume: Int,
       alarmPreset: String?,
       overtimeNudge15m: Boolean,
-      isOvertime: Boolean
+      isOvertime: Boolean,
+      overtimeSec: Int
     ): Boolean {
       val svc = Intent(this@MainActivity, TesseraFocusService::class.java).apply {
         action = TesseraFocusService.ACTION_UPDATE
@@ -629,6 +658,7 @@ class MainActivity : TauriActivity() {
         putExtra(TesseraFocusService.EXTRA_ALARM_PRESET, alarmPreset ?: "chime")
         putExtra(TesseraFocusService.EXTRA_OVERTIME_NUDGE, overtimeNudge15m)
         putExtra(TesseraFocusService.EXTRA_IS_OVERTIME, isOvertime)
+        putExtra(TesseraFocusService.EXTRA_OVERTIME_SEC, overtimeSec)
       }
       return try {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

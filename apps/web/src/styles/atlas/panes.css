@@ -1,7 +1,8 @@
 /* Modal portal hosts & pane containers */
 
 .atlas-modal-host,
-.atlas-shell .atlas-scope-loreweft.atlas-modal-host {
+.atlas-shell .atlas-scope-loreweft.atlas-modal-host,
+.atlas-shell .atlas-scope-tessera.atlas-focus-portal-host {
   position: fixed;
   top: 0;
   left: 0;
@@ -12,6 +13,9 @@
   overflow: visible;
   background: transparent;
   z-index: 1000;
+}
+.atlas-shell .atlas-scope-tessera.atlas-focus-portal-host {
+  z-index: 95;
 }
 
 .atlas-shell-modal-host {

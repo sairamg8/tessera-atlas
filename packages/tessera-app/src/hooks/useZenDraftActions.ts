@@ -1,7 +1,7 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import { useCallback, useRef } from "react";
 import type { ActiveFocusState, AppPreferences, TesseraItem, TesseraSnapshot, TaskStatus } from "@tessera/core";
-import { computeActiveElapsedMs, createActiveFocus, finalizeFocusSession, pauseActiveFocus, updateActiveFocusDuration } from "@tessera/core";
+import { computeActiveElapsedMs, createActiveFocus, finalizeFocusSession, pauseActiveFocus, sanitizeDueDate, toLocalIsoDate, updateActiveFocusDuration } from "@tessera/core";
 import { AudioEngine } from "../services/audio";
 import type { DialogConfig, DialogResult } from "../components/modalTypes";
 import type { ItemDraftInput } from "./useItemCreation";
@@ -25,7 +25,11 @@ interface ZenDraftDependencies {
   onRequestStartFocus?: (item: TesseraItem) => void;
 }
 
-function toDraftInput(item: TesseraItem, title: string): ItemDraftInput {
+function toDraftInput(item: TesseraItem, title: string, todayIso: string): ItemDraftInput {
+  const safeDueDate =
+    item.dueDate === null || item.dueDate === undefined
+      ? null
+      : sanitizeDueDate(item.dueDate, { minIso: todayIso }) ?? todayIso;
   return {
     title,
     body: item.body,
@@ -41,7 +45,7 @@ function toDraftInput(item: TesseraItem, title: string): ItemDraftInput {
     attachments: item.attachments ? structuredClone(item.attachments) : undefined,
     attribution: item.attribution,
     sketchDataUrl: item.sketchDataUrl,
-    dueDate: item.dueDate,
+    dueDate: safeDueDate,
     accent: item.accent
   };
 }
@@ -93,8 +97,9 @@ export function useZenDraftActions({
   );
 
   const handleSaveZenDraft = useCallback(
-    (draft: TesseraItem, isNew: boolean, opts?: { closeAfter?: boolean; autoStart?: boolean; skipAutoStart?: boolean; baseItem?: TesseraItem | null }): TesseraItem | null => {
+    (draft: TesseraItem, isNew: boolean, opts?: { closeAfter?: boolean; autoStart?: boolean; skipAutoStart?: boolean; baseItem?: TesseraItem | null; hasExplicitTitle?: boolean }): TesseraItem | null => {
       const now = Date.now();
+      const todayIso = toLocalIsoDate(now);
       const singleWip = prefs.singleWipMode !== false;
       const latestItems = snapshotRef.current.items;
       const latest = isNew ? null : latestItems.find((it) => it.id === draft.id && !it.deletedAt);
@@ -105,7 +110,23 @@ export function useZenDraftActions({
       const merged = { ...(latest ?? {}), ...draftChanges } as TesseraItem;
       const safeTitle = merged.title.trim() || "Untitled";
       const safeEst = typeof merged.estimatedMin === "number" && Number.isFinite(merged.estimatedMin) ? Math.min(480, Math.max(1, Math.round(merged.estimatedMin))) : 25;
-      let saved = { ...merged, title: safeTitle, estimatedMin: safeEst, updatedAt: now } as TesseraItem;
+      let safeDueDate = merged.dueDate ?? null;
+      let safeCarriedFrom = merged.carriedFromDate ?? null;
+      if (isNew) {
+        safeDueDate = safeDueDate === null ? null : sanitizeDueDate(safeDueDate, { minIso: todayIso }) ?? todayIso;
+        safeCarriedFrom = null;
+      } else if (draftChanges.dueDate !== undefined) {
+        if (safeDueDate === null || safeDueDate > todayIso) {
+          safeDueDate = safeDueDate === null ? null : sanitizeDueDate(safeDueDate);
+          safeCarriedFrom = null;
+        } else if (merged.status !== "done" && safeDueDate < todayIso) {
+          safeDueDate = todayIso;
+          safeCarriedFrom = null;
+        } else {
+          safeDueDate = sanitizeDueDate(safeDueDate);
+        }
+      }
+      let saved = { ...merged, title: safeTitle, estimatedMin: safeEst, dueDate: safeDueDate, carriedFromDate: safeCarriedFrom, updatedAt: now } as TesseraItem;
       const curFocus = activeFocusRef.current;
       const autoStartPlan = isNew
         ? resolveTaskCreationAutoStart({
@@ -113,7 +134,7 @@ export function useZenDraftActions({
             autoStartOverride: opts?.autoStart,
             skipAutoStart: opts?.skipAutoStart,
             hasActiveFocus: Boolean(curFocus),
-            hasExplicitTitle: Boolean(draft.title.trim()),
+            hasExplicitTitle: opts?.hasExplicitTitle ?? Boolean(draft.title.trim()),
             requestedStatus: draft.status
           })
         : { startImmediately: false, requestFocusSwitch: false, nextStatus: saved.status };
@@ -164,13 +185,13 @@ export function useZenDraftActions({
       });
       if (!ok) return;
     }
-    const copy = buildItemObject(toDraftInput(draft, `${draft.title || "Untitled"} (Copy)`));
+    const copy = buildItemObject(toDraftInput(draft, `${draft.title || "Untitled"} (Copy)`, toLocalIsoDate(Date.now())));
     openTokenRef.current += 1;
     setZenTarget({ item: copy, isNew: true, openToken: openTokenRef.current });
   }, [askDialog, buildItemObject, setZenTarget, snapshotRef, zenDirtyRef]);
 
   const recoverDeletedDraft = useCallback((draft: TesseraItem) => {
-    const recovered = buildItemObject(toDraftInput(draft, draft.title || "Untitled"));
+    const recovered = buildItemObject(toDraftInput(draft, draft.title || "Untitled", toLocalIsoDate(Date.now())));
     return handleSaveZenDraft(recovered, true, { closeAfter: true, skipAutoStart: true });
   }, [buildItemObject, handleSaveZenDraft]);
 

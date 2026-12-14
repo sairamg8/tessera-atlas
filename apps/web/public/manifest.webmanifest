@@ -1,18 +1,36 @@
 {
-  "name": "Tessera Flow",
-  "short_name": "Tessera",
-  "description": "Offline-first spatial workspace, Kanban/table, Excalidraw whiteboard, and Pomodoro focus studio",
+  "name": "Tessera Atlas",
+  "short_name": "Tessera Atlas",
+  "description": "Unified Action, Focus Studio & Local-First Knowledge Vault",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#f6f8fc",
-  "theme_color": "#f6f8fc",
+  "background_color": "#0a0d14",
+  "theme_color": "#0f172a",
   "icons": [
     {
       "src": "/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

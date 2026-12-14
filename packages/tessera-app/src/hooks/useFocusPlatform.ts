@@ -33,17 +33,27 @@ export function useFocusPlatform(
 
   useEffect(() => {
     if (!storageHydrated || !activeFocus || activeFocusItem) return;
+    const isRemoteOwned = Boolean(activeFocus.deviceId && activeFocus.deviceId !== localDeviceId);
     const removedItem = snapshot.items.find((item) => item.id === activeFocus.itemId);
     let cancelled = false;
     const clearOrphaned = () => {
       const now = Date.now();
       const elapsedSec = Math.floor(computeActiveElapsedMs(activeFocus, now) / 1000);
-      if (removedItem && elapsedSec >= 15) {
+      const alreadyLogged = snapshot.sessions.some(
+        (entry) => !entry.deletedAt && entry.itemId === activeFocus.itemId && entry.startTime === activeFocus.startedAt
+      );
+      if (removedItem && !isRemoteOwned && !alreadyLogged && elapsedSec >= 15) {
         const session = finalizeFocusSession(activeFocus, removedItem, false, now);
         setSnapshot((prev) => ({
           ...prev,
           updatedAt: now,
-          sessions: prev.sessions.some((entry) => entry.id === session.id) ? prev.sessions : [session, ...prev.sessions],
+          sessions: prev.sessions.some(
+            (entry) =>
+              entry.id === session.id ||
+              (!entry.deletedAt && entry.itemId === activeFocus.itemId && entry.startTime === activeFocus.startedAt)
+          )
+            ? prev.sessions
+            : [session, ...prev.sessions],
           items: prev.items.map((item) => item.id === removedItem.id
             ? { ...item, loggedMin: item.loggedMin + session.actualMinutes, updatedAt: now }
             : item)
@@ -63,7 +73,7 @@ export function useFocusPlatform(
       };
     }
     clearOrphaned();
-  }, [storageHydrated, activeFocus, activeFocusItem, snapshot.items, setActiveFocus, setSnapshot]);
+  }, [storageHydrated, activeFocus, activeFocusItem, snapshot.items, snapshot.sessions, localDeviceId, setActiveFocus, setSnapshot]);
 
   useEffect(() => onAndroidFocusCompleted(() => {
     setActiveFocus((cur) => {
@@ -111,10 +121,14 @@ export function useFocusPlatform(
       setDesktopTrayStatus("Tessera Atlas — Running in background");
     } else if (isRemoteOwned) {
       setDesktopTrayStatus(`Tessera Atlas — Synced Focus: ${title}`);
+    } else if (activeFocus.isOvertime && activeFocus.running) {
+      setDesktopTrayStatus(`Tessera Atlas — Overtime (+OT): ${title}`);
     } else if (activeFocus.running) {
       setDesktopTrayStatus(`Tessera Atlas — Focusing: ${title}`);
     } else if (activeFocus.remainingSec === 0 && !activeFocus.isOvertime) {
       setDesktopTrayStatus(`Tessera Atlas — Target reached: ${title}`);
+    } else if (activeFocus.isOvertime) {
+      setDesktopTrayStatus(`Tessera Atlas — Overtime Paused: ${title}`);
     } else {
       setDesktopTrayStatus(`Tessera Atlas — Paused: ${title}`);
     }

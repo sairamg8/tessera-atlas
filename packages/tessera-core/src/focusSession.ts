@@ -59,6 +59,7 @@ export function toggleFocusPause(state: ActiveFocusState, nowTs: number = Date.n
   if (state.running) {
     const accumulatedActiveMs = computeActiveElapsedMs(state, nowTs);
     const activeElapsedSec = Math.floor(accumulatedActiveMs / 1000);
+    const inOvertime = state.isOvertime || (state.completedSoundPlayed && activeElapsedSec > state.plannedSec) || state.overtimeSec > 0;
     return {
       ...state,
       running: false,
@@ -67,7 +68,7 @@ export function toggleFocusPause(state: ActiveFocusState, nowTs: number = Date.n
       activeElapsedSec,
       remainingSec: Math.max(0, state.plannedSec - activeElapsedSec),
       overtimeSec: Math.max(0, activeElapsedSec - state.plannedSec),
-      isOvertime: activeElapsedSec >= state.plannedSec,
+      isOvertime: inOvertime,
       lastPauseAt: nowTs
     };
   }
@@ -83,6 +84,30 @@ export function toggleFocusPause(state: ActiveFocusState, nowTs: number = Date.n
   return {
     ...state,
     running: true,
+    lastResumedAt: nowTs,
+    lastPauseAt: null,
+    interruptions: nextInterruptions
+  };
+}
+
+/** Explicitly transitions a focus block into running Overtime mode (closes open pause if any). */
+export function enterOvertime(state: ActiveFocusState, nowTs: number = Date.now()): ActiveFocusState {
+  const pausedDurationSec = state.lastPauseAt
+    ? Math.max(1, Math.round((nowTs - state.lastPauseAt) / 1000))
+    : 0;
+  const nextInterruptions: Interruption[] = state.lastPauseAt
+    ? [
+        ...state.interruptions,
+        { pausedAt: state.lastPauseAt, resumedAt: nowTs, durationSeconds: pausedDurationSec }
+      ]
+    : state.interruptions;
+  return {
+    ...state,
+    running: true,
+    isOvertime: true,
+    remainingSec: 0,
+    overtimeSec: Math.max(0, state.overtimeSec),
+    completedSoundPlayed: true,
     lastResumedAt: nowTs,
     lastPauseAt: null,
     interruptions: nextInterruptions

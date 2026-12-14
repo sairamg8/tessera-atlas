@@ -20,6 +20,7 @@ interface BoardViewProps {
   onSelectDate?: (isoDate: string | null) => void;
   activeFocus: ActiveFocusState | null;
   androidUi?: boolean;
+  showFocusActivity?: boolean;
   onSelectTab: (tabId: string) => void;
   onAddTab: () => void;
   onDeleteTab: (tabId: string) => void;
@@ -47,6 +48,7 @@ export function BoardView({
   onSelectDate,
   activeFocus,
   androidUi = false,
+  showFocusActivity = true,
   onSelectTab,
   onAddTab,
   onDeleteTab,
@@ -230,14 +232,16 @@ export function BoardView({
           />
         )}
 
-        <FocusHeatmapCard
-          sessions={sessions}
-          compact
-          selectedDateIso={selectedDateIso}
-          onSelectDate={onSelectDate}
-          onSelectItem={onSelectItem}
-          liveItemIds={liveItemIds}
-        />
+        {showFocusActivity && !androidUi && (
+          <FocusHeatmapCard
+            sessions={sessions}
+            compact
+            selectedDateIso={selectedDateIso}
+            onSelectDate={onSelectDate}
+            onSelectItem={onSelectItem}
+            liveItemIds={liveItemIds}
+          />
+        )}
 
         {androidUi && columns.length > 0 && (
           <div className="android-board-col-strip" role="tablist" aria-label="Board Columns">

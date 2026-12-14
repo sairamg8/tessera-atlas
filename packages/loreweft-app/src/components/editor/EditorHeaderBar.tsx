@@ -1,5 +1,5 @@
 import type { RefObject } from "react";
-import { Pin, Star } from "lucide-react";
+import { PanelRight, Pin, Star } from "lucide-react";
 import type { VaultNote } from "../../types/vault";
 
 const DOC_ICONS = ["📝", "🧭", "⚡", "🧠", "📐", "📌", "📚", "🚀", "🔬", "🎨"];
@@ -16,6 +16,7 @@ interface EditorHeaderBarProps {
   onTitleEnter: () => void;
   onTogglePin: () => void;
   onToggleFavorite: () => void;
+  onToggleInspector?: () => void;
 }
 
 export function EditorHeaderBar({
@@ -30,6 +31,7 @@ export function EditorHeaderBar({
   onTitleEnter,
   onTogglePin,
   onToggleFavorite,
+  onToggleInspector,
 }: EditorHeaderBarProps) {
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 8, position: "relative" }}>
@@ -121,6 +123,19 @@ export function EditorHeaderBar({
       >
         <Star size={18} fill={note.favorite ? "currentColor" : "none"} />
       </button>
+
+      {onToggleInspector && (
+        <button
+          type="button"
+          className="icon-btn only-mobile"
+          onClick={onToggleInspector}
+          title="Page Info & History"
+          aria-label="Open Page Inspector"
+          style={{ color: "var(--text-muted)", flexShrink: 0 }}
+        >
+          <PanelRight size={17} />
+        </button>
+      )}
     </div>
   );
 }

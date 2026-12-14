@@ -86,7 +86,7 @@ fn send_linux_dbus_notification(
             "/org/freedesktop/Notifications",
             "--method",
             "org.freedesktop.Notifications.Notify",
-            "Tessera Flow",
+            "Tessera Atlas",
             "0",
             "alarm-symbolic",
             title,
@@ -184,7 +184,7 @@ pub(crate) fn dispatch_desktop_notification(title: &str, body: &str) {
             return;
         }
         let _ = Command::new("notify-send")
-            .args(["--app-name=Tessera Flow", title, body])
+            .args(["--app-name=Tessera Atlas", title, body])
             .spawn();
     }
     #[cfg(target_os = "macos")]
@@ -202,7 +202,7 @@ pub(crate) fn dispatch_desktop_notification(title: &str, body: &str) {
              $t = [Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent([Windows.UI.Notifications.ToastTemplateType]::ToastText02); \
              $t.GetElementsByTagName('text').Item(0).AppendChild($t.CreateTextNode($env:TESSERA_TOAST_TITLE)) > $null; \
              $t.GetElementsByTagName('text').Item(1).AppendChild($t.CreateTextNode($env:TESSERA_TOAST_BODY)) > $null; \
-             [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('Tessera Flow').Show([Windows.UI.Notifications.ToastNotification]::new($t))";
+             [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('Tessera Atlas').Show([Windows.UI.Notifications.ToastNotification]::new($t))";
         let _ = Command::new("powershell")
             .env("TESSERA_TOAST_TITLE", title)
             .env("TESSERA_TOAST_BODY", body)

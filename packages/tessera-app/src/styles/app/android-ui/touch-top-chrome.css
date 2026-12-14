@@ -36,8 +36,8 @@
   overscroll-behavior: contain;
   font-size: var(--text-body);
   line-height: 1.45;
-  --android-nav-height: 62px;
-  --android-focus-height: 60px;
+  --android-nav-height: 58px;
+  --android-focus-height: 52px;
 }
 
 .app-root.is-android-ui :where(h1, h2) {
@@ -74,7 +74,7 @@
   line-height: 1.4;
 }
 
-.app-root.is-android-ui button:not(.excalidraw button):not(.toast-undo-btn):not(.android-fab):not(.river-heatmap-cell):not(.atlas-select-option) {
+:where(.app-root.is-android-ui button:not(.excalidraw button):not(.toast-undo-btn):not(.android-fab):not(.river-heatmap-cell):not(.atlas-select-option)) {
   position: relative;
 }
 
@@ -138,7 +138,8 @@
 
 /* Streamlined Top Chrome */
 .app-root.is-android-ui .lens-switcher,
-.app-root.is-android-ui .restore-chrome-btn {
+.app-root.is-android-ui .restore-chrome-btn,
+.app-root.is-android-ui .top-nav-row {
   display: none;
 }
 
@@ -150,14 +151,14 @@
 }
 
 .app-root.is-android-ui .top-chrome {
-  padding: calc(6px + env(safe-area-inset-top, 0px)) 12px 7px;
-  gap: 6px;
+  padding: calc(4px + env(safe-area-inset-top, 0px)) max(10px, env(safe-area-inset-right, 0px)) 5px max(10px, env(safe-area-inset-left, 0px));
+  gap: 4px;
   border-bottom: 1px solid var(--border-subtle);
   background: var(--surface-solid);
   backdrop-filter: none;
 }
 .atlas-shell .app-root.is-android-ui .top-chrome {
-  padding-top: 6px;
+  padding-top: 4px;
 }
 
 .app-root.is-android-ui .top-nav-row {
@@ -257,4 +258,23 @@
   background: var(--accent-glow);
   color: var(--accent-primary);
   border-color: transparent;
+}
+
+@media (max-width: 420px) {
+  .app-root.is-android-ui .wip-indicator-btn {
+    display: none;
+  }
+}
+
+@media (max-height: 500px) and (max-width: 960px) {
+  .app-root.is-android-ui {
+    --android-nav-height: 46px;
+  }
+  .app-root.is-android-ui .android-nav-item {
+    min-height: 42px;
+    padding: 2px;
+  }
+  .app-root.is-android-ui .android-nav-label {
+    display: none;
+  }
 }

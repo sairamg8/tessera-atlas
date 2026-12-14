@@ -67,6 +67,7 @@ export interface TesseraNativeCapacitorPlugin {
     alarmPreset?: string;
     overtimeNudge15m?: boolean;
     isOvertime?: boolean;
+    overtimeSec?: number;
   }): Promise<void>;
   dismissFocusAlarm(): Promise<void>;
   previewFocusAlarm?(opts: { volume: number; preset?: string; singleShot?: boolean }): Promise<{ playing?: boolean } | void>;
@@ -133,7 +134,8 @@ export interface TauriAndroidJavascriptBridge {
     alarmVolume: number,
     alarmPreset: string,
     overtimeNudge15m: boolean,
-    isOvertime: boolean
+    isOvertime: boolean,
+    overtimeSec: number
   ) => boolean;
   clearFocusNotification?: () => void;
   dismissFocusAlarm?: () => void;

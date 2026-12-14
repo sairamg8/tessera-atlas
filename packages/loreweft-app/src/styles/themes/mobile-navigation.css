@@ -63,8 +63,7 @@
     border-bottom: 1px solid var(--border-subtle);
   }
   .atlas-shell .topbar {
-    min-height: var(--topbar-mobile-h);
-    padding-top: 0;
+    display: none;
   }
   .topbar-group {
     gap: 2px;
@@ -134,17 +133,20 @@
     display: none;
   }
   .mobile-editor-bar {
-    display: flex;
+    display: none;
     align-items: center;
     justify-content: space-between;
     gap: 2px;
-    height: 60px;
-    padding: 6px 6px;
+    height: 46px;
+    padding: 4px 6px;
     border-top: 1px solid var(--border-subtle);
     background: var(--bg-sidebar);
     overflow-x: auto;
     flex-shrink: 0;
     -webkit-overflow-scrolling: touch;
+  }
+  .atlas-ime-open .mobile-editor-bar {
+    display: flex;
   }
   .mobile-editor-chip {
     display: inline-flex;
@@ -175,11 +177,11 @@
     display: flex;
     align-items: center;
     justify-content: space-around;
-    min-height: calc(var(--bottomnav-mobile-h) + env(safe-area-inset-bottom, 0px));
+    min-height: calc(58px + env(safe-area-inset-bottom, 0px));
     flex-shrink: 0;
     background: var(--bg-sidebar);
     border-top: 1px solid var(--border-subtle);
-    padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
+    padding: 4px max(4px, env(safe-area-inset-left, 0px)) calc(5px + env(safe-area-inset-bottom, 0px)) max(4px, env(safe-area-inset-right, 0px));
     z-index: 30;
   }
   .atlas-ime-open .mobile-bottom-nav {
@@ -187,20 +189,20 @@
   }
   .mobile-nav-btn {
     flex: 1;
-    min-height: 60px;
+    min-height: 48px;
     min-width: var(--touch-target);
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 4px;
+    gap: 2px;
     padding: 2px 0;
     border: none;
     border-radius: var(--radius-md);
     background: transparent;
     color: var(--text-muted);
-    font-size: var(--text-meta);
-    line-height: 1.25;
+    font-size: var(--text-micro);
+    line-height: 1.15;
     font-weight: 500;
     cursor: pointer;
     transition: color var(--ease-fast-effects), transform var(--ease-fast-effects);
@@ -234,6 +236,20 @@
 @media (max-width: 640px) {
   .topbar-group .icon-btn.bordered > span,
   .topbar-group .icon-btn.bordered > kbd {
+    display: none;
+  }
+}
+
+@media (max-height: 500px) and (max-width: 960px) {
+  .mobile-bottom-nav {
+    min-height: calc(44px + env(safe-area-inset-bottom, 0px));
+    padding-top: 2px;
+    padding-bottom: calc(2px + env(safe-area-inset-bottom, 0px));
+  }
+  .mobile-nav-btn {
+    min-height: 40px;
+  }
+  .mobile-nav-btn > span:last-child {
     display: none;
   }
 }

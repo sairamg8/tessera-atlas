@@ -115,6 +115,8 @@ export function ConstellationView({ items, tethers, theme, onSelectItem }: Const
         crystallized: "#059669",
         patina: "#8b7e6d"
       };
+      const isNarrowViewport = window.matchMedia("(max-width: 640px)").matches;
+      const labelSize = isNarrowViewport ? 14 : 12;
       nodes.forEach((n) => {
         const col = vColors[n.item.vitality] ?? "#0284c7";
         ctx.beginPath();
@@ -126,7 +128,6 @@ export function ConstellationView({ items, tethers, theme, onSelectItem }: Const
         ctx.fillStyle = col;
         ctx.fill();
         ctx.fillStyle = theme === "warm" ? "#0f172a" : "#f1f5f9";
-        const labelSize = window.matchMedia("(max-width: 640px)").matches ? 14 : 12;
         ctx.font = `500 ${labelSize}px "Inter Variable", "Inter", sans-serif`;
         ctx.textAlign = "center";
         const label = n.item.title.length > 22 ? `${n.item.title.slice(0, 21)}…` : n.item.title;

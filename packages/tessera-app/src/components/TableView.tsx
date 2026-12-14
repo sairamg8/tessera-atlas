@@ -14,19 +14,21 @@ import type {
 } from "@tessera/core";
 import {
   ALL_WORKSPACES_ID,
+  PRIORITY_FOLDERS,
   buildStatusOptions,
   getTimeBucketLabel
 } from "@tessera/core";
 import { DesktopTableRows } from "./DesktopTableRows";
 import { MobileTableCards } from "./MobileTableCards";
 import { MobileQuickAdd } from "./MobileQuickAdd";
-import { TableToolbar } from "./TableToolbar";
+import { TableToolbar, type PriorityFilter, type TableGroupMode } from "./TableToolbar";
 import { DesktopQuickAddRow } from "./DesktopQuickAddRow";
 import { TablePagination } from "./TablePagination";
 import { OverdueCarryoverBanner } from "./OverdueCarryoverBanner";
 import { FocusHeatmapCard } from "./FocusHeatmapCard";
 import { canStatusAutoStart, getDefaultAutoStartOnCreate } from "../hooks/itemCreationPolicy";
 import type { CommitNewItemOptions } from "../hooks/useItemCreation";
+import { useLocalDayKey } from "../hooks/useLocalDayKey";
 
 interface TableViewProps {
   items: TesseraItem[];
@@ -46,6 +48,7 @@ interface TableViewProps {
   activeFocus: ActiveFocusState | null;
   autoStartNewTasks: boolean;
   showFocusActivity?: boolean;
+  androidUi?: boolean;
   pageSize: number;
   onChangePageSize: (next: number) => void;
   onRequestCustomPageSize: () => void;
@@ -58,16 +61,21 @@ interface TableViewProps {
     estimatedMin: number;
     workspaceId: string;
     clusterId: string | null;
+    dueDate: string;
     tags: string[];
-  }, opts?: CommitNewItemOptions) => void;
+  }, opts?: CommitNewItemOptions) => TesseraItem;
+  onShowToast?: (message: string, opts?: { actionLabel?: string; onAction?: () => void }) => void;
   onOpenModalCreate: () => void;
   onUpdateItem: (id: string, patch: Partial<TesseraItem>) => void;
   onSelectItem: (id: string) => void;
   onStartFocus: (id: string) => void;
 }
 
-type SortField = "key" | "title" | "status" | "vitality" | "updatedAt";
-type GroupMode = "none" | "workspace" | "time" | "status" | "vitality";
+type SortField = "key" | "priority" | "title" | "status" | "vitality" | "dueDate" | "updatedAt";
+const PRIO_RANK: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 };
+const STATUS_RANK: Record<string, number> = { todo: 0, inprogress: 1, on_hold: 2, blocked: 3, done: 4 };
+const VITALITY_RANK: Record<string, number> = { spark: 0, active: 1, crystallized: 2, patina: 3 };
+const PRIO_LABEL_MAP = new Map(PRIORITY_FOLDERS.map((p) => [p.key, p.label]));
 
 export function TableView({
   items,
@@ -87,25 +95,31 @@ export function TableView({
   activeFocus,
   autoStartNewTasks,
   showFocusActivity = true,
+  androidUi = false,
   pageSize,
   onChangePageSize,
   onRequestCustomPageSize,
   onCreateInline,
+  onShowToast,
   onOpenModalCreate,
   onUpdateItem,
   onSelectItem,
   onStartFocus
 }: TableViewProps) {
+  const todayIso = useLocalDayKey();
   const [search, setSearch] = useState("");
-  const [groupBy, setGroupBy] = useState<GroupMode>("none");
-  const [sortField, setSortField] = useState<SortField>("updatedAt");
-  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
+  const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>("all");
+  const [groupBy, setGroupBy] = useState<TableGroupMode>("none");
+  const [sortField, setSortField] = useState<SortField>("priority");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [page, setPage] = useState(1);
 
   const [newTitle, setNewTitle] = useState("");
   const [newType, setNewType] = useState<CardType>("note");
+  const [newPriority, setNewPriority] = useState<TaskPriority>("medium");
   const [newStatus, setNewStatus] = useState<TaskStatus>("todo");
   const [newEstMin, setNewEstMin] = useState(25);
+  const [newDueDate, setNewDueDate] = useState(todayIso);
   const [newWsId, setNewWsId] = useState(
     activeWorkspaceId === ALL_WORKSPACES_ID ? (workspaces.find((w) => !w.deletedAt)?.id ?? "ws_personal") : activeWorkspaceId
   );
@@ -123,12 +137,10 @@ export function TableView({
 
   const safePageSize = Math.min(500, Math.max(1, Number.isFinite(pageSize) ? Math.round(pageSize) : 15));
 
-  // Reset pagination when workspace, time filter, date filter, grouping, sorting, or page size changes
   useEffect(() => {
     setPage(1);
-  }, [activeWorkspaceId, timeFilter, selectedDateIso, groupBy, sortField, sortDir, safePageSize]);
+  }, [activeWorkspaceId, timeFilter, selectedDateIso, priorityFilter, groupBy, sortField, sortDir, safePageSize]);
 
-  // Sync default inline workspace when active workspace or workspace list changes
   useEffect(() => {
     if (activeWorkspaceId !== ALL_WORKSPACES_ID) {
       setNewWsId(activeWorkspaceId);
@@ -142,6 +154,7 @@ export function TableView({
   }, [activeWorkspaceId, workspaces]);
 
   const statusOptions = useMemo(() => buildStatusOptions(boardTabs), [boardTabs]);
+  const statusLabelMap = useMemo(() => new Map(statusOptions.map((o) => [o.key, o.label])), [statusOptions]);
 
   const wsMap = useMemo(() => new Map(workspaces.map((w) => [w.id, w])), [workspaces]);
   const clMap = useMemo(() => new Map(clusters.map((c) => [c.id, c])), [clusters]);
@@ -150,9 +163,34 @@ export function TableView({
     [allItems, items]
   );
 
+  const getGroupMeta = useMemo(() => {
+    return (item: TesseraItem): { key: string; rank: number } => {
+      if (groupBy === "priority") {
+        const p = item.priority || "medium";
+        return { key: PRIO_LABEL_MAP.get(p) ?? "P2 · Normal", rank: PRIO_RANK[p] ?? 2 };
+      }
+      if (groupBy === "workspace") {
+        return { key: wsMap.get(item.workspaceId)?.name ?? "Workspace", rank: 0 };
+      }
+      if (groupBy === "time") {
+        const bucket = getTimeBucketLabel(item.updatedAt || item.createdAt);
+        const order = ["Today", "This Week", "Last Week", "This Month", "This Year", "Earlier"];
+        return { key: bucket, rank: order.indexOf(bucket) };
+      }
+      if (groupBy === "status") {
+        return { key: statusLabelMap.get(item.status) ?? item.status.toUpperCase(), rank: STATUS_RANK[item.status] ?? 9 };
+      }
+      if (groupBy === "vitality") {
+        return { key: item.vitality.toUpperCase(), rank: VITALITY_RANK[item.vitality] ?? 9 };
+      }
+      return { key: "", rank: 0 };
+    };
+  }, [groupBy, statusLabelMap, wsMap, todayIso]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = items.filter((item) => {
+      if (priorityFilter !== "all" && (item.priority || "medium") !== priorityFilter) return false;
       if (!q) return true;
       return (
         item.key.toLowerCase().includes(q) ||
@@ -162,14 +200,37 @@ export function TableView({
       );
     });
     const mul = sortDir === "asc" ? 1 : -1;
-    return [...list].sort((a, b) => {
+    const compareItems = (a: TesseraItem, b: TesseraItem): number => {
       if (sortField === "key") return a.key.localeCompare(b.key, undefined, { numeric: true }) * mul;
+      if (sortField === "priority") {
+        const diff = (PRIO_RANK[a.priority || "medium"] ?? 2) - (PRIO_RANK[b.priority || "medium"] ?? 2);
+        return (diff !== 0 ? diff : b.updatedAt - a.updatedAt) * mul;
+      }
       if (sortField === "title") return a.title.localeCompare(b.title) * mul;
-      if (sortField === "status") return a.status.localeCompare(b.status) * mul;
-      if (sortField === "vitality") return a.vitality.localeCompare(b.vitality) * mul;
+      if (sortField === "status") {
+        const diff = (STATUS_RANK[a.status] ?? 9) - (STATUS_RANK[b.status] ?? 9);
+        return (diff !== 0 ? diff : a.status.localeCompare(b.status)) * mul;
+      }
+      if (sortField === "vitality") return ((VITALITY_RANK[a.vitality] ?? 9) - (VITALITY_RANK[b.vitality] ?? 9)) * mul;
+      if (sortField === "dueDate") {
+        const ad = a.dueDate ?? "9999-99-99";
+        const bd = b.dueDate ?? "9999-99-99";
+        return ad.localeCompare(bd) * mul;
+      }
       return (a.updatedAt - b.updatedAt) * mul;
+    };
+
+    return [...list].sort((a, b) => {
+      if (groupBy !== "none") {
+        const ga = getGroupMeta(a);
+        const gb = getGroupMeta(b);
+        if (ga.rank !== gb.rank) return ga.rank - gb.rank;
+        const labelDiff = ga.key.localeCompare(gb.key);
+        if (labelDiff !== 0) return labelDiff;
+      }
+      return compareItems(a, b);
     });
-  }, [items, search, sortField, sortDir]);
+  }, [items, priorityFilter, search, sortField, sortDir, groupBy, getGroupMeta]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / safePageSize));
   const safePage = Math.min(totalPages, Math.max(1, page));
@@ -207,22 +268,40 @@ export function TableView({
     const title = newTitle.trim();
     if (!title) return;
     const targetWs = activeWorkspaceId === ALL_WORKSPACES_ID ? newWsId : activeWorkspaceId;
-    onCreateInline({
+    const chosenDue = newDueDate >= todayIso ? newDueDate : todayIso;
+    const created = onCreateInline({
       title,
       type: newType,
       status: newStatus,
       vitality: "spark",
-      priority: "medium",
+      priority: newPriority,
       estimatedMin: Math.min(480, Math.max(1, newEstMin || 25)),
       workspaceId: targetWs,
       clusterId: null,
+      dueDate: chosenDue,
       tags: newTags
         .split(/[\s,]+/)
         .map((s) => s.trim().replace(/^#/, ""))
         .filter(Boolean)
     }, { autoStart: effectiveAutoStart });
+
+    const hiddenByPriority = priorityFilter !== "all" && priorityFilter !== newPriority;
+    const hiddenBySearch = search.trim().length > 0 && !title.toLowerCase().includes(search.trim().toLowerCase());
+    const hiddenByDate = Boolean(selectedDateIso && selectedDateIso !== chosenDue) || (timeFilter === "today" && chosenDue !== todayIso) || timeFilter === "last_week";
+    if ((hiddenByPriority || hiddenBySearch || hiddenByDate) && onShowToast) {
+      onShowToast(`Added ${created.key} (hidden by active filter)`, {
+        actionLabel: "Show All",
+        onAction: () => {
+          setSearch("");
+          setPriorityFilter("all");
+          onSelectDate?.(null);
+          onShowAllTime?.();
+        }
+      });
+    }
     setNewTitle("");
     setNewTags("");
+    setNewDueDate(todayIso);
     setAutoStartOverride(null);
   };
 
@@ -230,20 +309,27 @@ export function TableView({
     if (groupBy === "none") return [{ label: null as string | null, rows: paged }];
     const map = new Map<string, TesseraItem[]>();
     paged.forEach((item) => {
-      let label = "Other";
-      if (groupBy === "workspace") label = wsMap.get(item.workspaceId)?.name ?? "Workspace";
-      else if (groupBy === "time") label = getTimeBucketLabel(item.updatedAt || item.createdAt);
-      else if (groupBy === "status") label = item.status.toUpperCase();
-      else if (groupBy === "vitality") label = item.vitality.toUpperCase();
+      const label = getGroupMeta(item).key;
       const arr = map.get(label) ?? [];
       arr.push(item);
       map.set(label, arr);
     });
     return Array.from(map.entries()).map(([label, rows]) => ({ label, rows }));
-  }, [groupBy, paged, wsMap]);
+  }, [groupBy, paged, getGroupMeta]);
+
+  const clearFilters = () => {
+    setSearch("");
+    setPriorityFilter("all");
+    onSelectDate?.(null);
+    onShowAllTime?.();
+  };
 
   const isAllWs = activeWorkspaceId === ALL_WORKSPACES_ID;
-  const colSpan = isAllWs ? 9 : 8;
+  const colSpan = isAllWs ? 10 : 9;
+  const showHeatmap = showFocusActivity && !androidUi;
+  const sortArrow = (field: SortField) => (sortField === field ? (sortDir === "asc" ? "▲" : "▼") : "");
+  const ariaSort = (field: SortField): "ascending" | "descending" | "none" =>
+    sortField === field ? (sortDir === "asc" ? "ascending" : "descending") : "none";
 
   return (
     <div className="scroll-view">
@@ -252,6 +338,8 @@ export function TableView({
           search={search}
           setSearch={setSearch}
           setPage={setPage}
+          priorityFilter={priorityFilter}
+          setPriorityFilter={setPriorityFilter}
           groupBy={groupBy}
           setGroupBy={setGroupBy}
           onOpenModalCreate={onOpenModalCreate}
@@ -265,7 +353,7 @@ export function TableView({
           />
         )}
 
-        {showFocusActivity && (
+        {showHeatmap && (
           <FocusHeatmapCard
             sessions={sessions}
             compact
@@ -280,15 +368,16 @@ export function TableView({
           <table className="jira-table">
             <thead>
               <tr>
-                <th onClick={() => handleSort("key")}>Key {sortField === "key" ? (sortDir === "asc" ? "▲" : "▼") : ""}</th>
+                <th aria-sort={ariaSort("key")}><button type="button" className="jira-sort-btn" onClick={() => handleSort("key")}>Key {sortArrow("key")}</button></th>
                 {isAllWs && <th>Workspace</th>}
-                <th onClick={() => handleSort("title")}>Title &amp; Summary {sortField === "title" ? (sortDir === "asc" ? "▲" : "▼") : ""}</th>
-                <th onClick={() => handleSort("status")}>Workflow {sortField === "status" ? (sortDir === "asc" ? "▲" : "▼") : ""}</th>
-                <th onClick={() => handleSort("vitality")}>Vitality {sortField === "vitality" ? (sortDir === "asc" ? "▲" : "▼") : ""}</th>
+                <th aria-sort={ariaSort("title")}><button type="button" className="jira-sort-btn" onClick={() => handleSort("title")}>Title &amp; Summary {sortArrow("title")}</button></th>
+                <th aria-sort={ariaSort("priority")}><button type="button" className="jira-sort-btn" onClick={() => handleSort("priority")}>Priority {sortArrow("priority")}</button></th>
+                <th aria-sort={ariaSort("status")}><button type="button" className="jira-sort-btn" onClick={() => handleSort("status")}>Workflow {sortArrow("status")}</button></th>
+                <th aria-sort={ariaSort("vitality")}><button type="button" className="jira-sort-btn" onClick={() => handleSort("vitality")}>Vitality {sortArrow("vitality")}</button></th>
                 <th>Cluster</th>
                 <th>Focus (1 Task)</th>
                 <th>Tags</th>
-                <th onClick={() => handleSort("updatedAt")}>Timeframe {sortField === "updatedAt" ? (sortDir === "asc" ? "▲" : "▼") : ""}</th>
+                <th aria-sort={ariaSort("dueDate")}><button type="button" className="jira-sort-btn" onClick={() => handleSort("dueDate")}>Due / Activity {sortArrow("dueDate")}</button></th>
               </tr>
             </thead>
             <tbody>
@@ -299,12 +388,17 @@ export function TableView({
                 setNewWsId={setNewWsId}
                 newTitle={newTitle}
                 setNewTitle={setNewTitle}
+                newPriority={newPriority}
+                setNewPriority={setNewPriority}
                 newStatus={newStatus}
                 setNewStatus={handleInlineStatusChange}
                 newType={newType}
                 setNewType={setNewType}
                 newEstMin={newEstMin}
                 setNewEstMin={setNewEstMin}
+                newDueDate={newDueDate}
+                setNewDueDate={setNewDueDate}
+                todayIso={todayIso}
                 newTags={newTags}
                 setNewTags={setNewTags}
                 autoStart={effectiveAutoStart}
@@ -326,6 +420,7 @@ export function TableView({
                 onSelectItem={onSelectItem}
                 onUpdateItem={onUpdateItem}
                 onStartFocus={onStartFocus}
+                onClearFilters={clearFilters}
               />
             </tbody>
           </table>
@@ -340,6 +435,11 @@ export function TableView({
             setNewWsId={setNewWsId}
             newTitle={newTitle}
             setNewTitle={setNewTitle}
+            newPriority={newPriority}
+            setNewPriority={setNewPriority}
+            newDueDate={newDueDate}
+            setNewDueDate={setNewDueDate}
+            todayIso={todayIso}
             autoStart={effectiveAutoStart}
             hasActiveFocus={hasActiveFocus}
             onToggleAutoStart={handleToggleInlineAutoStart}
@@ -356,6 +456,7 @@ export function TableView({
             onSelectItem={onSelectItem}
             onUpdateItem={onUpdateItem}
             onStartFocus={onStartFocus}
+            onClearFilters={clearFilters}
           />
         </div>
 

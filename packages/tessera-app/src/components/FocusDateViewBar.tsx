@@ -9,6 +9,7 @@ interface FocusDateViewBarProps {
   onSelectDate: (isoDate: string | null) => void;
   onSelectItem?: (itemId: string) => void;
   liveItemIds?: ReadonlySet<string>;
+  showTasksBelowNote?: boolean;
 }
 
 function formatDateHeading(isoDate: string): string {
@@ -36,6 +37,7 @@ export function FocusDateViewBar({
   onSelectDate,
   onSelectItem,
   liveItemIds,
+  showTasksBelowNote = true,
 }: FocusDateViewBarProps) {
   const todayIso = useLocalDayKey();
   const daySessions = sessions
@@ -108,6 +110,7 @@ export function FocusDateViewBar({
         <div className="river-date-sessions-strip">
           {daySessions.map((s) => {
             const canOpen = Boolean(onSelectItem && (!liveItemIds || liveItemIds.has(s.itemId)));
+            const isDeletedTask = Boolean(liveItemIds && !liveItemIds.has(s.itemId));
             return (
               <button
                 key={s.id}
@@ -115,10 +118,17 @@ export function FocusDateViewBar({
                 className="river-date-session-chip"
                 disabled={!canOpen}
                 onClick={canOpen ? () => onSelectItem?.(s.itemId) : undefined}
-                title={`${s.itemTitle} — ${s.actualMinutes}m (FQS ${s.fqs})`}
+                title={
+                  isDeletedTask
+                    ? `${s.itemTitle} (Task deleted) — ${s.actualMinutes}m (FQS ${s.fqs})`
+                    : `${s.itemTitle} — ${s.actualMinutes}m (FQS ${s.fqs})`
+                }
               >
                 <span className="river-date-session-key">{s.itemKey}</span>
-                <span className="river-date-session-title">{s.itemTitle}</span>
+                <span className="river-date-session-title">
+                  {s.itemTitle}
+                  {isDeletedTask ? " (Deleted)" : ""}
+                </span>
                 <span className="river-date-session-meta">{s.actualMinutes}m · {s.fqs}</span>
               </button>
             );
@@ -126,7 +136,8 @@ export function FocusDateViewBar({
         </div>
       ) : (
         <p className="river-date-view-empty">
-          No focus sessions logged on {formatDateHeading(selectedDateIso)}. Tasks due or updated on this day remain shown below.
+          No focus sessions logged on {formatDateHeading(selectedDateIso)}.
+          {showTasksBelowNote ? " Tasks due or updated on this day remain shown below." : ""}
         </p>
       )}
     </div>

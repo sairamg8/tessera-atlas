@@ -64,6 +64,27 @@ test("detectAndroidUi returns true only when explicit ?android-ui=1 preview quer
   });
 });
 
+test("detectAndroidUi returns true on mobile phone viewports (<= 640px or <= 768px coarse)", () => {
+  withMockWindow(
+    {
+      location: { search: "" },
+      matchMedia: (query: string) => ({ matches: query.includes("640px") })
+    },
+    () => {
+      assert.equal(detectAndroidUi(), true);
+    }
+  );
+  withMockWindow(
+    {
+      location: { search: "" },
+      matchMedia: (query: string) => ({ matches: query.includes("coarse") })
+    },
+    () => {
+      assert.equal(detectAndroidUi(), true);
+    }
+  );
+});
+
 test("getAndroidOsFontScale clamps OS fontScale to [0.85, 1.35] and triggerHaptic routes styles", async () => {
   const hapticStyles: string[] = [];
   let reportedScale = 1.6;

@@ -61,8 +61,13 @@ export function BubbleToolbar({ editor }: BubbleToolbarProps) {
         const end = editor.view.coordsAtPos(to);
         const centerX = (start.left + end.right) / 2;
         const maxHalf = Math.max(80, Math.min(220, (window.innerWidth - 16) / 2));
+        const topbarEl = document.querySelector<HTMLElement>(".topbar");
+        const atlasBarEl = document.querySelector<HTMLElement>(".atlas-bar");
+        const topbarBottom = topbarEl && topbarEl.offsetHeight > 0 ? topbarEl.getBoundingClientRect().bottom : 0;
+        const atlasBottom = atlasBarEl && atlasBarEl.offsetHeight > 0 ? atlasBarEl.getBoundingClientRect().bottom : 0;
+        const minTop = Math.max(54, Math.max(topbarBottom, atlasBottom) + 8);
         setCoords({
-          top: Math.max(62, start.top - 48),
+          top: Math.max(minTop, start.top - 48),
           left: Math.max(maxHalf + 8, Math.min(window.innerWidth - maxHalf - 8, centerX)),
         });
         setTick((t) => t + 1);
@@ -179,25 +184,27 @@ export function BubbleToolbar({ editor }: BubbleToolbarProps) {
         alignItems: "center",
         gap: 2,
         maxWidth: "calc(100vw - 16px)",
-        overflowX: "auto",
+        overflow: "visible",
       }}
       onMouseDown={(e) => {
         if ((e.target as HTMLElement).tagName !== "INPUT") e.preventDefault();
       }}
     >
-      {actions.map((a) => {
-        const Icon = a.icon;
-        return (
-          <button
-            key={a.id}
-            title={a.title}
-            onClick={a.run}
-            className={`affine-bubble-btn ${a.active ? "active" : ""}`}
-          >
-            <Icon size={14} />
-          </button>
-        );
-      })}
+      <div style={{ display: "flex", alignItems: "center", gap: 2, overflowX: "auto", maxWidth: "calc(100vw - 88px)" }}>
+        {actions.map((a) => {
+          const Icon = a.icon;
+          return (
+            <button
+              key={a.id}
+              title={a.title}
+              onClick={a.run}
+              className={`affine-bubble-btn ${a.active ? "active" : ""}`}
+            >
+              <Icon size={14} />
+            </button>
+          );
+        })}
+      </div>
 
       {/* Multi-color Highlight Picker */}
       <div style={{ position: "relative" }}>

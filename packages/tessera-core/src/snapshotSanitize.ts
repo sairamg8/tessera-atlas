@@ -3,6 +3,7 @@ import type {
   SyncDirectionStats, TaskPriority, TesseraItem, TesseraSnapshot, VitalityState, WhiteboardDoc
 } from "./types.ts";
 import { createBlankSnapshot } from "./seed.ts";
+import { isValidIsoDate } from "./time.ts";
 import { canonicalItemContent, mergeByLww, mergeItems3Way, type SyncConflict, type TimestampedEntity } from "./itemSync.ts";
 
 /**
@@ -31,73 +32,81 @@ export function sanitizeSnapshot(raw: unknown, now: number = Date.now()): Tesser
   if (workspaces.length === 0) workspaces.push(seed.workspaces[0]!);
   const fallbackWorkspaceId = workspaces.find((w) => !w.deletedAt)?.id ?? workspaces[0]!.id;
   const clusters = Array.isArray(src.clusters)
-    ? src.clusters.filter((c) => c && typeof c.id === "string").map((c) => ({
-        ...c,
-        workspaceId: typeof c.workspaceId === "string" ? c.workspaceId : fallbackWorkspaceId,
-        name: typeof c.name === "string" ? c.name : "Untitled Cluster",
-        x: finite(c.x, 120),
-        y: finite(c.y, 120),
-        w: finite(c.w, 620),
-        h: finite(c.h, 420),
-        color: (c.color === "amber" || c.color === "emerald" || c.color === "violet" ? c.color : "sky") as ClusterZone["color"],
-        updatedAt: finite(c.updatedAt, now)
-      }))
+    ? src.clusters.filter((c) => c && typeof c.id === "string").map((rawCluster) => {
+        const { deletedAt: rawDeletedAt, ...c } = rawCluster;
+        return {
+          ...c,
+          workspaceId: typeof c.workspaceId === "string" ? c.workspaceId : fallbackWorkspaceId,
+          name: typeof c.name === "string" ? c.name : "Untitled Cluster",
+          x: finite(c.x, 120),
+          y: finite(c.y, 120),
+          w: finite(c.w, 620),
+          h: finite(c.h, 420),
+          color: (c.color === "amber" || c.color === "emerald" || c.color === "violet" ? c.color : "sky") as ClusterZone["color"],
+          updatedAt: finite(c.updatedAt, now),
+          ...(typeof rawDeletedAt === "number" && Number.isFinite(rawDeletedAt) ? { deletedAt: rawDeletedAt } : {})
+        };
+      })
     : [];
   const rawItems = Array.isArray(src.items) ? src.items : [];
   const items: TesseraItem[] = rawItems
     .filter((it): it is TesseraItem => Boolean(it && typeof it.id === "string"))
-    .map((it) => ({
-      ...it,
-      key: typeof it.key === "string" && it.key.trim() ? it.key : "TES-1",
-      title: typeof it.title === "string" && it.title.trim() ? it.title : "Untitled",
-      body: typeof it.body === "string" ? it.body : "",
-      workspaceId: typeof it.workspaceId === "string" ? it.workspaceId : fallbackWorkspaceId,
-      clusterId: typeof it.clusterId === "string" ? it.clusterId : null,
-      type: (["note", "checklist", "quote", "code", "sketch"] as CardType[]).includes(it.type) ? it.type : "note",
-      tags: Array.isArray(it.tags) ? it.tags.filter((t): t is string => typeof t === "string") : [],
-      items: Array.isArray(it.items)
-        ? it.items
-            .filter((step) => step && typeof step.id === "string")
-            .map((step) => ({ id: step.id, text: typeof step.text === "string" ? step.text : "", done: Boolean(step.done) }))
-        : undefined,
-      attachments: Array.isArray(it.attachments)
-        ? it.attachments
-            .filter((a) => a && typeof a.id === "string")
-            .map((a) => ({
-              id: a.id,
-              name: typeof a.name === "string" ? a.name : "Attachment",
-              size: finite(a.size, 0),
-              type: typeof a.type === "string" ? a.type : "application/octet-stream",
-              dataUrl: typeof a.dataUrl === "string" ? a.dataUrl : null,
-              ...(typeof a.blobHash === "string" && a.blobHash.trim() ? { blobHash: a.blobHash.trim() } : {}),
-              localPath: typeof a.localPath === "string" && a.localPath.trim() ? a.localPath : null,
-              source: (a.source === "photo" || a.source === "video" || a.source === "file" ? a.source : undefined) as "photo" | "video" | "file" | undefined,
-              thumbnailDataUrl: typeof a.thumbnailDataUrl === "string" ? a.thumbnailDataUrl : null
-            }))
-        : [],
-      vitality: (["spark", "active", "crystallized", "patina"] as VitalityState[]).includes(it.vitality)
-        ? it.vitality
-        : "spark",
-      status: typeof it.status === "string" && it.status.trim() ? it.status : "todo",
-      priority: (["critical", "high", "medium", "low"] as TaskPriority[]).includes(it.priority) ? it.priority : "medium",
-      estimatedMin:
-        typeof it.estimatedMin === "number" && Number.isFinite(it.estimatedMin)
-          ? Math.min(480, Math.max(1, Math.round(it.estimatedMin)))
-          : 25,
-      loggedMin:
-        typeof it.loggedMin === "number" && Number.isFinite(it.loggedMin)
-          ? Math.max(0, it.loggedMin)
-          : 0,
-      dueDate: typeof it.dueDate === "string" ? it.dueDate : null,
-      carriedFromDate: typeof it.carriedFromDate === "string" ? it.carriedFromDate : null,
-      accent: (["default", "amber", "emerald", "sky", "rose", "violet"] as CardAccent[]).includes(it.accent)
-        ? it.accent
-        : "amber",
-      x: finite(it.x, 120),
-      y: finite(it.y, 120),
-      createdAt: finite(it.createdAt, now),
-      updatedAt: finite(it.updatedAt, now)
-    }));
+    .map((rawIt) => {
+      const { deletedAt: rawDeletedAt, ...it } = rawIt;
+      return {
+        ...it,
+        key: typeof it.key === "string" && it.key.trim() ? it.key : "TES-1",
+        title: typeof it.title === "string" && it.title.trim() ? it.title : "Untitled",
+        body: typeof it.body === "string" ? it.body : "",
+        workspaceId: typeof it.workspaceId === "string" ? it.workspaceId : fallbackWorkspaceId,
+        clusterId: typeof it.clusterId === "string" ? it.clusterId : null,
+        type: (["note", "checklist", "quote", "code", "sketch"] as CardType[]).includes(it.type) ? it.type : "note",
+        tags: Array.isArray(it.tags) ? it.tags.filter((t): t is string => typeof t === "string") : [],
+        items: Array.isArray(it.items)
+          ? it.items
+              .filter((step) => step && typeof step.id === "string")
+              .map((step) => ({ id: step.id, text: typeof step.text === "string" ? step.text : "", done: Boolean(step.done) }))
+          : undefined,
+        attachments: Array.isArray(it.attachments)
+          ? it.attachments
+              .filter((a) => a && typeof a.id === "string")
+              .map((a) => ({
+                id: a.id,
+                name: typeof a.name === "string" ? a.name : "Attachment",
+                size: finite(a.size, 0),
+                type: typeof a.type === "string" ? a.type : "application/octet-stream",
+                dataUrl: typeof a.dataUrl === "string" ? a.dataUrl : null,
+                ...(typeof a.blobHash === "string" && a.blobHash.trim() ? { blobHash: a.blobHash.trim() } : {}),
+                localPath: typeof a.localPath === "string" && a.localPath.trim() ? a.localPath : null,
+                source: (a.source === "photo" || a.source === "video" || a.source === "file" ? a.source : undefined) as "photo" | "video" | "file" | undefined,
+                thumbnailDataUrl: typeof a.thumbnailDataUrl === "string" ? a.thumbnailDataUrl : null
+              }))
+          : [],
+        vitality: (["spark", "active", "crystallized", "patina"] as VitalityState[]).includes(it.vitality)
+          ? it.vitality
+          : "spark",
+        status: typeof it.status === "string" && it.status.trim() ? it.status : "todo",
+        priority: (["critical", "high", "medium", "low"] as TaskPriority[]).includes(it.priority) ? it.priority : "medium",
+        estimatedMin:
+          typeof it.estimatedMin === "number" && Number.isFinite(it.estimatedMin)
+            ? Math.min(480, Math.max(1, Math.round(it.estimatedMin)))
+            : 25,
+        loggedMin:
+          typeof it.loggedMin === "number" && Number.isFinite(it.loggedMin)
+            ? Math.max(0, it.loggedMin)
+            : 0,
+        dueDate: isValidIsoDate(it.dueDate) ? it.dueDate : null,
+        carriedFromDate: isValidIsoDate(it.carriedFromDate) ? it.carriedFromDate : null,
+        accent: (["default", "amber", "emerald", "sky", "rose", "violet"] as CardAccent[]).includes(it.accent)
+          ? it.accent
+          : "amber",
+        x: finite(it.x, 120),
+        y: finite(it.y, 120),
+        createdAt: finite(it.createdAt, now),
+        updatedAt: finite(it.updatedAt, now),
+        ...(typeof rawDeletedAt === "number" && Number.isFinite(rawDeletedAt) ? { deletedAt: rawDeletedAt } : {})
+      };
+    });
 
   const tethers = Array.isArray(src.tethers)
     ? src.tethers
@@ -169,30 +178,38 @@ export function sanitizeSnapshot(raw: unknown, now: number = Date.now()): Tesser
   const rawBoardTabs = Array.isArray(src.boardTabs)
     ? src.boardTabs.filter((t) => t && typeof t.id === "string")
     : [];
-  const boardTabs: BoardTab[] = (rawBoardTabs.length ? rawBoardTabs : seed.boardTabs ?? []).map((tab) => ({
-    ...tab,
-    label: typeof tab.label === "string" ? tab.label : "Board",
-    field: tab.field === "vitality" ? "vitality" : "status",
-    locked: Boolean(tab.locked),
-    columns: Array.isArray(tab.columns)
-      ? tab.columns
-          .filter((col) => col && typeof col.key === "string")
-          .map((col) => ({
-            key: col.key,
-            label: typeof col.label === "string" ? col.label : col.key,
-            color: typeof col.color === "string" ? col.color : "var(--text-secondary)"
-          }))
-      : []
-  }));
+  const boardTabs: BoardTab[] = (rawBoardTabs.length ? rawBoardTabs : seed.boardTabs ?? []).map((rawTab) => {
+    const { deletedAt: rawDeletedAt, ...tab } = rawTab;
+    return {
+      ...tab,
+      label: typeof tab.label === "string" ? tab.label : "Board",
+      field: tab.field === "vitality" ? "vitality" : "status",
+      locked: Boolean(tab.locked),
+      ...(typeof rawDeletedAt === "number" && Number.isFinite(rawDeletedAt) ? { deletedAt: rawDeletedAt } : {}),
+      columns: Array.isArray(tab.columns)
+        ? tab.columns
+            .filter((col) => col && typeof col.key === "string")
+            .map((col) => ({
+              key: col.key,
+              label: typeof col.label === "string" ? col.label : col.key,
+              color: typeof col.color === "string" ? col.color : "var(--text-secondary)"
+            }))
+        : []
+    };
+  });
   const rawDeskTabs = Array.isArray(src.deskTabs)
     ? src.deskTabs.filter((t) => t && typeof t.id === "string")
     : [];
-  const deskTabs: DeskTab[] = (rawDeskTabs.length ? rawDeskTabs : seed.deskTabs ?? []).map((tab) => ({
-    ...tab,
-    label: typeof tab.label === "string" ? tab.label : "Desk",
-    clusterId: typeof tab.clusterId === "string" ? tab.clusterId : "all",
-    locked: Boolean(tab.locked)
-  }));
+  const deskTabs: DeskTab[] = (rawDeskTabs.length ? rawDeskTabs : seed.deskTabs ?? []).map((rawTab) => {
+    const { deletedAt: rawDeletedAt, ...tab } = rawTab;
+    return {
+      ...tab,
+      label: typeof tab.label === "string" ? tab.label : "Desk",
+      clusterId: typeof tab.clusterId === "string" ? tab.clusterId : "all",
+      locked: Boolean(tab.locked),
+      ...(typeof rawDeletedAt === "number" && Number.isFinite(rawDeletedAt) ? { deletedAt: rawDeletedAt } : {})
+    };
+  });
 
   const rawFocus = src.activeFocus as Partial<ActiveFocusState> | null | undefined;
   let activeFocus: ActiveFocusState | null = null;

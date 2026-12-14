@@ -43,11 +43,19 @@
   }
   .lw-btn-grid-2 .icon-btn,
   .lw-modal-card .lw-sync-card button {
-    min-height: 36px;
+    min-height: 42px;
     border-radius: 9px;
   }
   .lw-btn-grid-2 .icon-btn {
-    height: 36px;
+    min-height: 42px;
+    height: auto;
+    padding: 6px 10px;
+  }
+}
+
+@media (max-width: 420px) {
+  .lw-btn-grid-2 {
+    grid-template-columns: 1fr;
   }
 }
 

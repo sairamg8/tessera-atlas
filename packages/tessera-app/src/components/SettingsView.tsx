@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { atlasBus } from "@atlas/shared";
 import { AtlasSelect } from "@atlas/theme/AtlasSelect";
 import type { AppPreferences, ToneSettings, UiDensityMode } from "@tessera/core";
 import { Database, Layers } from "lucide-react";
@@ -179,6 +180,24 @@ export function SettingsView({
         <p style={{ margin: "-8px 0 0 26px", fontSize: "var(--text-meta)", color: "var(--text-secondary)" }}>
           Default when adding a task while no focus session is active (can also be toggled per task while creating).
         </p>
+
+        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--fs-secondary)", cursor: "pointer" }}>
+          <input
+            type="checkbox"
+            checked={prefs.autoCarryForwardTodos !== false}
+            onChange={(e) => {
+              const enabled = e.target.checked;
+              try {
+                localStorage.setItem("tessera_auto_carry_todos_v1", enabled ? "true" : "false");
+              } catch {
+                // Ignore storage write errors
+              }
+              atlasBus.emit("todos-carryover-setting-changed", { enabled });
+              onUpdatePrefs((p) => ({ ...p, autoCarryForwardTodos: enabled }));
+            }}
+          />
+          <span>Auto-carry forward unfinished tasks to Today</span>
+        </label>
 
         <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--fs-secondary)", cursor: "pointer" }}>
           <input

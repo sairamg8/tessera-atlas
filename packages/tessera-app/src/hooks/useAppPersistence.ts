@@ -69,6 +69,8 @@ export function useAppPersistence(deps: AppPersistenceDependencies) {
   } = deps;
   const mountPrefsRef = useRef(prefs);
   const prefsDirtyBeforeHydrationRef = useRef(false);
+  const activeFocusRef = useRef(activeFocus);
+  activeFocusRef.current = activeFocus;
   const lastRemoteSnapshotRef = useRef<TesseraSnapshot | null>(null);
   const lastRemoteSyncStateRef = useRef<PersistedSyncState | null>(null);
   const lastRemotePrefsRef = useRef<AppPreferences | null>(null);
@@ -108,19 +110,6 @@ export function useAppPersistence(deps: AppPersistenceDependencies) {
 
   // Listen for unified Atlas theme, Focus Activity, and Daily Carry-Forward changes from Global Settings
   useEffect(() => {
-    try {
-      const showActRaw = localStorage.getItem("tessera_show_table_focus_activity_v1");
-      const carryRaw = localStorage.getItem("tessera_auto_carry_todos_v1");
-      if (showActRaw !== null || carryRaw !== null) {
-        setPrefs((prev) => ({
-          ...prev,
-          ...(showActRaw !== null ? { showTableFocusActivity: showActRaw !== "false" } : {}),
-          ...(carryRaw !== null ? { autoCarryForwardTodos: carryRaw !== "false" } : {})
-        }));
-      }
-    } catch {
-      // Ignore storage read errors
-    }
     const offTheme = atlasBus.on("theme-sync", (detail) => {
       if (!detail || detail.source === "tessera") return;
       const nextTheme = detail.dark ? "obsidian" : "warm";
@@ -299,6 +288,7 @@ export function useAppPersistence(deps: AppPersistenceDependencies) {
       if (!hydratedRef.current) return;
       saveSnapshot(snapshotRef.current);
       saveSyncState(syncStateRef.current);
+      saveActiveFocus(activeFocusRef.current);
       saveActiveFocusUpdatedAt(activeFocusUpdatedAtRef.current);
       void flushNativeSnapshotSaves(snapshotRef.current, syncStateRef.current);
       const snap = snapshotRef.current;
@@ -343,7 +333,14 @@ export function useAppPersistence(deps: AppPersistenceDependencies) {
     };
     const onStorage = (e: StorageEvent) => {
       if (e.key === SNAPSHOT_STORAGE_KEY && e.newValue && hasLocalSnapshot()) {
-        applyRemoteSnapshot(loadSnapshot());
+        const nextSnap = loadSnapshot();
+        applyRemoteSnapshot(nextSnap);
+        const curFocus = activeFocusRef.current;
+        if (curFocus && !nextSnap.items.some((it) => it.id === curFocus.itemId && !it.deletedAt)) {
+          const nextFocus = loadActiveFocus();
+          lastRemoteFocusRef.current = nextFocus;
+          setActiveFocus(nextFocus);
+        }
         return;
       }
       if (e.key === SYNC_STATE_STORAGE_KEY && e.newValue) {

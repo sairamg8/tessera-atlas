@@ -33,11 +33,15 @@ public class TesseraFocusService extends Service {
     public static final String ACTION_FOCUS_COMPLETED = "com.tessera.atlas.ACTION_FOCUS_COMPLETED";
     public static final String ACTION_SHOW_BUBBLE = "com.tessera.atlas.ACTION_SHOW_BUBBLE";
     public static final String ACTION_HIDE_BUBBLE = "com.tessera.atlas.ACTION_HIDE_BUBBLE";
+    public static final String ACTION_NOTIFICATION_CONTROL = "com.tessera.atlas.ACTION_NOTIFICATION_CONTROL";
+    public static final String ACTION_NATIVE_FOCUS_ACTION = "com.tessera.atlas.ACTION_NATIVE_FOCUS_ACTION";
 
     public static final String EXTRA_RUNNING = "running";
     public static final String EXTRA_TITLE = "taskTitle";
     public static final String EXTRA_ENDS_AT = "endsAtEpochMs";
     public static final String EXTRA_REMAINING_SEC = "remainingSec";
+    public static final String EXTRA_OVERTIME_SEC = "overtimeSec";
+    public static final String EXTRA_CONTROL_ACTION = "controlAction";
     public static final String EXTRA_ALARM_DURATION_SEC = "alarmDurationSec";
     public static final String EXTRA_ALARM_VOLUME = "alarmVolume";
     public static final String EXTRA_ALARM_PRESET = "alarmPreset";
@@ -130,6 +134,7 @@ public class TesseraFocusService extends Service {
     private String currentTitle = "Deep Focus";
     long currentEndsAtMs = 0L;
     int currentRemainingSec = 0;
+    int currentOvertimeSec = 0;
     private int currentAlarmDurationSec = 30;
     private int currentAlarmVolume = DEFAULT_ALARM_VOLUME;
     private String currentAlarmPreset = "chime";
@@ -281,6 +286,9 @@ public class TesseraFocusService extends Service {
 
         if (ACTION_CANCEL_BREAK.equals(action)) {
             alarmScheduler().cancelBreakAlarm();
+            if (activeAlarmKind == AlarmKind.BREAK) {
+                stopAlarmSound();
+            }
             if (!timerActive) {
                 stopSelf(startId);
                 return START_NOT_STICKY;
@@ -351,8 +359,8 @@ public class TesseraFocusService extends Service {
             startForegroundCompat(ongoing);
             long elapsedOtMs = Math.max(0L, System.currentTimeMillis() - currentEndsAtMs);
             long bucket = Math.max(1L, elapsedOtMs / 900_000L);
-            notifications().showSimpleAlertNotification(
-                "Tessera Atlas — Overtime",
+            notifications().showOvertimeNudgeNotification(
+                "Tessera Atlas — Overtime (OT)",
                 currentTitle + " · +" + (bucket * 15L) + "m extra focused"
             );
             activeAlarmKind = AlarmKind.OVERTIME_NUDGE;
@@ -364,6 +372,21 @@ public class TesseraFocusService extends Service {
             long nextNudgeAt = currentEndsAtMs + (bucket + 1L) * 900_000L;
             alarmScheduler().scheduleOvertimeNudge(nextNudgeAt, currentTitle, currentAlarmVolume, currentAlarmPreset);
             return START_STICKY;
+        }
+
+        if (ACTION_NOTIFICATION_CONTROL.equals(action)) {
+            String controlAction = intent.getStringExtra(EXTRA_CONTROL_ACTION);
+            if (alarmRinging) {
+                stopAlarmSound();
+                sendAlarmDismissedBroadcast();
+            }
+            if (controlAction != null && !controlAction.isEmpty()) {
+                Intent act = new Intent(ACTION_NATIVE_FOCUS_ACTION);
+                act.setPackage(getPackageName());
+                act.putExtra(EXTRA_CONTROL_ACTION, controlAction);
+                sendBroadcast(act);
+            }
+            return timerActive ? START_STICKY : START_NOT_STICKY;
         }
 
         if (ACTION_STOP.equals(action)) {
@@ -504,8 +527,9 @@ public class TesseraFocusService extends Service {
         currentTitle = (titleExtra == null || titleExtra.trim().isEmpty()) ? "Deep Focus" : titleExtra;
         currentEndsAtMs = intent.getLongExtra(EXTRA_ENDS_AT, System.currentTimeMillis());
         currentRemainingSec = intent.getIntExtra(EXTRA_REMAINING_SEC, 0);
+        currentOvertimeSec = Math.max(0, intent.getIntExtra(EXTRA_OVERTIME_SEC, 0));
         currentAlarmDurationSec = intent.getIntExtra(EXTRA_ALARM_DURATION_SEC, 30);
-        if (currentAlarmDurationSec < 10) currentAlarmDurationSec = 30;
+        if (currentAlarmDurationSec < 5) currentAlarmDurationSec = 30;
         currentAlarmVolume = FocusAlarmAudio.clampVolumePercent(
             intent.getIntExtra(EXTRA_ALARM_VOLUME, DEFAULT_ALARM_VOLUME)
         );
@@ -528,7 +552,7 @@ public class TesseraFocusService extends Service {
             }
         }
 
-        Notification notification = buildOngoingNotification(currentRunning, currentTitle, currentEndsAtMs, currentRemainingSec, currentOvertime);
+        Notification notification = buildOngoingNotification(currentRunning, currentTitle, currentEndsAtMs, currentRemainingSec, currentOvertime, currentOvertimeSec);
         startForegroundCompat(notification);
 
         cancelCompletionAlarm();
@@ -581,9 +605,12 @@ public class TesseraFocusService extends Service {
     }
 
     private void onAlarmEndedOrSilenced() {
+        boolean naturalEnd = activeAlarmKind == AlarmKind.COMPLETION && SystemClock.elapsedRealtime() >= completionAlarmEndsAtElapsedMs;
         activeAlarmKind = AlarmKind.NONE;
         completionAlarmEndsAtElapsedMs = 0L;
-        cancelCompletionNotification();
+        if (!naturalEnd) {
+            cancelCompletionNotification();
+        }
         sendAlarmDismissedBroadcast();
     }
 
@@ -593,6 +620,7 @@ public class TesseraFocusService extends Service {
             .putBoolean("timerActive", timerActive)
             .putBoolean("running", currentRunning)
             .putBoolean("overtime", currentOvertime)
+            .putInt("overtimeSec", currentOvertimeSec)
             .putString("title", currentTitle)
             .putLong("endsAt", currentEndsAtMs)
             .putInt("remainingSec", currentRemainingSec)
@@ -614,6 +642,7 @@ public class TesseraFocusService extends Service {
         timerActive = prefs.getBoolean("timerActive", false);
         currentRunning = prefs.getBoolean("running", false);
         currentOvertime = prefs.getBoolean("overtime", false);
+        currentOvertimeSec = Math.max(0, prefs.getInt("overtimeSec", 0));
         currentTitle = FocusServiceLogic.resolveFallbackString(
             prefs.getString("title", null),
             titleFallback,
@@ -622,7 +651,7 @@ public class TesseraFocusService extends Service {
         currentEndsAtMs = prefs.getLong("endsAt", 0L);
         currentRemainingSec = prefs.getInt("remainingSec", 0);
         currentAlarmDurationSec = prefs.getInt("alarmDurationSec", alarmDurationFallback);
-        if (currentAlarmDurationSec < 10) currentAlarmDurationSec = 30;
+        if (currentAlarmDurationSec < 5) currentAlarmDurationSec = 30;
         currentAlarmVolume = FocusAlarmAudio.clampVolumePercent(
             prefs.getInt("alarmVolume", alarmVolumeFallback)
         );
@@ -646,6 +675,7 @@ public class TesseraFocusService extends Service {
             .remove("timerActive")
             .remove("running")
             .remove("overtime")
+            .remove("overtimeSec")
             .remove("title")
             .remove("endsAt")
             .remove("remainingSec")
@@ -715,7 +745,11 @@ public class TesseraFocusService extends Service {
     }
 
     private Notification buildOngoingNotification(boolean running, String taskTitle, long endsAtEpochMs, int remainingSec, boolean isOvertime) {
-        return notifications().buildOngoingNotification(running, taskTitle, endsAtEpochMs, remainingSec, isOvertime);
+        return notifications().buildOngoingNotification(running, taskTitle, endsAtEpochMs, remainingSec, isOvertime, currentOvertimeSec);
+    }
+
+    private Notification buildOngoingNotification(boolean running, String taskTitle, long endsAtEpochMs, int remainingSec, boolean isOvertime, int overtimeSec) {
+        return notifications().buildOngoingNotification(running, taskTitle, endsAtEpochMs, remainingSec, isOvertime, overtimeSec);
     }
 
     private FocusBubbleController bubbleController;
@@ -753,7 +787,7 @@ public class TesseraFocusService extends Service {
             notifications().cancelAlertNotifications();
             sendAlarmDismissedBroadcast();
         }
-        if (!currentRunning && currentRemainingSec == 0) {
+        if (!currentRunning && currentRemainingSec == 0 && !currentOvertime) {
             timerActive = false;
             clearPersistedTimerState();
             cancelCompletionAlarm();

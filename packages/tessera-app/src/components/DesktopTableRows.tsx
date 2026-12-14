@@ -1,7 +1,7 @@
 import { Fragment } from "react";
-import type { ActiveFocusState, ClusterZone, TesseraItem, Workspace } from "@tessera/core";
-import { formatDueDateLabel, formatFocusDisplay, formatTimeAgo, getTimeBucketLabel } from "@tessera/core";
-import type { TaskStatus, VitalityState } from "@tessera/core";
+import type { ActiveFocusState, ClusterZone, TaskPriority, TaskStatus, TesseraItem, VitalityState, Workspace } from "@tessera/core";
+import { PRIORITY_FOLDERS, formatDueDateLabel, formatFocusDisplay, formatTimeAgo, getTimeBucketLabel } from "@tessera/core";
+import { useLocalDayKey } from "../hooks/useLocalDayKey";
 
 export interface TableGroup {
   label: string | null;
@@ -18,6 +18,7 @@ interface TaskRowsProps {
   onSelectItem: (id: string) => void;
   onUpdateItem: (id: string, patch: Partial<TesseraItem>) => void;
   onStartFocus: (id: string) => void;
+  onClearFilters?: () => void;
 }
 
 interface DesktopTableRowsProps extends TaskRowsProps {
@@ -25,7 +26,10 @@ interface DesktopTableRowsProps extends TaskRowsProps {
   clMap: Map<string, ClusterZone>;
 }
 
-export function DesktopTableRows({ grouped, empty, colSpan, isAllWs, wsMap, clMap, statusOptions, activeFocus, onSelectItem, onUpdateItem, onStartFocus }: DesktopTableRowsProps) {
+const PRIO_COLORS = new Map(PRIORITY_FOLDERS.map((p) => [p.key, p.color]));
+
+export function DesktopTableRows({ grouped, empty, colSpan, isAllWs, wsMap, clMap, statusOptions, activeFocus, onSelectItem, onUpdateItem, onStartFocus, onClearFilters }: DesktopTableRowsProps) {
+  useLocalDayKey();
   return <>
               {grouped.map((g, gIdx) => (
                 <Fragment key={g.label ?? `grp_${gIdx}`}>
@@ -44,6 +48,7 @@ export function DesktopTableRows({ grouped, empty, colSpan, isAllWs, wsMap, clMa
                     const excerpt = item.type === "checklist"
                       ? `${(item.items ?? []).filter((i) => i.done).length}/${(item.items ?? []).length} tasks done`
                       : item.body.replace(/\s+/g, " ").slice(0, 74);
+                    const prioColor = PRIO_COLORS.get(item.priority || "medium") ?? "var(--active)";
 
                     return (
                       <tr key={item.id} onClick={() => onSelectItem(item.id)}>
@@ -54,13 +59,27 @@ export function DesktopTableRows({ grouped, empty, colSpan, isAllWs, wsMap, clMa
                           </td>
                         )}
                         <td style={{ maxWidth: 320 }}>
-                          <div style={{ fontWeight: 600, marginBottom: 2 }}>{item.title || "Untitled"}</div>
+                          <div style={{ fontWeight: 600, marginBottom: 2, overflowWrap: "anywhere" }}>{item.title || "Untitled"}</div>
                           <div style={{ fontSize: "var(--text-meta)", color: "var(--text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                             {excerpt || `${item.type} · click to open`}
                           </div>
                         </td>
                         <td onClick={(e) => e.stopPropagation()}>
                           <select
+                            aria-label={`Priority for ${item.key}`}
+                            className="select-pill"
+                            style={{ color: prioColor, fontWeight: 700 }}
+                            value={item.priority || "medium"}
+                            onChange={(e) => onUpdateItem(item.id, { priority: e.target.value as TaskPriority })}
+                          >
+                            {PRIORITY_FOLDERS.map((p) => (
+                              <option key={p.key} value={p.key}>{p.code}</option>
+                            ))}
+                          </select>
+                        </td>
+                        <td onClick={(e) => e.stopPropagation()}>
+                          <select
+                            aria-label={`Status for ${item.key}`}
                             className="status-select"
                             data-s={item.status}
                             value={item.status}
@@ -73,6 +92,7 @@ export function DesktopTableRows({ grouped, empty, colSpan, isAllWs, wsMap, clMa
                         </td>
                         <td onClick={(e) => e.stopPropagation()}>
                           <select
+                            aria-label={`Vitality for ${item.key}`}
                             className="select-pill"
                             value={item.vitality}
                             onChange={(e) => onUpdateItem(item.id, { vitality: e.target.value as VitalityState })}
@@ -110,7 +130,12 @@ export function DesktopTableRows({ grouped, empty, colSpan, isAllWs, wsMap, clMa
                               <>
                                 <span className={`vitality-pill ${isOverdue ? "overdue-pill" : "active"}`}>
                                   {dueMeta.tone !== "none" ? dueMeta.label : getTimeBucketLabel(item.updatedAt || item.createdAt)}
-                                </span>{" "}
+                                </span>
+                                {item.carriedFromDate && item.status !== "done" && (
+                                  <span className="todo-carried-pill" style={{ marginLeft: 4 }} title={`Carried forward from ${item.carriedFromDate}`}>
+                                    ↻
+                                  </span>
+                                )}{" "}
                                 <span style={{ fontSize: "var(--text-micro)", color: "var(--text-muted)" }}>{formatTimeAgo(item.updatedAt)}</span>
                               </>
                             );
@@ -125,7 +150,12 @@ export function DesktopTableRows({ grouped, empty, colSpan, isAllWs, wsMap, clMa
               {empty && (
                 <tr>
                   <td colSpan={colSpan} style={{ textAlign: "center", padding: 28, color: "var(--text-muted)" }}>
-                    No notes match the current workspace or timeframe filter.
+                    <div>No notes match the current workspace or filter.</div>
+                    {onClearFilters && (
+                      <button type="button" className="pill-btn" style={{ marginTop: 10 }} onClick={onClearFilters}>
+                        Clear filters
+                      </button>
+                    )}
                   </td>
                 </tr>
               )}

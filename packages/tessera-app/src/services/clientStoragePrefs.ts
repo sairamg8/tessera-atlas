@@ -77,11 +77,17 @@ export function normalizePreferences(
   const validViews = new Set(["todos", "table", "board", "desk", "whiteboard", "constellation", "river", "settings"]);
   const view = parsed?.view && validViews.has(parsed.view) ? parsed.view : defaults.view;
   let unifiedTheme = parsed?.theme;
+  let unifiedShowFocusAct = parsed?.showTableFocusActivity;
+  let unifiedCarryForward = parsed?.autoCarryForwardTodos;
   try {
     const atlasTheme = localStorage.getItem("tessera_atlas_theme_v1");
     if (atlasTheme === "obsidian" || atlasTheme === "warm") {
       unifiedTheme = atlasTheme;
     }
+    const showActRaw = localStorage.getItem("tessera_show_table_focus_activity_v1");
+    if (showActRaw !== null) unifiedShowFocusAct = showActRaw !== "false";
+    const carryRaw = localStorage.getItem("tessera_auto_carry_todos_v1");
+    if (carryRaw !== null) unifiedCarryForward = carryRaw !== "false";
   } catch {
     // Ignore
   }
@@ -94,6 +100,8 @@ export function normalizePreferences(
     ...(parsed ?? {}),
     selectedDateIso,
     theme: unifiedTheme === "obsidian" ? "obsidian" : "warm",
+    ...(unifiedShowFocusAct !== undefined ? { showTableFocusActivity: unifiedShowFocusAct } : {}),
+    ...(unifiedCarryForward !== undefined ? { autoCarryForwardTodos: unifiedCarryForward } : {}),
     view,
     uiDensity,
     docFontSize,
@@ -109,7 +117,7 @@ export function loadPreferences(): AppPreferences {
   } catch {
     // Use defaults
   }
-  return defaultPreferences();
+  return normalizePreferences(null);
 }
 
 export async function loadPreferencesFromIdb(): Promise<{ prefs: AppPreferences; updatedAt: number } | null> {

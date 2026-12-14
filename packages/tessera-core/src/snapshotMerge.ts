@@ -89,8 +89,9 @@ export function mergeWhiteboardsSafely(
 
 export function dedupeTaskKeys(
   items: TesseraItem[],
-  whiteboards: WhiteboardDoc[]
-): { items: TesseraItem[]; whiteboards: WhiteboardDoc[] } {
+  whiteboards: WhiteboardDoc[],
+  sessions: TesseraSnapshot["sessions"] = []
+): { items: TesseraItem[]; whiteboards: WhiteboardDoc[]; sessions: TesseraSnapshot["sessions"] } {
   const keyPattern = /^TES-(\d+)$/;
   let maxKeyNum = 0;
   for (const it of items) {
@@ -122,7 +123,7 @@ export function dedupeTaskKeys(
   }
 
   if (renamedKeyById.size === 0) {
-    return { items, whiteboards };
+    return { items, whiteboards, sessions };
   }
 
   return {
@@ -131,6 +132,10 @@ export function dedupeTaskKeys(
       if (!wb.taskId) return wb;
       const newKey = renamedKeyById.get(wb.taskId);
       return newKey ? { ...wb, taskKey: newKey } : wb;
+    }),
+    sessions: sessions.map((s) => {
+      const newKey = renamedKeyById.get(s.itemId);
+      return newKey ? { ...s, itemKey: newKey } : s;
     })
   };
 }
@@ -144,10 +149,10 @@ export function mergeSnapshots3Way(
   remote: TesseraSnapshot,
   policy: ConflictPolicy = "auto"
 ): { merged: TesseraSnapshot; conflicts: SyncConflict[]; stats: SyncDirectionStats } {
-  const sessions = mergeByLww(local.sessions, remote.sessions);
-  const { items: rawItems, conflicts, stats } = mergeItems3Way(base?.items ?? [], local.items, remote.items, policy, sessions);
+  const rawSessions = mergeByLww(local.sessions, remote.sessions);
+  const { items: rawItems, conflicts, stats } = mergeItems3Way(base?.items ?? [], local.items, remote.items, policy, rawSessions);
   const rawWhiteboards = mergeWhiteboardsSafely(local.whiteboards, remote.whiteboards);
-  const { items, whiteboards } = dedupeTaskKeys(rawItems, rawWhiteboards);
+  const { items, whiteboards, sessions } = dedupeTaskKeys(rawItems, rawWhiteboards, rawSessions);
 
   countDirectionalDiffs(local.workspaces, remote.workspaces, stats);
   countDirectionalDiffs(local.clusters, remote.clusters, stats);

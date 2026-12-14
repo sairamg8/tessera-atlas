@@ -3,6 +3,7 @@ import type { ActiveFocusState, TesseraItem, TesseraSnapshot, Tether, ToneSettin
 import {
   computeActiveElapsedMs,
   createActiveFocus,
+  enterOvertime,
   extendActiveFocus,
   finalizeFocusSession,
   formatFocusDisplay,
@@ -11,6 +12,7 @@ import {
   updateActiveFocusDuration
 } from "@tessera/core";
 import { AudioEngine } from "../services/audio";
+import { requestWebNotificationPermissionOnce } from "../services/webNotifications";
 import { createLocalId } from "../services/createLocalId";
 import { checkAndroidNotificationPermission, checkAndroidOverlayPermission, isAndroidFloatingBubbleEnabled, isAndroidNative, requestAndroidNotificationPermission, requestAndroidOverlayPermission } from "../services/storage";
 import type { DialogConfig, DialogResult } from "../components/modalTypes";
@@ -49,7 +51,7 @@ export function useFocusActions({
     async (itemOrId: string | TesseraItem) => {
       let target =
         typeof itemOrId === "string"
-          ? snapshot.items.find((i) => i.id === itemOrId && !i.deletedAt)
+          ? snapshotRef.current.items.find((i) => i.id === itemOrId && !i.deletedAt)
           : itemOrId;
       if (!target) return;
       const requestedTarget = target;
@@ -60,19 +62,23 @@ export function useFocusActions({
         if (!curFocus.running && requestedTarget.status !== "inprogress") {
           applyItemUpdateWithWip(requestedTarget.id, { status: "inprogress" });
         }
-        setActiveFocus((cur) => (cur ? { ...toggleFocusPause(cur, now), deviceId } : cur));
+        const isTimeUp = !curFocus.running && curFocus.completedSoundPlayed && curFocus.remainingSec === 0 && !curFocus.isOvertime;
+        setActiveFocus((cur) => (cur ? { ...(isTimeUp ? enterOvertime(cur, now) : toggleFocusPause(cur, now)), deviceId } : cur));
         AudioEngine.playPop(curFocus.running ? 420 : 600, 0.05);
         return;
       }
 
       if (curFocus && curFocus.itemId !== requestedTarget.id) {
-        const curItem = snapshot.items.find((i) => i.id === curFocus.itemId && !i.deletedAt);
+        const curItem = snapshotRef.current.items.find((i) => i.id === curFocus.itemId && !i.deletedAt);
         if (curItem) {
+          const isTimeUp = !curFocus.running && curFocus.completedSoundPlayed && curFocus.remainingSec === 0 && !curFocus.isOvertime;
           const res = await askDialog({
             title: "Switch Active Focus?",
             message: curFocus.running
               ? `Currently focusing on "${curItem.title}" (${formatFocusDisplay(curFocus)}). Put "${curItem.key}" On Hold and start "${requestedTarget.title}"?`
-              : `Focus on "${curItem.title}" is paused. Switch to "${requestedTarget.title}"?`,
+              : isTimeUp
+                ? `Time is up on "${curItem.title}". Log & hold "${curItem.key}" and start "${requestedTarget.title}"?`
+                : `Focus on "${curItem.title}" is paused. Switch to "${requestedTarget.title}"?`,
             confirmText: curFocus.running ? "Hold & Switch" : "Switch Focus",
             cancelText: "Keep Current"
           });
@@ -125,21 +131,31 @@ export function useFocusActions({
       setActiveFocus(createActiveFocus(target, Date.now(), deviceId));
       AudioEngine.playPop(620, 0.07);
       showToast(`Focusing on ${target.key}: ${target.title}`);
+      requestWebNotificationPermissionOnce();
       if (isAndroidNative()) {
-        void checkAndroidNotificationPermission().then((notificationsGranted) => {
-          if (!notificationsGranted) {
-            showToast("Allow Focus Notifications to receive timer completion alerts");
-            void requestAndroidNotificationPermission();
-            return;
-          }
-          if (!isAndroidFloatingBubbleEnabled()) return;
-          void checkAndroidOverlayPermission().then((overlayGranted) => {
-            if (!overlayGranted) {
-              showToast("Enable 'Display over other apps' for the floating timer bubble");
-              void requestAndroidOverlayPermission();
+        let alreadyPrompted = false;
+        try {
+          alreadyPrompted = localStorage.getItem("tessera_android_perm_prompted_v1") === "1";
+          if (!alreadyPrompted) localStorage.setItem("tessera_android_perm_prompted_v1", "1");
+        } catch {
+          alreadyPrompted = true;
+        }
+        if (!alreadyPrompted) {
+          void checkAndroidNotificationPermission().then((notificationsGranted) => {
+            if (!notificationsGranted) {
+              showToast("Allow Focus Notifications to receive timer completion alerts");
+              void requestAndroidNotificationPermission();
+              return;
             }
+            if (!isAndroidFloatingBubbleEnabled()) return;
+            void checkAndroidOverlayPermission().then((overlayGranted) => {
+              if (!overlayGranted) {
+                showToast("Enable 'Display over other apps' for the floating timer bubble");
+                void requestAndroidOverlayPermission();
+              }
+            });
           });
-        });
+        }
       }
     },
     [snapshot.items, snapshotRef, askDialog, applyItemUpdateWithWip, showToast, singleWipMode, deviceId]
@@ -161,13 +177,17 @@ export function useFocusActions({
     if (!cur) return;
     const now = Date.now();
     const item = snapshotRef.current.items.find((i) => i.id === cur.itemId && !i.deletedAt);
+    if (!item) {
+      setActiveFocus(null);
+      return;
+    }
     const elapsedMin = Math.max(1, Math.round(computeActiveElapsedMs(cur, now) / 60_000));
     const completingFromAlarmWait = !cur.running && cur.completedSoundPlayed && cur.remainingSec === 0 && !cur.isOvertime;
     applyItemUpdateWithWip(cur.itemId, { status: "done" });
     if (!completingFromAlarmWait) {
       AudioEngine.playCompletionTone(toneSettings);
     }
-    if (item && onFocusFinished) {
+    if (onFocusFinished) {
       onFocusFinished(item.key, item.title, elapsedMin);
     }
   };
@@ -214,7 +234,7 @@ export function useFocusActions({
     const cur = activeFocusRef.current;
     if (!cur) return;
     const now = Date.now();
-    const item = snapshotRef.current.items.find((i) => i.id === cur.itemId);
+    const item = snapshotRef.current.items.find((i) => i.id === cur.itemId && !i.deletedAt);
     const elapsedSec = Math.floor(computeActiveElapsedMs(cur, now) / 1000);
     if (item && elapsedSec >= 15) {
       const session = finalizeFocusSession(cur, item, false, now);
@@ -342,9 +362,10 @@ export function useFocusActions({
   const handleContinueOvertime = () => {
     const cur = activeFocusRef.current;
     if (!cur) return;
-    setActiveFocus((current) => (current && !current.running ? { ...toggleFocusPause(current, Date.now()), deviceId } : current));
+    const now = Date.now();
+    setActiveFocus((current) => (current ? { ...enterOvertime(current, now), deviceId } : current));
     AudioEngine.playPop(620, 0.06);
-    showToast("Continuing in Overtime (+MM:SS OT)");
+    showToast("Continuing in Overtime");
   };
 
   const handleLogAndHoldFocus = () => {

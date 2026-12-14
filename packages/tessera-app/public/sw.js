@@ -1,5 +1,5 @@
-const CACHE_NAME = "tessera-flow-v1";
-const PRECACHE_URLS = ["/", "/index.html", "/manifest.webmanifest", "/icon.svg"];
+const CACHE_NAME = "tessera-flow-v2";
+const PRECACHE_URLS = ["/", "/index.html", "/manifest.webmanifest", "/icon.svg", "/icon-192.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

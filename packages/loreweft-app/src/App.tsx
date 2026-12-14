@@ -276,9 +276,9 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
     }
   }, [typography, osFontScale]);
 
-  // Listen for Atlas cross-app note navigation events
+  // Listen for Atlas cross-app note navigation & mobile shell header triggers
   useEffect(() => {
-    return atlasBus.on("focus-loreweft-note", (detail) => {
+    const offFocus = atlasBus.on("focus-loreweft-note", (detail) => {
       if (!detail?.noteId) return;
       const store = useVaultStore.getState();
       const target = store.notes.find((n) => !n.trashedAt && n.id === detail.noteId);
@@ -286,6 +286,23 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
         store.setActiveNote(target.id, true);
       }
     });
+    const offPalette = atlasBus.on("open-command-palette", (detail) => {
+      if (!detail?.mode || detail.mode === "knowledge") {
+        setPaletteOpen((v) => !v);
+      }
+    });
+    const offSidebar = atlasBus.on("toggle-wiki-sidebar", () => {
+      useVaultStore.getState().toggleSidebar();
+    });
+    const offInspector = atlasBus.on("open-wiki-inspector", () => {
+      useVaultStore.getState().toggleInspector();
+    });
+    return () => {
+      offFocus();
+      offPalette();
+      offSidebar();
+      offInspector();
+    };
   }, []);
 
   // Android Predictive Back Stack:

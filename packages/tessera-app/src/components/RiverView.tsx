@@ -154,6 +154,11 @@ export function RiverView({
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, fontSize: "var(--text-micro)", flexWrap: "wrap" }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                         <span className="key-badge">{s.itemKey}</span>
+                        {!canOpen && (
+                          <span className="key-badge" title="Task was deleted; focus history is preserved">
+                            Task deleted
+                          </span>
+                        )}
                         {isFlow && (
                           <span className="river-flow-pill" title="Part of a consecutive deep flow block">
                             <Flame size={11} /> Flow
@@ -164,7 +169,7 @@ export function RiverView({
                     </div>
                     <div style={{ fontWeight: 600, fontSize: "var(--fs-secondary)" }}>{s.itemTitle}</div>
                     <div style={{ fontSize: "var(--text-meta)", fontVariantNumeric: "tabular-nums", color: "var(--text-secondary)" }}>
-                      {s.actualMinutes}m actual / {s.plannedMinutes}m planned · {s.interruptions.length} pauses · {formatTimeAgo(s.endTime)}
+                      {s.actualMinutes}m actual / {s.plannedMinutes}m planned · {s.interruptions.length} {s.interruptions.length === 1 ? "pause" : "pauses"} · {formatTimeAgo(s.endTime)}
                     </div>
                   </div>
                 );
@@ -218,11 +223,17 @@ export function RiverView({
         {items.length === 0 && (
           <div className="river-intel-card" style={{ textAlign: "center", padding: "22px 18px", color: "var(--text-secondary)" }}>
             <div style={{ fontWeight: 600, marginBottom: 4 }}>
-              {activeDateIso ? `No tasks or notes matched ${activeDateIso}` : "No tasks or notes in this workspace yet"}
+              {activeDateIso
+                ? scopedSessions.length > 0
+                  ? `No active tasks matched ${activeDateIso}`
+                  : `No tasks or notes matched ${activeDateIso}`
+                : "No active tasks or notes in this workspace yet"}
             </div>
             <div style={{ fontSize: "var(--text-meta)", color: "var(--text-muted)", marginBottom: activeDateIso && onSelectDate ? 12 : 0 }}>
               {activeDateIso
-                ? "No items were due, updated, or focused on this calendar date."
+                ? scopedSessions.length > 0
+                  ? "Historical focus sessions on this date are shown above (including any deleted tasks)."
+                  : "No items were due, updated, or focused on this calendar date."
                 : "Create a task or log a focus session to watch your Temporal River evolve."}
             </div>
             {activeDateIso && onSelectDate && (

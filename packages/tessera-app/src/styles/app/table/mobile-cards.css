@@ -90,8 +90,32 @@
   from { stroke-dashoffset: 24; }
   to { stroke-dashoffset: 0; }
 }
+.mobile-status-check.is-checked .mobile-check-path,
 .mobile-complete-btn.is-checked .mobile-check-path {
   animation: androidCheckDraw 180ms var(--ease-fast-spatial) forwards;
+}
+
+.table-prio-chips {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.table-prio-chip {
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-1);
+  color: var(--text-secondary);
+  border-radius: 999px;
+  padding: 2px 8px;
+  min-height: 26px !important;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.table-prio-chip.is-active {
+  border-color: var(--prio-color, var(--accent-primary));
+  background: color-mix(in srgb, var(--prio-color, var(--accent-primary)) 15%, transparent);
+  color: var(--prio-color, var(--accent-primary));
 }
 
 .mobile-quick-add {

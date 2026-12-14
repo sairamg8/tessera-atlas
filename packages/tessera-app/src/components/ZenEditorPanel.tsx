@@ -9,6 +9,7 @@ interface ZenEditorPanelProps {
   item: TesseraItem | null;
   zenTarget: { item: TesseraItem; isNew: boolean; openToken?: number } | null;
   snapshot: TesseraSnapshot;
+  snapshotRef: MutableRefObject<TesseraSnapshot>;
   mediaSettings?: MediaSettings;
   autoStartNewTasks: boolean;
   hasActiveFocus: boolean;
@@ -22,7 +23,7 @@ interface ZenEditorPanelProps {
   setBoardWizardPreset: Dispatch<SetStateAction<{ wsId?: string; taskId?: string | null; taskKey?: string | null; defaultTitle?: string } | null>>;
   setBoardWizardOpen: Dispatch<SetStateAction<boolean>>;
   setPreviewAttachment: Dispatch<SetStateAction<Attachment | null>>;
-  handleSaveZenDraft: (draft: TesseraItem, isNew: boolean, options?: { closeAfter?: boolean; autoStart?: boolean; skipAutoStart?: boolean; baseItem?: TesseraItem | null }) => TesseraItem | null;
+  handleSaveZenDraft: (draft: TesseraItem, isNew: boolean, options?: { closeAfter?: boolean; autoStart?: boolean; skipAutoStart?: boolean; baseItem?: TesseraItem | null; hasExplicitTitle?: boolean }) => TesseraItem | null;
   duplicateDraftInZen: (draft: TesseraItem) => void;
   recoverDeletedDraft: (draft: TesseraItem) => TesseraItem | null;
   attemptCloseZen: () => Promise<boolean>;
@@ -35,7 +36,7 @@ interface ZenEditorPanelProps {
 }
 
 export function ZenEditorPanel({
-  item, zenTarget, snapshot, mediaSettings, autoStartNewTasks, hasActiveFocus, saveSignal, zenDirtyRef, activeFocusRef,
+  item, zenTarget, snapshot, snapshotRef, mediaSettings, autoStartNewTasks, hasActiveFocus, saveSignal, zenDirtyRef, activeFocusRef,
   setActiveFocus, setSnapshot, setZenTarget, setPrefs, setBoardWizardPreset,
   setBoardWizardOpen, setPreviewAttachment, handleSaveZenDraft, duplicateDraftInZen,
   recoverDeletedDraft, attemptCloseZen,
@@ -70,18 +71,25 @@ export function ZenEditorPanel({
               setZenTarget(null);
               return;
             }
-            const target = snapshot.items.find((i) => i.id === id);
+            const initialTarget = snapshotRef.current.items.find((i) => i.id === id && !i.deletedAt);
             const res = await askDialog({
               title: "Delete Note?",
-              message: `Delete "${target?.title || "this item"}"?`,
+              message: `Delete "${initialTarget?.title || "this item"}"? Focus activity history for this task will be preserved.`,
               confirmText: "Delete",
               danger: true
             });
             if (!res) return;
+            const latestItems = snapshotRef.current.items;
+            const target = latestItems.find((i) => i.id === id && !i.deletedAt);
+            if (!target) {
+              zenDirtyRef.current = false;
+              setZenTarget(null);
+              return;
+            }
             const focused = activeFocusRef.current?.itemId === id ? activeFocusRef.current : null;
             const now = Date.now();
             const elapsedSec = focused ? Math.floor(computeActiveElapsedMs(focused, now) / 1000) : 0;
-            const session = target && focused && elapsedSec >= 15 ? finalizeFocusSession(focused, target, false, now) : null;
+            const session = focused && elapsedSec >= 15 ? finalizeFocusSession(focused, target, false, now) : null;
             if (focused) setActiveFocus(null);
             setSnapshot((prev) => ({
               ...prev,
@@ -97,12 +105,12 @@ export function ZenEditorPanel({
                 b.taskId === id ? { ...b, taskId: null, taskKey: null, updatedAt: now } : b
               )
             }));
-            if (isAndroidNative() && target?.attachments?.length) {
+            if (isAndroidNative() && target.attachments?.length) {
               const seenPaths = new Set<string>();
               for (const att of target.attachments) {
                 if (!att.localPath || seenPaths.has(att.localPath)) continue;
                 seenPaths.add(att.localPath);
-                const usedElsewhere = snapshot.items.some(
+                const usedElsewhere = latestItems.some(
                   (other) =>
                     other.id !== id &&
                     !other.deletedAt &&
@@ -115,7 +123,11 @@ export function ZenEditorPanel({
             }
             zenDirtyRef.current = false;
             setZenTarget(null);
-            showToast("Item deleted (tombstone synced)");
+            showToast(
+              session
+                ? `Item deleted · +${session.actualMinutes}m logged to Focus Activity`
+                : "Item deleted (focus history kept)"
+            );
           }}
           onCreateTether={handleCreateTether}
           onEditTether={(tether) => void handleEditTether(tether)}

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ActiveBreakState, ActiveFocusState, ToneSettings } from "@tessera/core";
 import { createBreakTimer, extendBreakTimer, tickBreakTimer, toggleBreakPause } from "@tessera/core";
 import { AudioEngine } from "../services/audio";
+import { showWebFocusNotification } from "../services/webNotifications";
 import {
   isAndroidNative,
   isDesktopNative,
@@ -149,13 +150,22 @@ export function useBreakTimer(
     }
   }, [hasActiveFocus]);
 
-  // Wall-clock 1s tick while break is running
+  // Wall-clock 1s tick while break is running (plus visibility catch-up)
   useEffect(() => {
     if (!activeBreak?.running) return;
-    const id = window.setInterval(() => {
+    const tickNow = () => {
       setActiveBreak((cur) => (cur && cur.running ? tickBreakTimer(cur, Date.now()).next : cur));
-    }, 1000);
-    return () => window.clearInterval(id);
+    };
+    tickNow();
+    const id = window.setInterval(tickNow, 1000);
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") tickNow();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, [activeBreak?.running]);
 
   // Fire completion sound & notification once on 00:00
@@ -173,7 +183,12 @@ export function useBreakTimer(
       const msg = "Break complete — ready for your next focus block";
       showToast(msg);
       if (!isDesktopNative()) {
-        sendDesktopNotification("Tessera Flow — Break Complete", msg);
+        sendDesktopNotification("Tessera Atlas — Break Complete", msg);
+        showWebFocusNotification({
+          title: "Tessera Atlas — Break Complete",
+          body: msg,
+          tag: "tessera-break-complete"
+        });
       }
     } else if (!activeBreak.completed) {
       completedBeepedRef.current = false;

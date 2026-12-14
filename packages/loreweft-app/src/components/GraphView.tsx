@@ -433,6 +433,9 @@ export function GraphView() {
             position: "absolute",
             top: 14,
             left: 14,
+            right: 14,
+            maxWidth: "calc(100% - 28px)",
+            width: "fit-content",
             padding: "6px 12px",
             borderRadius: 9,
             background: "var(--bg-elevated)",
@@ -443,7 +446,7 @@ export function GraphView() {
             pointerEvents: "none",
           }}
         >
-          Knowledge Graph · Drag background or pinch to zoom · Drag nodes · Tap to open note
+          Pinch/drag to zoom · Tap node to open
         </div>
       )}
     </div>

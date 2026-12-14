@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   ActiveFocusState,
   Attachment,
@@ -44,7 +44,12 @@ export function useAppState() {
   const [snapshot, setRawSnapshot] = useState<TesseraSnapshot>(() => loadSnapshot());
   const [syncState, setSyncState] = useState<PersistedSyncState>(() => loadSyncState());
   const [prefs, setPrefs] = useState(() => loadPreferences());
-  const [activeFocus, setActiveFocus] = useState<ActiveFocusState | null>(() => loadActiveFocus());
+  const [activeFocus, setActiveFocus] = useState<ActiveFocusState | null>(() => {
+    const loaded = loadActiveFocus();
+    if (!loaded) return null;
+    const loadedSnap = loadSnapshot();
+    return loadedSnap.items.some((it) => it.id === loaded.itemId && !it.deletedAt) ? loaded : null;
+  });
   const [driveMeta, setDriveMeta] = useState<DriveSyncMeta>(() => loadDriveMeta());
   const [ambientPlaying, setAmbientPlaying] = useState(false);
 
@@ -82,10 +87,14 @@ export function useAppState() {
   snapshotRef.current = snapshot;
   const [pendingConflicts, setPendingConflicts] = useState<SyncConflict[]>([]);
 
-  // All user-initiated snapshot mutations bump localSeq deterministically
+  // All user-initiated snapshot mutations bump localSeq deterministically (skipping no-op updaters)
   const setSnapshot = useCallback((updater: Parameters<typeof setRawSnapshot>[0]) => {
-    setSyncState((s) => ({ ...s, localSeq: s.localSeq + 1 }));
-    setRawSnapshot(updater);
+    setRawSnapshot((prev) => {
+      const next = typeof updater === "function" ? updater(prev) : updater;
+      if (next === prev) return prev;
+      setSyncState((s) => ({ ...s, localSeq: s.localSeq + 1 }));
+      return next;
+    });
   }, []);
   const [previewAttachment, setPreviewAttachment] = useState<Attachment | null>(null);
   const [boardWizardPreset, setBoardWizardPreset] = useState<{
@@ -146,6 +155,19 @@ export function useAppState() {
     dialogResolverRef.current = null;
   }, []);
 
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = null;
+      }
+      if (dialogResolverRef.current) {
+        dialogResolverRef.current(null);
+        dialogResolverRef.current = null;
+      }
+    };
+  }, []);
 
   return {
     snapshot, setRawSnapshot, syncState, setSyncState, prefs, setPrefs,

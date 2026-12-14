@@ -21,6 +21,7 @@ import type { DialogConfig, DialogResult } from "./modalTypes";
 interface AppChromeProps {
   prefs: AppPreferences;
   setPrefs: Dispatch<SetStateAction<AppPreferences>>;
+  androidUi?: boolean;
   workspaces: Workspace[];
   items: TesseraItem[];
   filteredCount: number;
@@ -40,6 +41,7 @@ interface AppChromeProps {
 export function AppChrome({
   prefs,
   setPrefs,
+  androidUi = false,
   workspaces,
   items,
   filteredCount,
@@ -51,6 +53,9 @@ export function AppChrome({
 }: AppChromeProps) {
   const dayKey = useLocalDayKey();
   const activeDateIso = normalizeIsoDate(prefs.selectedDateIso, dayKey);
+  const hideAndroidStrip =
+    androidUi && (prefs.view === "settings" || prefs.view === "river" || prefs.view === "whiteboard");
+  if (hideAndroidStrip) return null;
   const lenses: Array<{ key: ViewLens; label: string; icon: ReactNode }> = [
     { key: "todos", label: "Todos", icon: <CheckSquare size={14} /> },
     { key: "table", label: "Table", icon: <Table2 size={14} /> },

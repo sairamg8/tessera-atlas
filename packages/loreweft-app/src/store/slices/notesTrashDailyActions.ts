@@ -175,7 +175,13 @@ export function createNotesTrashDailyActions(
     openDailyNote: () => {
       const today = formatLocalDate();
       const state = get();
-      const rollovers = computePendingCarryForwards(state.notes, today);
+      let autoCarry = true;
+      try {
+        autoCarry = localStorage.getItem("tessera_auto_carry_todos_v1") !== "false";
+      } catch {
+        // Ignore storage read errors
+      }
+      const rollovers = autoCarry ? computePendingCarryForwards(state.notes, today) : [];
       const existing = state.notes.find(
         (n) =>
           !n.trashedAt &&

@@ -100,6 +100,7 @@ export async function syncAndroidFocusNotification(
       alarmPreset,
       overtimeNudge15m,
       isOvertime: focus.isOvertime,
+      overtimeSec: focus.overtimeSec,
     });
     return true;
   } catch {

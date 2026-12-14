@@ -20,12 +20,13 @@ export function GlobalFocusActivityModal({
   );
 
   useEffect(() => {
+    if (!open) return;
     const sync = () => {
       setSnap(atlasBus.getTesseraState<TesseraSnapshot>()?.snapshot ?? null);
     };
     sync();
     return atlasBus.on("tessera-state-updated", sync);
-  }, []);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -76,6 +77,7 @@ export function GlobalFocusActivityModal({
           <FocusHeatmapCard
             sessions={sessions}
             liveItemIds={liveItemIds}
+            showTasksBelowNote={false}
             onSelectItem={(itemId) => {
               onClose();
               onSelectTask(itemId);

@@ -15,9 +15,10 @@ interface TablePanelProps {
   workspaceClusters: ClusterZone[];
   boardTabs: BoardTab[];
   activeFocus: ActiveFocusState | null;
+  androidUi?: boolean;
   askDialog: (config: DialogConfig) => Promise<DialogResult | null>;
   commitNewItem: (partial: ItemDraftInput, opts?: CommitNewItemOptions) => TesseraItem;
-  showToast: (message: string) => void;
+  showToast: (message: string, opts?: { durationMs?: number; actionLabel?: string; onAction?: () => void }) => void;
   openNewDraftInZen: (partial?: Partial<ItemDraftInput>) => Promise<void>;
   applyItemUpdateWithWip: (id: string, patch: Partial<TesseraItem>) => void;
   openItemInZen: (id: string) => Promise<void>;
@@ -26,7 +27,7 @@ interface TablePanelProps {
 }
 
 export function TablePanel({
-  prefs, setPrefs, snapshot, filteredItems, workspaceSessions, overdueItems, workspaceClusters, boardTabs, activeFocus,
+  prefs, setPrefs, snapshot, filteredItems, workspaceSessions, overdueItems, workspaceClusters, boardTabs, activeFocus, androidUi = false,
   askDialog, commitNewItem, showToast, openNewDraftInZen, applyItemUpdateWithWip,
   openItemInZen, handleStartFocus, handleRollOverOverdue
 }: TablePanelProps) {
@@ -53,6 +54,7 @@ export function TablePanel({
             activeFocus={activeFocus}
             autoStartNewTasks={prefs.autoStartNewTasks !== false}
             showFocusActivity={prefs.showTableFocusActivity !== false}
+            androidUi={androidUi}
             pageSize={prefs.tablePageSize}
             onChangePageSize={(next) => setPrefs((p) => ({ ...p, tablePageSize: next }))}
             onRequestCustomPageSize={async () => {
@@ -73,9 +75,11 @@ export function TablePanel({
               }
             }}
             onCreateInline={(payload, opts) => {
-              commitNewItem(payload, opts);
-              showToast("Added row to Table");
+              const created = commitNewItem(payload, opts);
+              showToast(`Added ${created.key}`);
+              return created;
             }}
+            onShowToast={showToast}
             onOpenModalCreate={() => void openNewDraftInZen({ status: "todo", vitality: "spark" })}
             onUpdateItem={applyItemUpdateWithWip}
             onSelectItem={(id) => void openItemInZen(id)}

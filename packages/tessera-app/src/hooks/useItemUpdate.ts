@@ -1,7 +1,7 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import { useCallback } from "react";
 import type { ActiveFocusState, AppPreferences, TesseraItem, TesseraSnapshot, TaskStatus } from "@tessera/core";
-import { computeActiveElapsedMs, finalizeFocusSession, pauseActiveFocus, updateActiveFocusDuration } from "@tessera/core";
+import { computeActiveElapsedMs, finalizeFocusSession, pauseActiveFocus, resolveDueDatePatch, toLocalIsoDate, updateActiveFocusDuration } from "@tessera/core";
 import type { ShowToastOptions } from "./useAppState";
 
 interface ItemUpdateDependencies {
@@ -57,6 +57,14 @@ export function useItemUpdate({ prefs, snapshotRef, activeFocusRef, setActiveFoc
         setActiveFocus((cur) => (cur ? pauseActiveFocus(cur, now) : cur));
       }
 
+      const resolvedPatch: Partial<TesseraItem> =
+        patch.dueDate !== undefined
+          ? {
+              ...patch,
+              ...resolveDueDatePatch(existingItem, patch.dueDate, toLocalIsoDate(now))
+            }
+          : patch;
+
       setSnapshot((prev) => ({
         ...prev,
         updatedAt: now,
@@ -65,7 +73,7 @@ export function useItemUpdate({ prefs, snapshotRef, activeFocusRef, setActiveFoc
           if (it.id === id) {
             return {
               ...it,
-              ...patch,
+              ...resolvedPatch,
               loggedMin: it.loggedMin + extraLoggedMin,
               updatedAt: now
             };
@@ -102,7 +110,11 @@ export function useItemUpdate({ prefs, snapshotRef, activeFocusRef, setActiveFoc
             setSnapshot((prev) => ({
               ...prev,
               updatedAt: undoAt,
-              sessions: createdSessionId ? prev.sessions.filter((s) => s.id !== createdSessionId) : prev.sessions,
+              sessions: createdSessionId
+                ? prev.sessions.map((s) =>
+                    s.id === createdSessionId ? { ...s, deletedAt: undoAt, updatedAt: undoAt } : s
+                  )
+                : prev.sessions,
               items: prev.items.map((it) => {
                 if (it.id === id) {
                   return {

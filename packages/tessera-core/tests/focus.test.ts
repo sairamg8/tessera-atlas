@@ -4,6 +4,7 @@ import {
   computeFocusQualityScore,
   createActiveFocus,
   createInitialSnapshot,
+  enterOvertime,
   extendActiveFocus,
   finalizeFocusSession,
   formatClock,
@@ -148,4 +149,26 @@ test("focus helpers guard against NaN, Infinity, and negative loggedMin", () => 
 
   const extended = extendActiveFocus(created, Number.NaN, 1_000_000);
   assert.equal(extended.plannedSec, 35 * 60);
+});
+
+test("enterOvertime transitions cleanly from time-up and toggleFocusPause does not prematurely enter OT", () => {
+  const start = 1_000_000;
+  const snap = createInitialSnapshot(start);
+  const item = { ...snap.items[0]!, estimatedMin: 1, loggedMin: 0 };
+  const started = createActiveFocus(item, start);
+  const atTarget = tickActiveFocus(started, start + 60_000).next;
+  assert.equal(atTarget.running, false);
+  assert.equal(atTarget.isOvertime, false);
+  assert.equal(atTarget.completedSoundPlayed, true);
+
+  const ot = enterOvertime(atTarget, start + 90_000);
+  assert.equal(ot.running, true);
+  assert.equal(ot.isOvertime, true);
+  assert.equal(ot.overtimeSec, 0);
+  assert.equal(ot.interruptions.length, 0);
+
+  const pausedInOt = toggleFocusPause(ot, start + 105_000);
+  assert.equal(pausedInOt.running, false);
+  assert.equal(pausedInOt.isOvertime, true);
+  assert.equal(pausedInOt.overtimeSec, 15);
 });

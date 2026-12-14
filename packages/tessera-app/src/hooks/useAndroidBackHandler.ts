@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { atlasBus } from "@atlas/shared";
-import type { Attachment, SyncConflict, TesseraItem } from "@tessera/core";
+import type { Attachment, SyncConflict, TesseraItem, ViewLens } from "@tessera/core";
 import type { DialogConfig, DialogResult } from "../components/modalTypes";
 
 interface AndroidBackDependencies {
@@ -26,6 +26,8 @@ interface AndroidBackDependencies {
   setMoreSheetOpen: (open: boolean) => void;
   zenTarget: { item: TesseraItem; isNew: boolean } | null;
   attemptCloseZen: () => Promise<boolean>;
+  activeView?: ViewLens;
+  onReturnToTodos?: () => void;
 }
 
 export function useAndroidBackHandler({
@@ -34,7 +36,8 @@ export function useAndroidBackHandler({
   tonesOpen, setTonesOpen, syncOpen, setSyncOpen, cmdOpen, setCmdOpen,
   focusSheetOpen, setFocusSheetOpen, focusCompleteOpen = false, onDismissFocusComplete,
   moreSheetOpen, setMoreSheetOpen,
-  zenTarget, attemptCloseZen
+  zenTarget, attemptCloseZen,
+  activeView, onReturnToTodos
 }: AndroidBackDependencies) {
   useEffect(() => {
     return atlasBus.registerTesseraActions({
@@ -83,6 +86,15 @@ export function useAndroidBackHandler({
           void attemptCloseZen();
           return true;
         }
+        if (typeof document !== "undefined" && document.querySelector(".popover-menu")) {
+          window.dispatchEvent(new Event("tessera:close-popovers"));
+          document.body.click();
+          return true;
+        }
+        if (activeView && activeView !== "todos" && onReturnToTodos) {
+          onReturnToTodos();
+          return true;
+        }
         return false;
       }
     });
@@ -102,7 +114,9 @@ export function useAndroidBackHandler({
     moreSheetOpen,
     setMoreSheetOpen,
     zenTarget,
-    attemptCloseZen
+    attemptCloseZen,
+    activeView,
+    onReturnToTodos
   ]);
 
 }

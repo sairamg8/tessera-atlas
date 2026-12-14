@@ -12,7 +12,7 @@ import type {
   TesseraSnapshot,
   VitalityState
 } from "@tessera/core";
-import { ALL_WORKSPACES_ID, createActiveFocus, pauseActiveFocus, toLocalIsoDate } from "@tessera/core";
+import { ALL_WORKSPACES_ID, createActiveFocus, pauseActiveFocus, sanitizeDueDate, toLocalIsoDate } from "@tessera/core";
 import { AudioEngine } from "../services/audio";
 import { createLocalId } from "../services/createLocalId";
 import { resolveTaskCreationAutoStart } from "./itemCreationPolicy";
@@ -82,6 +82,13 @@ export function useItemCreation({ snapshot, prefs, activeFocusRef, setPrefs, set
         typeof partial.estimatedMin === "number" && Number.isFinite(partial.estimatedMin)
           ? Math.min(480, Math.max(1, Math.round(partial.estimatedMin)))
           : 25;
+      const todayIso = toLocalIsoDate(now);
+      const safeDueDate =
+        partial.dueDate === undefined
+          ? todayIso
+          : partial.dueDate === null
+            ? null
+            : sanitizeDueDate(partial.dueDate, { minIso: todayIso }) ?? todayIso;
       return {
         id: createLocalId("n"),
         key: `TES-${keyNum}`,
@@ -100,7 +107,8 @@ export function useItemCreation({ snapshot, prefs, activeFocusRef, setPrefs, set
         priority: partial.priority ?? "medium",
         estimatedMin: safeEst,
         loggedMin: 0,
-        dueDate: partial.dueDate !== undefined ? partial.dueDate : toLocalIsoDate(now),
+        dueDate: safeDueDate,
+        carriedFromDate: null,
         accent: partial.accent ?? "amber",
         x: partial.x ?? 120 + (snapshot.items.length % 4) * 290,
         y: partial.y ?? Math.min(2650, 120 + Math.floor(snapshot.items.length / 4) * 210),

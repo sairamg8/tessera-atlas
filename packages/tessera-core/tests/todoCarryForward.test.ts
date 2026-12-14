@@ -3,7 +3,11 @@ import assert from "node:assert/strict";
 import {
   PRIORITY_FOLDERS,
   createInitialSnapshot,
+  isPastIsoDate,
+  mergeItems3Way,
+  resolveDueDatePatch,
   rollOverOverdueItems,
+  sanitizeDueDate,
   sanitizeSnapshot
 } from "../src/index.ts";
 
@@ -98,4 +102,40 @@ test("PRIORITY_FOLDERS defines P0-P3 and sanitizeSnapshot preserves critical pri
   });
   assert.equal(sanitized.items[0]?.priority, "critical");
   assert.equal(sanitized.items[0]?.carriedFromDate, "2026-12-11");
+});
+
+test("sanitizeDueDate, resolveDueDatePatch, workspace-scoped rollover, and 3-way merge remote-done protection", () => {
+  assert.equal(isPastIsoDate("2026-12-12", "2026-12-14"), true);
+  assert.equal(isPastIsoDate("2026-12-14", "2026-12-14"), false);
+  assert.equal(sanitizeDueDate("2026-12-12", { minIso: "2026-12-14" }), null);
+  assert.equal(sanitizeDueDate("2026-12-15", { minIso: "2026-12-14" }), "2026-12-15");
+  assert.equal(sanitizeDueDate("2026-02-30"), null);
+
+  assert.deepEqual(
+    resolveDueDatePatch({ dueDate: "2026-12-14", carriedFromDate: "2026-12-10" }, "2026-12-16", "2026-12-14"),
+    { dueDate: "2026-12-16", carriedFromDate: null }
+  );
+  assert.deepEqual(
+    resolveDueDatePatch({ dueDate: "2026-12-14", carriedFromDate: "2026-12-10" }, null, "2026-12-14"),
+    { dueDate: null, carriedFromDate: null }
+  );
+
+  const base = createInitialSnapshot(1_700_000_000_000);
+  const tmpl = base.items[0]!;
+  const wsItems = [
+    { ...tmpl, id: "a", workspaceId: "ws_1", status: "todo" as const, dueDate: "2026-12-12", updatedAt: 100 },
+    { ...tmpl, id: "b", workspaceId: "ws_2", status: "todo" as const, dueDate: "2026-12-12", updatedAt: 100 }
+  ];
+  const scoped = rollOverOverdueItems(wsItems, "2026-12-14", 500, { workspaceId: "ws_1" });
+  assert.equal(scoped.carriedCount, 1);
+  assert.equal(scoped.items.find((i) => i.id === "a")?.dueDate, "2026-12-14");
+  assert.equal(scoped.items.find((i) => i.id === "b")?.dueDate, "2026-12-12");
+
+  const ancestor = { ...tmpl, id: "t1", status: "todo" as const, dueDate: "2026-12-13", carriedFromDate: null, updatedAt: 1000 };
+  const localRolled = { ...ancestor, dueDate: "2026-12-14", carriedFromDate: "2026-12-13", updatedAt: 3000 };
+  const remoteDone = { ...ancestor, status: "done" as const, updatedAt: 2000 };
+  const merged = mergeItems3Way([ancestor], [localRolled], [remoteDone], "auto");
+  assert.equal(merged.items[0]?.status, "done");
+  assert.equal(merged.items[0]?.dueDate, "2026-12-13");
+  assert.equal(merged.items[0]?.carriedFromDate, null);
 });

@@ -279,9 +279,5 @@
 
 .app-root.is-android-ui .kanban-col {
   border-radius: 18px;
-  max-height: max(260px, calc(100dvh - 300px));
-}
-
-.app-root.is-android-ui.has-active-focus .kanban-col {
-  max-height: max(220px, calc(100dvh - 360px));
+  max-height: max(260px, calc(100dvh - 280px));
 }

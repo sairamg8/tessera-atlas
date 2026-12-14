@@ -56,6 +56,7 @@ export function CommandPaletteModal({
   const q = query.trim().toLowerCase();
   const actions: Array<{ label: string; sub: string; run: () => void }> = [
     { label: "+ Create New Draft Note", sub: "Editor", run: onCreateDraft },
+    { label: "View: Todos (Daily & Priorities)", sub: "Lens", run: () => onSetView("todos") },
     { label: "View: Table (Jira-style)", sub: "Lens", run: () => onSetView("table") },
     { label: "View: Board (Kanban)", sub: "Lens", run: () => onSetView("board") },
     { label: "View: Today Desk (Spatial)", sub: "Lens", run: () => onSetView("desk") },

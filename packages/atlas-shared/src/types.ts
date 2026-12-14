@@ -105,6 +105,9 @@ export interface AtlasEventMap {
   "open-global-settings": void;
   "open-sync": void;
   "open-sync-cli": void;
+  "open-command-palette": { mode?: AtlasMode };
+  "toggle-wiki-sidebar": void;
+  "open-wiki-inspector": void;
   "sync-status-changed": void;
   "sync-telemetry-changed": void;
   "sync-log-updated": void;

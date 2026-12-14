@@ -20,6 +20,7 @@ class SoundEngine {
   private alarmCustomAudio: HTMLAudioElement | null = null;
   private previewAudio: HTMLAudioElement | null = null;
   private previewOscillators = new Set<OscillatorNode>();
+  private alarmOscillators = new Set<OscillatorNode>();
   private previewGen = 0;
   private alarmGen = 0;
   private alarmRinging = false;
@@ -33,8 +34,6 @@ class SoundEngine {
     if (typeof window !== "undefined" && !this.unlockBound) {
       this.unlockBound = true;
       const unlock = () => {
-        window.removeEventListener("pointerdown", unlock);
-        window.removeEventListener("keydown", unlock);
         const ctx = this.ensureCtx();
         if (ctx && ctx.state === "suspended") {
           void ctx.resume().catch(() => {});
@@ -114,7 +113,12 @@ class SoundEngine {
         gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
         osc.connect(gain);
         gain.connect(ctx.destination);
-        if (!isAlarm) {
+        if (isAlarm) {
+          this.alarmOscillators.add(osc);
+          osc.onended = () => {
+            this.alarmOscillators.delete(osc);
+          };
+        } else {
           this.previewOscillators.add(osc);
           osc.onended = () => {
             this.previewOscillators.delete(osc);
@@ -326,6 +330,17 @@ class SoundEngine {
   updateActiveAlarmVolume(volumePercent: number): void {
     const pct = Number.isFinite(volumePercent) ? Math.max(0, Math.min(100, volumePercent)) : 85;
     this.activeAlarmVolume = pct / 100;
+    if (this.alarmOscillators.size > 0) {
+      for (const osc of this.alarmOscillators) {
+        try {
+          osc.stop();
+          osc.disconnect();
+        } catch {
+          // Ignore oscillator stop errors
+        }
+      }
+      this.alarmOscillators.clear();
+    }
     if (this.alarmCustomAudio) {
       this.alarmCustomAudio.volume = Math.max(0, Math.min(1, this.activeAlarmVolume));
     }
@@ -348,6 +363,17 @@ class SoundEngine {
     if (this.alarmCountdownTimer !== null) {
       window.clearInterval(this.alarmCountdownTimer);
       this.alarmCountdownTimer = null;
+    }
+    if (this.alarmOscillators.size > 0) {
+      for (const osc of this.alarmOscillators) {
+        try {
+          osc.stop();
+          osc.disconnect();
+        } catch {
+          // Ignore oscillator stop errors
+        }
+      }
+      this.alarmOscillators.clear();
     }
     if (this.alarmCustomAudio) {
       try {

@@ -28,7 +28,7 @@ export function AppStage(props: AppStageProps) {
     setZenTarget, allocateNextKeyNum, item, saveSignal,
     zenDirtyRef, activeFocusRef, setPreviewAttachment, handleSaveZenDraft,
     attemptCloseZen, duplicateDraftInZen, recoverDeletedDraft,
-    activeFocusItem, handleHoldOrBlockFocus, handleCompleteFocus,
+    activeFocusItem, handleHoldOrBlockFocus, handleCompleteFocus, handleContinueOvertime,
     handleStopFocus, handleExtendFocus,
     activeBreak, breakPrompt, onStartBreak, onToggleBreak, onExtendBreak, onDismissBreak, onDismissBreakPrompt,
     onStopAlarm, onOpenFocusComplete, onActiveAndroidColChange
@@ -39,6 +39,7 @@ export function AppStage(props: AppStageProps) {
           <TodosView
             items={workspaceItems}
             overdueItems={overdueItems}
+            workspaces={snapshot.workspaces}
             activeWorkspaceId={prefs.activeWorkspaceId}
             defaultWorkspaceId={snapshot.workspaces.find((w) => !w.deletedAt)?.id ?? "ws_personal"}
             activeFocus={activeFocus}
@@ -63,6 +64,7 @@ export function AppStage(props: AppStageProps) {
           workspaceClusters={workspaceClusters}
           boardTabs={boardTabs}
           activeFocus={activeFocus}
+          androidUi={androidUi}
           askDialog={askDialog}
           commitNewItem={commitNewItem}
           showToast={showToast}
@@ -155,6 +157,7 @@ export function AppStage(props: AppStageProps) {
           item={item}
           zenTarget={zenTarget}
           snapshot={snapshot}
+          snapshotRef={snapshotRef}
           mediaSettings={prefs.mediaSettings}
           autoStartNewTasks={prefs.autoStartNewTasks !== false}
           hasActiveFocus={Boolean(activeFocus)}
@@ -187,6 +190,7 @@ export function AppStage(props: AppStageProps) {
           onTogglePause={() => {
             if (activeFocusItem) void handleStartFocus(activeFocusItem);
           }}
+          handleContinueOvertime={handleContinueOvertime}
           handleHoldOrBlockFocus={handleHoldOrBlockFocus}
           handleCompleteFocus={handleCompleteFocus}
           handleExtendFocus={handleExtendFocus}

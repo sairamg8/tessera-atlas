@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { BellOff, Check, Clock, Flame, PauseCircle, Play, X } from "lucide-react";
 import type { ActiveFocusState, TesseraItem } from "@tessera/core";
 import { computeFocusQualityScore } from "@tessera/core";
@@ -45,7 +46,7 @@ export function FocusCompleteModal({
   );
   const maxExtend = Math.max(0, 480 - Math.max(1, item.estimatedMin || 25));
 
-  return (
+  const modal = (
     <div
       className="modal-backdrop focus-complete-backdrop"
       role="dialog"
@@ -187,5 +188,15 @@ export function FocusCompleteModal({
         )}
       </div>
     </div>
+  );
+
+  if (typeof document === "undefined") return modal;
+  const host = document.querySelector<HTMLElement>(".atlas-focus-portal-host");
+  if (host) return createPortal(modal, host);
+  return createPortal(
+    <div className="atlas-scope-tessera" style={{ display: "contents" }}>
+      {modal}
+    </div>,
+    document.body
   );
 }

@@ -36,25 +36,25 @@ export function EditorContextBars({
           }}
         >
           <span style={{ color: "var(--text-muted)", fontWeight: 600, marginRight: 4 }}>Table:</span>
-          <button type="button" className="icon-btn bordered" style={{ height: 24, fontSize: "var(--text-micro)" }} onClick={() => editor.chain().focus().addRowAfter().run()}>
+          <button type="button" className="icon-btn bordered" style={{ minHeight: 32, fontSize: "var(--text-micro)" }} onClick={() => editor.chain().focus().addRowAfter().run()}>
             + Row
           </button>
-          <button type="button" className="icon-btn bordered" style={{ height: 24, fontSize: "var(--text-micro)" }} onClick={() => editor.chain().focus().deleteRow().run()}>
+          <button type="button" className="icon-btn bordered" style={{ minHeight: 32, fontSize: "var(--text-micro)" }} onClick={() => editor.chain().focus().deleteRow().run()}>
             - Row
           </button>
-          <button type="button" className="icon-btn bordered" style={{ height: 24, fontSize: "var(--text-micro)" }} onClick={() => editor.chain().focus().addColumnAfter().run()}>
+          <button type="button" className="icon-btn bordered" style={{ minHeight: 32, fontSize: "var(--text-micro)" }} onClick={() => editor.chain().focus().addColumnAfter().run()}>
             + Col
           </button>
-          <button type="button" className="icon-btn bordered" style={{ height: 24, fontSize: "var(--text-micro)" }} onClick={() => editor.chain().focus().deleteColumn().run()}>
+          <button type="button" className="icon-btn bordered" style={{ minHeight: 32, fontSize: "var(--text-micro)" }} onClick={() => editor.chain().focus().deleteColumn().run()}>
             - Col
           </button>
-          <button type="button" className="icon-btn bordered" style={{ height: 24, fontSize: "var(--text-micro)" }} onClick={() => editor.chain().focus().toggleHeaderRow().run()}>
+          <button type="button" className="icon-btn bordered" style={{ minHeight: 32, fontSize: "var(--text-micro)" }} onClick={() => editor.chain().focus().toggleHeaderRow().run()}>
             Header
           </button>
           <button
             type="button"
             className="icon-btn bordered"
-            style={{ height: 24, fontSize: "var(--text-micro)", color: "var(--status-warn)" }}
+            style={{ minHeight: 32, fontSize: "var(--text-micro)", color: "var(--status-warn)" }}
             onClick={() => editor.chain().focus().deleteTable().run()}
           >
             Delete Table
@@ -84,7 +84,7 @@ export function EditorContextBars({
               type="button"
               key={k}
               className={`icon-btn bordered ${activeCalloutKind === k ? "active" : ""}`}
-              style={{ height: 24, fontSize: "var(--text-micro)", textTransform: "capitalize" }}
+              style={{ minHeight: 32, fontSize: "var(--text-micro)", textTransform: "capitalize" }}
               onClick={() => editor.chain().focus().updateAttributes("callout", { kind: k }).run()}
             >
               {k}

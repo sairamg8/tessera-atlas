@@ -30,7 +30,7 @@ interface ZenSheetProps {
   hasActiveFocus: boolean;
   saveSignal: number;
   onDirtyChange: (dirty: boolean) => void;
-  onSaveDraft: (draft: TesseraItem, isNew: boolean, opts?: { closeAfter?: boolean; autoStart?: boolean; skipAutoStart?: boolean; baseItem?: TesseraItem | null }) => TesseraItem | null;
+  onSaveDraft: (draft: TesseraItem, isNew: boolean, opts?: { closeAfter?: boolean; autoStart?: boolean; skipAutoStart?: boolean; baseItem?: TesseraItem | null; hasExplicitTitle?: boolean }) => TesseraItem | null;
   onClose: () => void;
   onDuplicate: (draft: TesseraItem) => void;
   onRecoverDraft: (draft: TesseraItem) => TesseraItem | null;
@@ -198,7 +198,7 @@ export function ZenSheet({
           status: draft?.status
         });
 
-  const saveDraft = (draftItem: TesseraItem, isNew: boolean, options?: { closeAfter?: boolean; autoStart?: boolean; skipAutoStart?: boolean }) => {
+  const saveDraft = (draftItem: TesseraItem, isNew: boolean, options?: { closeAfter?: boolean; autoStart?: boolean; skipAutoStart?: boolean; hasExplicitTitle?: boolean }) => {
     const saved = onSaveDraft(draftItem, isNew, { ...options, baseItem: baseItemRef.current });
     if (saved) baseItemRef.current = structuredClone(saved);
     return saved;
@@ -206,13 +206,15 @@ export function ZenSheet({
 
   const commitSave = async (closeAfter = !pinned, saveOpts?: { skipAutoStart?: boolean }): Promise<TesseraItem | null> => {
     if (!draft || savingCloseRef.current) return null;
-    if (closeAfter) savingCloseRef.current = true;
+    savingCloseRef.current = true;
     const priorBasePaths = (baseItemRef.current?.attachments ?? [])
       .map((att) => att.localPath)
       .filter((p): p is string => Boolean(p));
+    const hasExplicitTitle = Boolean(draft.title.trim());
     const normalized = normalizeDraft(draft);
     const saved = saveDraft(normalized, isNewDraft, {
       closeAfter,
+      hasExplicitTitle,
       skipAutoStart: saveOpts?.skipAutoStart,
       autoStart: saveOpts?.skipAutoStart ? false : isNewDraft ? effectiveAutoStartOnCreate : undefined
     });
@@ -220,6 +222,7 @@ export function ZenSheet({
       savingCloseRef.current = false;
       return null;
     }
+    if (!closeAfter) savingCloseRef.current = false;
     const keptPaths = new Set(
       (saved.attachments ?? []).map((att) => att.localPath).filter((p): p is string => Boolean(p))
     );

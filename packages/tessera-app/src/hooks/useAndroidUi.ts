@@ -14,16 +14,38 @@ export function detectAndroidUi(): boolean {
   }
   try {
     const params = new URLSearchParams(window.location.search);
-    return params.get("android-ui") === "1";
+    const override = params.get("android-ui");
+    if (override === "1") return true;
+    if (override === "0") return false;
   } catch {
-    return false;
+    // Ignore
   }
+  if (typeof window.matchMedia === "function") {
+    if (window.matchMedia("(max-width: 768px) and (pointer: coarse)").matches) return true;
+    if (window.matchMedia("(max-width: 640px)").matches) return true;
+  }
+  return false;
 }
 
 export function useAndroidUi(hasActiveFocus: boolean, hasZenEditor: boolean, isActive = true) {
-  const [androidUi] = useState<boolean>(() => detectAndroidUi());
+  const [androidUi, setAndroidUi] = useState<boolean>(() => detectAndroidUi());
   const [moreSheetOpen, setMoreSheetOpenRaw] = useState(false);
   const [focusSheetOpen, setFocusSheetOpenRaw] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const sync = () => setAndroidUi(detectAndroidUi());
+    window.addEventListener("resize", sync);
+    const mqNarrow = window.matchMedia?.("(max-width: 640px)");
+    const mqCoarse = window.matchMedia?.("(max-width: 768px) and (pointer: coarse)");
+    mqNarrow?.addEventListener?.("change", sync);
+    mqCoarse?.addEventListener?.("change", sync);
+    return () => {
+      window.removeEventListener("resize", sync);
+      mqNarrow?.removeEventListener?.("change", sync);
+      mqCoarse?.removeEventListener?.("change", sync);
+    };
+  }, []);
 
   // Enforce mutual exclusion between More Sheet and Focus Control Sheet
   const setMoreSheetOpen = useCallback((next: boolean | ((prev: boolean) => boolean)) => {

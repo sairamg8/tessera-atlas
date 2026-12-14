@@ -8,6 +8,7 @@ import { FocusDateViewBar } from "./FocusDateViewBar";
 interface FocusHeatmapCardProps {
   sessions: FocusSession[];
   compact?: boolean;
+  showTasksBelowNote?: boolean;
   selectedDateIso?: string | null;
   onSelectDate?: (isoDate: string | null) => void;
   onSelectItem?: (itemId: string) => void;
@@ -28,6 +29,7 @@ const HEATMAP_WEEKS = 52;
 export function FocusHeatmapCard({
   sessions,
   compact = false,
+  showTasksBelowNote = true,
   selectedDateIso,
   onSelectDate,
   onSelectItem,
@@ -69,12 +71,21 @@ export function FocusHeatmapCard({
     return markers;
   }, [grid.weeks]);
 
+  const didAutoScrollRef = useRef(false);
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    if (el.scrollWidth > el.clientWidth) {
-      el.scrollLeft = el.scrollWidth;
-    }
+    const scrollRightIfVisible = () => {
+      if (el.clientWidth > 0 && el.scrollWidth > el.clientWidth && !didAutoScrollRef.current) {
+        el.scrollLeft = el.scrollWidth;
+        didAutoScrollRef.current = true;
+      }
+    };
+    scrollRightIfVisible();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(scrollRightIfVisible);
+    ro.observe(el);
+    return () => ro.disconnect();
   }, [grid.weeks.length]);
 
   return (
@@ -157,6 +168,7 @@ export function FocusHeatmapCard({
           onSelectDate={setDateIso}
           onSelectItem={onSelectItem}
           liveItemIds={liveItemIds}
+          showTasksBelowNote={showTasksBelowNote}
         />
       )}
 

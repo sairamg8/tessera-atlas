@@ -27,7 +27,7 @@ class AtlasErrorBoundary extends Component<{ children: ReactNode }, { error: Err
             fontFamily: "system-ui, sans-serif",
             background: "#0d111a",
             color: "#f1f5f9",
-            minHeight: "100vh"
+            minHeight: "100dvh"
           }}
         >
           <h2 style={{ marginTop: 0 }}>Tessera Atlas hit a startup error</h2>

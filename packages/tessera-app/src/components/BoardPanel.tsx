@@ -51,6 +51,7 @@ export function BoardPanel({
             onSelectDate={(iso) => setPrefs((p) => ({ ...p, selectedDateIso: iso }))}
             activeFocus={activeFocus}
             androidUi={androidUi}
+            showFocusActivity={prefs.showTableFocusActivity !== false}
             onActiveAndroidColChange={onActiveAndroidColChange}
             onSelectTab={(tabId) => setPrefs((p) => ({ ...p, activeBoardTabId: tabId }))}
             onAddTab={async () => {

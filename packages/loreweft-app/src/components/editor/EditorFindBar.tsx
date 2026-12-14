@@ -84,7 +84,7 @@ export function EditorFindBar({
         className="icon-btn bordered"
         disabled={matchCount === 0}
         onClick={onReplaceAll}
-        style={{ height: 26, fontSize: "var(--text-meta)" }}
+        style={{ minHeight: 32, fontSize: "var(--text-meta)" }}
       >
         Replace All
       </button>

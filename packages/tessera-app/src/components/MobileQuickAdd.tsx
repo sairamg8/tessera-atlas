@@ -1,5 +1,5 @@
 import { AtlasSelect } from "@atlas/theme/AtlasSelect";
-import type { Workspace } from "@tessera/core";
+import { PRIORITY_FOLDERS, type TaskPriority, type Workspace } from "@tessera/core";
 import { Plus } from "lucide-react";
 import { AutoStartTogglePill } from "./AutoStartTogglePill";
 
@@ -10,6 +10,11 @@ interface MobileQuickAddProps {
   setNewWsId: (id: string) => void;
   newTitle: string;
   setNewTitle: (title: string) => void;
+  newPriority: TaskPriority;
+  setNewPriority: (priority: TaskPriority) => void;
+  newDueDate: string;
+  setNewDueDate: (iso: string) => void;
+  todayIso: string;
   autoStart: boolean;
   hasActiveFocus: boolean;
   onToggleAutoStart: () => void;
@@ -23,6 +28,11 @@ export function MobileQuickAdd({
   setNewWsId,
   newTitle,
   setNewTitle,
+  newPriority,
+  setNewPriority,
+  newDueDate,
+  setNewDueDate,
+  todayIso,
   autoStart,
   hasActiveFocus,
   onToggleAutoStart,
@@ -35,16 +45,40 @@ export function MobileQuickAdd({
         <Plus size={16} color="var(--text-muted)" className="mobile-quick-add-icon" />
         <input
           type="text"
+          maxLength={240}
           enterKeyHint="done"
           className="mobile-quick-add-input"
           placeholder="Quick add task…"
           value={newTitle}
           onChange={(e) => setNewTitle(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && submitInline()}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              submitInline();
+            }
+          }}
         />
       </div>
       {hasDraft && (
         <div className="mobile-quick-add-actions">
+          <AtlasSelect<TaskPriority>
+            ariaLabel="Quick-add Priority"
+            className="select-pill mobile-quick-add-ws"
+            value={newPriority}
+            onChange={setNewPriority}
+            options={PRIORITY_FOLDERS.map((p) => ({ value: p.key, label: `${p.code} ${p.shortLabel}` }))}
+          />
+          <input
+            type="date"
+            min={todayIso}
+            aria-label="Quick-add due date"
+            className="todos-date-input"
+            value={newDueDate >= todayIso ? newDueDate : todayIso}
+            onChange={(e) => {
+              const val = e.target.value;
+              setNewDueDate(!val || val < todayIso ? todayIso : val);
+            }}
+          />
           {isAllWs && (
             <AtlasSelect
               ariaLabel="Quick-add Workspace"

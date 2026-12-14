@@ -29,6 +29,18 @@ export function normalizeIsoDate(value: unknown, maxIso?: string): string | null
   return isValidIsoDate(value, maxIso) ? value : null;
 }
 
+/** Returns true when iso is a valid YYYY-MM-DD strictly earlier than todayIso. */
+export function isPastIsoDate(iso: string | null | undefined, todayIso: string): boolean {
+  return isValidIsoDate(iso) && isValidIsoDate(todayIso) && iso < todayIso;
+}
+
+/** Validates a candidate dueDate string, optionally rejecting dates earlier than minIso. */
+export function sanitizeDueDate(value: unknown, opts?: { minIso?: string }): string | null {
+  if (!isValidIsoDate(value)) return null;
+  if (opts?.minIso && isValidIsoDate(opts.minIso) && value < opts.minIso) return null;
+  return value;
+}
+
 /** Formats local YYYY-MM-DD for execution-anchored due dates. */
 export function toLocalIsoDate(ts: number): string {
   const d = new Date(Number.isFinite(ts) ? ts : Date.now());

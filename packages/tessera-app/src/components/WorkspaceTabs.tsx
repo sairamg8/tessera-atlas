@@ -57,8 +57,16 @@ export function WorkspaceTabs({
       if (wsRef.current && !wsRef.current.contains(e.target as Node)) setWsOpen(false);
       if (timeRef.current && !timeRef.current.contains(e.target as Node)) setTimeOpen(false);
     };
+    const onClosePopovers = () => {
+      setWsOpen(false);
+      setTimeOpen(false);
+    };
     document.addEventListener("click", onDocClick);
-    return () => document.removeEventListener("click", onDocClick);
+    window.addEventListener("tessera:close-popovers", onClosePopovers);
+    return () => {
+      document.removeEventListener("click", onDocClick);
+      window.removeEventListener("tessera:close-popovers", onClosePopovers);
+    };
   }, [wsOpen, timeOpen]);
 
   const activeItems = items.filter((i) => !i.deletedAt);
@@ -143,6 +151,16 @@ export function WorkspaceTabs({
                 );
               })}
               <hr style={{ border: "none", borderTop: "1px solid var(--border-subtle)", margin: "4px 0" }} />
+              <button
+                type="button"
+                className="ws-switch-item"
+                onClick={() => {
+                  onToggleSingleWip();
+                  setWsOpen(false);
+                }}
+              >
+                <span>{singleWipMode ? "✓ Single-WIP Auto-Hold" : "Multi-WIP Mode"}</span>
+              </button>
               <button
                 type="button"
                 onClick={() => {

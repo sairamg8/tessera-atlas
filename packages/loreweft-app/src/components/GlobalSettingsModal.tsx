@@ -352,7 +352,7 @@ export function GlobalSettingsModal({
               className="lw-primary-btn"
               disabled={syncBusy || sync.offline}
               onClick={() => void handleSyncNow()}
-              style={{ width: "100%", height: 38 }}
+              style={{ width: "100%", minHeight: 42 }}
             >
               <RefreshCw size={15} className={syncBusy ? "atlas-spin" : ""} /> {syncBusy ? "Syncing…" : "Sync Now"}
             </button>
@@ -365,7 +365,7 @@ export function GlobalSettingsModal({
                 onClose();
                 onOpenSync();
               }}
-              style={{ width: "100%", height: 38 }}
+              style={{ width: "100%", minHeight: 42 }}
             >
               <LogIn size={15} /> Sign in with Google
             </button>
@@ -375,7 +375,7 @@ export function GlobalSettingsModal({
             <button
               type="button"
               className="icon-btn bordered"
-              style={{ height: 34, width: "100%", fontSize: "var(--text-meta)" }}
+              style={{ minHeight: 40, width: "100%", fontSize: "var(--text-meta)" }}
               onClick={() => {
                 onClose();
                 atlasBus.emit("open-sync-cli");
@@ -386,7 +386,7 @@ export function GlobalSettingsModal({
             <button
               type="button"
               className="icon-btn bordered"
-              style={{ height: 34, width: "100%", fontSize: "var(--text-meta)" }}
+              style={{ minHeight: 40, width: "100%", fontSize: "var(--text-meta)" }}
               onClick={() => {
                 onClose();
                 onOpenSync();
@@ -398,7 +398,7 @@ export function GlobalSettingsModal({
               <button
                 type="button"
                 className="icon-btn bordered"
-                style={{ height: 34, width: "100%", fontSize: "var(--text-meta)", gridColumn: "1 / -1" }}
+                style={{ minHeight: 40, width: "100%", fontSize: "var(--text-meta)", gridColumn: "1 / -1" }}
                 onClick={() => void revealActiveWorkspaceInOs()}
               >
                 <FolderOpen size={14} /> Reveal Folder ({activeWs?.name ?? "Personal Lore"})

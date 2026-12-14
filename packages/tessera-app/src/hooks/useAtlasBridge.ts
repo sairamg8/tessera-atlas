@@ -202,6 +202,8 @@ export function useAtlasBridge({
       );
       if (found) {
         void openItemInZen(found.id);
+      } else {
+        showToast("Linked task was deleted or is unavailable");
       }
     });
 

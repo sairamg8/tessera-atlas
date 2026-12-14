@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { atlasBus } from "@atlas/shared";
 import { createBlankSnapshot, rollOverOverdueItems, toLocalIsoDate, type Attachment, type TaskStatus, type TesseraItem, type VitalityState } from "@tessera/core";
 import { AudioEngine } from "./services/audio";
+import { updateDocumentFocusTitle } from "./services/webNotifications";
 import { createLocalId } from "./services/createLocalId";
 import { useAtlasBridge } from "./hooks/useAtlasBridge";
 import { useFocusActions } from "./hooks/useFocusActions";
@@ -134,15 +135,16 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
     if (!overdueItems.length) return;
     const now = Date.now();
     const todayIso = toLocalIsoDate(now);
-    const preview = rollOverOverdueItems(snapshotRef.current.items, todayIso, now);
+    const rolloverOpts = { workspaceId: prefs.activeWorkspaceId };
+    const preview = rollOverOverdueItems(snapshotRef.current.items, todayIso, now, rolloverOpts);
     if (preview.carriedCount === 0) return;
     setSnapshot((prev) => {
-      const next = rollOverOverdueItems(prev.items, todayIso, now);
+      const next = rollOverOverdueItems(prev.items, todayIso, now, rolloverOpts);
       return next.carriedCount > 0 ? { ...prev, updatedAt: now, items: next.items } : prev;
     });
     AudioEngine.playPop(580, 0.06);
     showToast(`Moved ${preview.carriedCount} overdue ${preview.carriedCount === 1 ? "task" : "tasks"} to Today`);
-  }, [overdueItems.length, setSnapshot, snapshotRef, showToast]);
+  }, [overdueItems.length, prefs.activeWorkspaceId, setSnapshot, snapshotRef, showToast]);
 
   const applyItemUpdateWithWip = useItemUpdate({
     prefs, snapshotRef, activeFocusRef, setActiveFocus, setSnapshot, showToast
@@ -196,6 +198,7 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
   isOnlineRef.current = isOnline;
 
   const [lastSyncError, setLastSyncError] = useState<string | null>(null);
+  const [initialCloudSyncSettled, setInitialCloudSyncSettled] = useState(false);
   const initialCloudPullStartedRef = useRef(false);
   const { runDriveSync, handleSyncNow } = useDriveSync({
     localOAuthConfiguredRef,
@@ -231,11 +234,16 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
   });
 
   useEffect(() => {
-    if (initialCloudPullStartedRef.current || !storageHydrated || !oauthStatusReady || !driveMeta.connected || !isOnline) return;
-    initialCloudPullStartedRef.current = true;
-    if (atlasBus.isAutoSyncEnabled()) {
-      void runDriveSync({ silent: true, uploadIfClean: syncStateRef.current.localSeq > syncStateRef.current.lastSyncedSeq });
+    if (!storageHydrated || !oauthStatusReady) return;
+    const shouldPullFirst = driveMeta.connected && isOnline && atlasBus.isAutoSyncEnabled();
+    if (!shouldPullFirst) {
+      setInitialCloudSyncSettled(true);
+      return;
     }
+    if (initialCloudPullStartedRef.current) return;
+    initialCloudPullStartedRef.current = true;
+    void runDriveSync({ silent: true, uploadIfClean: syncStateRef.current.localSeq > syncStateRef.current.lastSyncedSeq })
+      .finally(() => setInitialCloudSyncSettled(true));
   }, [driveMeta.connected, isOnline, oauthStatusReady, runDriveSync, storageHydrated]);
 
   const hasLiveFocusOrWip = Boolean(activeFocus) || workspaceItems.some((it) => !it.deletedAt && it.status === "inprogress");
@@ -253,6 +261,9 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
   });
 
   const activeFocusItem = useFocusPlatform(snapshot, activeFocus, setActiveFocus, setSnapshot, toneSettings, showToast, storageHydrated, syncState.deviceId);
+  useEffect(() => {
+    updateDocumentFocusTitle(activeFocus, activeFocusItem, activeBreak);
+  }, [activeFocus, activeFocusItem, activeBreak]);
   const hasFloatingFocusBar = Boolean((activeFocus && activeFocusItem) || activeBreak || breakPrompt);
   const {
     androidUi,
@@ -270,12 +281,49 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
     focusCompleteOpen: Boolean(focusCompleteOpen && activeFocusItem),
     onDismissFocusComplete: handleDismissFocusComplete,
     moreSheetOpen, setMoreSheetOpen,
-    zenTarget, attemptCloseZen
+    zenTarget, attemptCloseZen,
+    activeView: prefs.view,
+    onReturnToTodos: () => setPrefs((p) => ({ ...p, view: "todos" }))
   });
 
-  const dayKey = useLocalDayKey();
   useEffect(() => {
-    if (!storageHydrated || prefs.autoCarryForwardTodos === false) return;
+    return atlasBus.on("open-command-palette", (detail) => {
+      if (!detail?.mode || detail.mode === "action") {
+        setCmdOpen((v) => !v);
+      }
+    });
+  }, [setCmdOpen]);
+
+  useEffect(() => {
+    const onNotifTap = () => {
+      setDismissedCompletionKey(null);
+    };
+    window.addEventListener("tessera:notification-tapped", onNotifTap);
+    const win = window as unknown as { __tesseraOnNativeFocusAction?: (action: string) => void };
+    win.__tesseraOnNativeFocusAction = (action: string) => {
+      stopAllAlarms();
+      if (action === "toggle_pause") {
+        const cur = activeFocusItem;
+        if (cur) void handleStartFocus(cur);
+      } else if (action === "continue_ot") {
+        handleContinueOvertime();
+      } else if (action === "complete") {
+        handleCompleteFocus();
+      }
+    };
+    return () => {
+      window.removeEventListener("tessera:notification-tapped", onNotifTap);
+      if (win.__tesseraOnNativeFocusAction) delete win.__tesseraOnNativeFocusAction;
+    };
+  }, [activeFocusItem, handleCompleteFocus, handleContinueOvertime, handleStartFocus, stopAllAlarms]);
+
+  const dayKey = useLocalDayKey();
+  const lastAutoCarrySigRef = useRef<string>("");
+  useEffect(() => {
+    if (!storageHydrated || !initialCloudSyncSettled || prefs.autoCarryForwardTodos === false) return;
+    const sig = `${dayKey}:${snapshot.items.length}:${snapshot.updatedAt}`;
+    if (lastAutoCarrySigRef.current === sig) return;
+    lastAutoCarrySigRef.current = sig;
     const now = Date.now();
     const preview = rollOverOverdueItems(snapshot.items, dayKey, now);
     if (preview.carriedCount === 0) return;
@@ -284,11 +332,11 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
       return next.carriedCount > 0 ? { ...prev, updatedAt: now, items: next.items } : prev;
     });
     showToast(`Carried forward ${preview.carriedCount} unfinished ${preview.carriedCount === 1 ? "task" : "tasks"} to Today`);
-  }, [storageHydrated, dayKey, prefs.autoCarryForwardTodos, snapshot.items, setSnapshot, showToast]);
+  }, [storageHydrated, initialCloudSyncSettled, dayKey, prefs.autoCarryForwardTodos, snapshot.items, snapshot.updatedAt, setSnapshot, showToast]);
 
   const upNextTodayItems = useMemo(() => {
     if (!activeFocusItem) return [];
-    const todayIso = toLocalIsoDate(Date.now());
+    const todayIso = dayKey;
     const prioRank: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 };
     const candidates = workspaceItems.filter(
       (it) => !it.deletedAt && it.id !== activeFocusItem.id && it.status !== "done"
@@ -296,7 +344,7 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
     const todayCandidates = candidates.filter((it) => it.dueDate === todayIso);
     const pool = todayCandidates.length > 0 ? todayCandidates : candidates;
     return [...pool]
-      .sort((a, b) => (prioRank[a.priority] ?? 1) - (prioRank[b.priority] ?? 1) || b.updatedAt - a.updatedAt)
+      .sort((a, b) => (prioRank[a.priority] ?? 2) - (prioRank[b.priority] ?? 2) || b.updatedAt - a.updatedAt)
       .slice(0, 3);
   }, [activeFocusItem, workspaceItems, dayKey]);
 
@@ -352,6 +400,7 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
       <AppChrome
         prefs={prefs}
         setPrefs={setPrefs}
+        androidUi={androidUi}
         workspaces={snapshot.workspaces}
         items={snapshot.items}
         filteredCount={filteredItems.length}
@@ -380,7 +429,7 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
         setZenTarget, allocateNextKeyNum, item: liveZenItem, saveSignal,
         zenDirtyRef, activeFocusRef, setPreviewAttachment, handleSaveZenDraft,
         attemptCloseZen, duplicateDraftInZen, recoverDeletedDraft,
-        activeFocusItem, handleHoldOrBlockFocus, handleCompleteFocus, handleExtendFocus,
+        activeFocusItem, handleHoldOrBlockFocus, handleCompleteFocus, handleContinueOvertime, handleExtendFocus,
         handleStopFocus,
         activeBreak, breakPrompt, onStartBreak: startBreak, onToggleBreak: toggleBreak,
         onExtendBreak: extendBreak, onDismissBreak: dismissBreak, onDismissBreakPrompt: dismissBreakPrompt,
@@ -547,11 +596,10 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
 
       {remoteCompletionNotice && (
         <div
-          className="toast-pill"
+          className={`toast-pill is-remote-completion ${toast ? "is-stacked" : ""}`}
           role="status"
           aria-live="polite"
           style={{
-            bottom: toast ? 68 : 20,
             borderRadius: 14,
             padding: "10px 14px",
             maxWidth: "min(380px, calc(100vw - 28px))",

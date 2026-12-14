@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Activity, CheckSquare, BookOpen, Cloud, CloudOff, RefreshCw, Settings } from "lucide-react";
+import { Activity, CheckSquare, BookOpen, Cloud, CloudOff, Menu, RefreshCw, Search, Settings } from "lucide-react";
 import {
   atlasBus,
   type SyncLogEntry,
@@ -158,6 +158,51 @@ export function AtlasShell() {
       offSyncLogs();
     };
   }, [switchMode]);
+
+  useEffect(() => {
+    const win = window as unknown as { __tesseraOnNotificationTap?: () => void };
+    win.__tesseraOnNotificationTap = () => {
+      switchMode("action");
+      window.dispatchEvent(new Event("tessera:notification-tapped"));
+    };
+    return () => {
+      if (win.__tesseraOnNotificationTap) delete win.__tesseraOnNotificationTap;
+    };
+  }, [switchMode]);
+
+  // Mobile browser virtual keyboard (.atlas-ime-open) fallback using visualViewport + focus tracking
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const isEditable = (el: Element | null) => {
+      if (!el || !(el instanceof HTMLElement)) return false;
+      const tag = el.tagName;
+      if (tag === "TEXTAREA") return true;
+      if (tag === "INPUT") {
+        const type = (el as HTMLInputElement).type;
+        return !["checkbox", "radio", "button", "submit", "range", "color", "file"].includes(type);
+      }
+      return el.isContentEditable;
+    };
+    let baselineHeight = window.innerHeight;
+    const syncImeClass = () => {
+      if ("__TAURI_INTERNALS__" in window && /android/i.test(navigator.userAgent)) return;
+      const vv = window.visualViewport;
+      if (!vv) return;
+      if (vv.height > baselineHeight) baselineHeight = vv.height;
+      const shrunk = vv.height < baselineHeight * 0.78 && vv.height < window.innerHeight * 0.85;
+      const open = shrunk && isEditable(document.activeElement);
+      document.documentElement.classList.toggle("atlas-ime-open", open);
+    };
+    const onFocusOut = () => window.setTimeout(syncImeClass, 60);
+    window.visualViewport?.addEventListener("resize", syncImeClass);
+    document.addEventListener("focusin", syncImeClass);
+    document.addEventListener("focusout", onFocusOut);
+    return () => {
+      window.visualViewport?.removeEventListener("resize", syncImeClass);
+      document.removeEventListener("focusin", syncImeClass);
+      document.removeEventListener("focusout", onFocusOut);
+    };
+  }, []);
 
   // Track unified theme polarity across Action and Knowledge
   useEffect(() => {
@@ -351,7 +396,18 @@ export function AtlasShell() {
     <div className="atlas-shell" data-atlas-theme={atlasTheme}>
       <header className="atlas-bar">
         <div className="atlas-bar-left">
-          <div className="atlas-brand">
+          {mode === "knowledge" && (
+            <button
+              type="button"
+              className="atlas-action-btn atlas-icon-only atlas-mobile-wiki-menu"
+              onClick={() => atlasBus.emit("toggle-wiki-sidebar")}
+              title="Toggle Wiki Sidebar"
+              aria-label="Toggle Wiki Sidebar"
+            >
+              <Menu size={16} />
+            </button>
+          )}
+          <div className={`atlas-brand ${mode === "knowledge" ? "is-hidden-mobile-wiki" : ""}`}>
             <AtlasLogo size={32} className="atlas-brand-logo" />
             <span className="atlas-brand-text">Tessera Atlas</span>
           </div>
@@ -379,6 +435,16 @@ export function AtlasShell() {
         </div>
 
         <div className="atlas-bar-right">
+          <button
+            type="button"
+            className="atlas-action-btn atlas-icon-only atlas-mobile-search-btn"
+            onClick={() => atlasBus.emit("open-command-palette", { mode })}
+            title="Search & Jump (Ctrl/Cmd+K)"
+            aria-label="Search & Jump"
+          >
+            <Search size={15} />
+          </button>
+
           <button
             type="button"
             className="atlas-action-btn atlas-icon-only"
@@ -468,6 +534,8 @@ export function AtlasShell() {
         onPointerDownCapture={() => setActiveSplitPane("knowledge")}
         onFocusCapture={() => setActiveSplitPane("knowledge")}
       />
+
+      <div className="atlas-scope-tessera atlas-modal-host atlas-focus-portal-host" />
 
       <div className="atlas-scope-loreweft atlas-modal-host">
         <GlobalSettingsModal

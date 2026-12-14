@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type Dispatch, type MutableRe
 import type { ActiveFocusState, ToneSettings } from "@tessera/core";
 import { tickActiveFocus } from "@tessera/core";
 import { AudioEngine } from "../services/audio";
+import { showWebFocusNotification } from "../services/webNotifications";
 import {
   dismissAndroidFocusAlarm,
   dismissDesktopFocusAlarm,
@@ -163,7 +164,14 @@ export function useFocusTicker(
     };
     tickNow();
     const id = window.setInterval(tickNow, 1000);
-    return () => window.clearInterval(id);
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") tickNow();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, [activeFocus?.running, setActiveFocus]);
 
   // Silence alarm whenever focus is cleared or resumed
@@ -210,8 +218,17 @@ export function useFocusTicker(
           });
         } else if (msSinceTargetEnd <= durationSec * 1000) {
           AudioEngine.startCompletionAlarm(toneSettings);
+        } else {
+          AudioEngine.playCompletionTone(toneSettings);
         }
+        const completionMsg = "Target reached — choose Complete, Extend, or Continue in Overtime (OT).";
         showToast("Focus target reached — choose your next step");
+        showWebFocusNotification({
+          title: "Focus Target Reached — Tessera Atlas",
+          body: completionMsg,
+          tag: "tessera-focus-complete",
+          requireInteraction: true
+        });
       }
     }
     const bucket = activeFocus.isOvertime ? Math.floor(activeFocus.overtimeSec / 900) : 0;
@@ -223,9 +240,14 @@ export function useFocusTicker(
         if (!isAndroidNative()) {
           AudioEngine.playCompletionTone(toneSettings);
         }
-        const msg = `Overtime checkpoint: +${bucket * 15}m extra focused`;
+        const msg = `Overtime checkpoint: +${bucket * 15}m extra focused (OT)`;
         showToast(msg);
-        sendDesktopNotification("Tessera Flow — Overtime", msg);
+        sendDesktopNotification("Tessera Atlas — Overtime", msg);
+        showWebFocusNotification({
+          title: "Tessera Atlas — Overtime (OT)",
+          body: msg,
+          tag: "tessera-focus-ot"
+        });
       }
     }
   }, [
@@ -269,16 +291,13 @@ export function useFocusTicker(
         const focus = activeFocusRef.current;
         const completionKey = focus ? `${focus.itemId}:${focus.plannedSec}` : null;
         if (completionKey && lastOvertimeBeepedItemRef.current === completionKey) return;
+        if (completionKey) lastOvertimeBeepedItemRef.current = completionKey;
 
         setActiveFocus((cur) => {
           if (!cur || !cur.running) return cur;
           const remainingMs = Math.max(0, cur.plannedSec * 1000 - cur.accumulatedActiveMs);
           const minCompleteTs = cur.lastResumedAt ? cur.lastResumedAt + remainingMs : Date.now();
-          const next = tickActiveFocus(cur, Math.max(Date.now(), minCompleteTs)).next;
-          if (next.completedSoundPlayed && completionKey) {
-            lastOvertimeBeepedItemRef.current = completionKey;
-          }
-          return next;
+          return tickActiveFocus(cur, Math.max(Date.now(), minCompleteTs)).next;
         });
 
         if (!nativeRinging) {
