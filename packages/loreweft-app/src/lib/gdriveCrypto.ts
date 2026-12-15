@@ -125,9 +125,28 @@ export async function decryptBytesPayload(
   envelope: EncryptedEnvelope,
   passphrase: string
 ): Promise<Uint8Array> {
+  if (envelope.version !== 1) {
+    throw new Error(`Unsupported encrypted backup version: ${String(envelope.version)}.`);
+  }
+  if (envelope.kdf !== "PBKDF2-SHA256") {
+    throw new Error(`Unsupported key derivation function: ${String(envelope.kdf)}.`);
+  }
+  if (!Number.isInteger(envelope.iterations) || envelope.iterations < 10_000 || envelope.iterations > 2_000_000) {
+    throw new Error("Invalid encrypted backup KDF iteration count.");
+  }
+  if (
+    typeof envelope.saltB64 !== "string" ||
+    typeof envelope.ivB64 !== "string" ||
+    typeof envelope.ciphertextB64 !== "string"
+  ) {
+    throw new Error("Encrypted backup is missing required cryptographic fields.");
+  }
   const salt = base64ToBytes(envelope.saltB64);
   const iv = base64ToBytes(envelope.ivB64);
   const ciphertext = base64ToBytes(envelope.ciphertextB64);
+  if (salt.length !== 16 || iv.length !== 12 || ciphertext.length < 16) {
+    throw new Error("Encrypted backup is truncated or malformed.");
+  }
   const key = await deriveKey(passphrase, salt, envelope.iterations);
   try {
     const plainBuf = await crypto.subtle.decrypt(
@@ -185,6 +204,9 @@ export async function unpackVaultEnvelope<T>(
   envelope: VaultSyncEnvelope<T>,
   passphrase: string
 ): Promise<{ payload: T; encrypted: boolean }> {
+  if (envelope && envelope.version !== 1) {
+    throw new Error(`Unsupported Google Drive snapshot version: ${String((envelope as { version?: unknown }).version)}.`);
+  }
   if (envelope && envelope.alg === "NONE") {
     return { payload: envelope.payload, encrypted: false };
   }

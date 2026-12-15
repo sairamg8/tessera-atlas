@@ -25,7 +25,11 @@ export function mergeByLww<T extends TimestampedEntity>(local: T[], remote: T[])
   }
   for (const item of remote) {
     const existing = map.get(item.id);
-    if (!existing || (item.updatedAt ?? 0) > (existing.updatedAt ?? 0)) {
+    const itemTs = item.updatedAt ?? 0;
+    const existingTs = existing?.updatedAt ?? 0;
+    const itemDeleted = Boolean((item as { deletedAt?: number }).deletedAt);
+    const existingDeleted = Boolean((existing as { deletedAt?: number } | undefined)?.deletedAt);
+    if (!existing || itemTs > existingTs || (itemTs === existingTs && itemDeleted && !existingDeleted)) {
       map.set(item.id, item);
     }
   }
