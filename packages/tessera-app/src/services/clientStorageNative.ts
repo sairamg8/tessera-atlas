@@ -28,6 +28,40 @@ export let nativeSyncStateTimer: ReturnType<typeof setTimeout> | null = null;
 export let pendingNativeSnapshot: TesseraSnapshot | null = null;
 export let pendingNativeSyncState: PersistedSyncState | null = null;
 
+let nativeWriteChain: Promise<void> = Promise.resolve();
+
+function reportNativeSaveError(kind: string, err: unknown): void {
+  console.error(`[native storage] ${kind} save failed after retries:`, err);
+  try {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("tessera:save-error", { detail: { kind, error: String(err) } }));
+    }
+  } catch {
+    // ignore
+  }
+}
+
+/** Runs native writes strictly in order, retrying transient failures (never silently dropped). */
+function enqueueNativeWrite(kind: string, run: () => Promise<unknown>): Promise<void> {
+  const next = nativeWriteChain
+    .catch(() => {})
+    .then(async () => {
+      let lastErr: unknown;
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        try {
+          await run();
+          return;
+        } catch (err) {
+          lastErr = err;
+          await new Promise((r) => setTimeout(r, 150 * (attempt + 1)));
+        }
+      }
+      reportNativeSaveError(kind, lastErr);
+    });
+  nativeWriteChain = next;
+  return next;
+}
+
 export function scheduleNativeSnapshotSave(snapshot: TesseraSnapshot): void {
   const invoke = getTauriInvoke();
   if (!invoke) return;
@@ -38,7 +72,7 @@ export function scheduleNativeSnapshotSave(snapshot: TesseraSnapshot): void {
     const snap = pendingNativeSnapshot;
     pendingNativeSnapshot = null;
     if (!snap) return;
-    void invoke("tessera_save_snapshot", { snapshotJson: JSON.stringify(snap) }).catch(() => {});
+    void enqueueNativeWrite("snapshot", () => invoke("tessera_save_snapshot", { snapshotJson: JSON.stringify(snap) }));
   }, 250);
 }
 
@@ -52,7 +86,7 @@ export function scheduleNativeSyncStateSave(syncState: PersistedSyncState): void
     const st = pendingNativeSyncState;
     pendingNativeSyncState = null;
     if (!st) return;
-    void invoke("tessera_save_sync_state", { syncStateJson: JSON.stringify(st) }).catch(() => {});
+    void enqueueNativeWrite("sync-state", () => invoke("tessera_save_sync_state", { syncStateJson: JSON.stringify(st) }));
   }, 250);
 }
 
@@ -75,8 +109,8 @@ export async function flushNativeSnapshotSaves(
   pendingNativeSnapshot = null;
   pendingNativeSyncState = null;
   await Promise.all([
-    snap ? invoke("tessera_save_snapshot", { snapshotJson: JSON.stringify(snap) }).catch(() => {}) : Promise.resolve(),
-    syncSt ? invoke("tessera_save_sync_state", { syncStateJson: JSON.stringify(syncSt) }).catch(() => {}) : Promise.resolve()
+    snap ? enqueueNativeWrite("snapshot", () => invoke("tessera_save_snapshot", { snapshotJson: JSON.stringify(snap) })) : Promise.resolve(),
+    syncSt ? enqueueNativeWrite("sync-state", () => invoke("tessera_save_sync_state", { syncStateJson: JSON.stringify(syncSt) })) : Promise.resolve()
   ]);
 }
 

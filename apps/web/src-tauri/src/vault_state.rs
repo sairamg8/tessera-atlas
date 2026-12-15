@@ -281,15 +281,30 @@ pub(crate) fn read_registry_list() -> Vec<WorkspaceRecordDto> {
     let Ok(path) = workspaces_registry_path() else {
         return Vec::new();
     };
-    let Ok(raw) = fs::read_to_string(path) else {
+    let Ok(raw) = fs::read_to_string(&path) else {
         return Vec::new();
     };
-    serde_json::from_str::<Vec<WorkspaceRecordDto>>(&raw).unwrap_or_default()
+    match serde_json::from_str::<Vec<WorkspaceRecordDto>>(&raw) {
+        Ok(list) => list,
+        Err(_) => {
+            // Preserve the unreadable registry so the next write can't silently destroy it.
+            let _ = fs::copy(&path, path.with_extension("json.corrupt.bak"));
+            Vec::new()
+        }
+    }
 }
 
 pub(crate) fn write_registry_list(list: &[WorkspaceRecordDto]) -> Result<(), String> {
     let path = workspaces_registry_path()?;
-    let tmp = path.with_extension("json.tmp");
+    let tmp = path.with_file_name(format!(
+        ".{}.{}.{}.tmp",
+        path.file_name().and_then(|n| n.to_str()).unwrap_or("file"),
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    ));
     let json = serde_json::to_string_pretty(list)
         .map_err(|e| format!("Failed to serialize registry: {}", e))?;
     {

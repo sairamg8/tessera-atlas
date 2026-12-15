@@ -117,6 +117,16 @@ export function useAppPersistence(deps: AppPersistenceDependencies) {
     }
   }, [prefs, storageHydrated]);
 
+  // Surface native storage write failures (retries already exhausted) instead of failing silently
+  useEffect(() => {
+    const onSaveError = (e: Event) => {
+      const kind = (e as CustomEvent<{ kind?: string }>).detail?.kind ?? "data";
+      showToast(`Couldn't save your ${kind} to device storage — export a JSON backup!`);
+    };
+    window.addEventListener("tessera:save-error", onSaveError);
+    return () => window.removeEventListener("tessera:save-error", onSaveError);
+  }, [showToast]);
+
   // Listen for unified Atlas theme, Focus Activity, and Daily Carry-Forward changes from Global Settings
   useEffect(() => {
     const offTheme = atlasBus.on("theme-sync", (detail) => {

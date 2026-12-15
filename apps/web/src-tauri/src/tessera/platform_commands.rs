@@ -145,12 +145,30 @@ pub(crate) async fn save_backup_file(
     .map_err(|e| e.to_string())?
 }
 
+/// Serializes every atomic text write so concurrent saves (debounce timer + blur/pause flush)
+/// can never interleave or land out of order.
+static ATOMIC_WRITE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 fn write_atomic_private_text(path: &Path, content: &str) -> Result<(), String> {
+    use std::io::Write;
+    let _guard = ATOMIC_WRITE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("Failed to create dir: {}", e))?;
     }
-    let tmp = path.with_extension("json.tmp");
-    if let Err(e) = fs::write(&tmp, content.as_bytes()) {
+    // Unique tmp name per write: a shared tmp path let concurrent writers truncate each other.
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("file");
+    let tmp = path.with_file_name(format!(".{}.{}.{}.tmp", file_name, std::process::id(), nanos));
+    let write_res = (|| -> std::io::Result<()> {
+        let mut f = fs::File::create(&tmp)?;
+        f.write_all(content.as_bytes())?;
+        f.sync_all()?;
+        Ok(())
+    })();
+    if let Err(e) = write_res {
         let _ = fs::remove_file(&tmp);
         return Err(format!("Failed to write file: {}", e));
     }

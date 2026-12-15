@@ -59,10 +59,14 @@ pub(crate) fn workspace_list() -> Result<Vec<WorkspaceRecordDto>, String> {
     Ok(read_registry_list())
 }
 
+/// Guards the registry read-modify-write cycle against lost updates from concurrent calls.
+static REGISTRY_LOCK: Mutex<()> = Mutex::new(());
+
 #[tauri::command]
 pub(crate) fn workspace_upsert_registry(
     record: WorkspaceRecordDto,
 ) -> Result<Vec<WorkspaceRecordDto>, String> {
+    let _guard = REGISTRY_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mut list = read_registry_list();
     if let Some(existing) = list.iter_mut().find(|w| w.id == record.id) {
         *existing = record;
@@ -75,6 +79,7 @@ pub(crate) fn workspace_upsert_registry(
 
 #[tauri::command]
 pub(crate) fn workspace_remove_registry(id: String) -> Result<Vec<WorkspaceRecordDto>, String> {
+    let _guard = REGISTRY_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mut list = read_registry_list();
     list.retain(|w| w.id != id);
     write_registry_list(&list)?;
