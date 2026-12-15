@@ -122,7 +122,7 @@ export function AppStage(props: AppStageProps) {
           snapshot={snapshot}
           snapshotRef={snapshotRef}
           mediaSettings={prefs.mediaSettings}
-          autoStartNewTasks={prefs.autoStartNewTasks !== false}
+          autoStartNewTasks={prefs.autoStartNewTasks === true}
           hasActiveFocus={Boolean(activeFocus)}
           saveSignal={saveSignal}
           zenDirtyRef={zenDirtyRef}

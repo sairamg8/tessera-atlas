@@ -36,6 +36,7 @@ export interface AtlasShellBus {
   getSyncLogs(): SyncLogEntry[];
   appendSyncLog(entry: SyncLogInput): SyncLogEntry;
   clearSyncLogs(): void;
+  clearConflictSyncLogs(source?: SyncLogSource): void;
   getSyncProgress(): SyncSourceProgress[];
   setSyncProgress(source: SyncLogSource, progress: Omit<SyncSourceProgress, "source" | "updatedAt"> | null): void;
   registerTesseraActions(actions: TesseraActions): () => void;
@@ -126,6 +127,9 @@ export function createAtlasBus(): AtlasShellBus {
     },
     clearSyncLogs() {
       if (logStore.clearSyncLogs()) emit("sync-log-updated");
+    },
+    clearConflictSyncLogs(source) {
+      if (logStore.clearConflictSyncLogs(source)) emit("sync-log-updated");
     },
     getSyncProgress: () => logStore.getSyncProgress(),
     setSyncProgress(source, progress) {

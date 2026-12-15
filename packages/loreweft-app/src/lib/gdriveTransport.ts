@@ -1,3 +1,4 @@
+import { sha256HexBytes } from "./idbCore.ts";
 import { createDriveAuthedFetch } from "@atlas/shared";
 import { base64ToBytes, bytesToBase64 } from "./nativeVault.ts";
 import {
@@ -94,6 +95,15 @@ export async function pullEncryptedVaultFromDrive<T>(
   return res?.payload ?? null;
 }
 
+export async function getRemoteRegistrySyncMeta(
+  accessToken: string,
+  opts?: { refreshToken?: () => Promise<string | null> }
+): Promise<{ fileId: string | null; modifiedTime: string | null }> {
+  const authedFetch = createDriveAuthedFetch(accessToken, opts?.refreshToken);
+  const loc = await findDriveFileLocation(authedFetch, WORKSPACE_REGISTRY_FILENAME);
+  return { fileId: loc.fileId, modifiedTime: loc.modifiedTime };
+}
+
 export async function pushWorkspaceRegistryToDrive<T = unknown>(
   accessToken: string,
   envelope: VaultSyncEnvelope<T>,
@@ -180,17 +190,26 @@ export async function pullEncryptedBlobFromDrive(
   const res = await authedFetch(`${DRIVE_FILES_API}/${loc.fileId}?alt=media`);
   if (!res.ok) throw new Error(`Drive blob download failed (${res.status})`);
   const envelope = (await res.json()) as BlobSyncEnvelope;
+  let bytes: Uint8Array;
   if (envelope && envelope.alg === "NONE") {
-    return base64ToBytes(envelope.dataB64);
-  }
-  if (envelope && envelope.alg === "AES-256-GCM") {
+    if (passphrase.trim().length > 0) {
+      throw new Error("Remote blob is not encrypted but a passphrase is set; refusing to import it.");
+    }
+    bytes = base64ToBytes(envelope.dataB64);
+  } else if (envelope && envelope.alg === "AES-256-GCM") {
     const cleanPass = passphrase.trim();
     if (cleanPass.length < 6) {
       throw new PassphraseRequiredError();
     }
-    return decryptBytesPayload(envelope, cleanPass);
+    bytes = await decryptBytesPayload(envelope, cleanPass);
+  } else {
+    throw new Error("Unsupported Google Drive blob format.");
   }
-  throw new Error("Unsupported Google Drive blob format.");
+  // B-05: the blob is addressed by the SHA-256 of its content; reject anything that differs.
+  if ((await sha256HexBytes(bytes)) !== hash.toLowerCase()) {
+    throw new Error("Drive blob failed integrity check (hash mismatch).");
+  }
+  return bytes;
 }
 
 export const pullBlobFromDrive = pullEncryptedBlobFromDrive;

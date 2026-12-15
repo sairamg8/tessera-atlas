@@ -173,14 +173,54 @@ export function SettingsView({
         <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--fs-secondary)", cursor: "pointer" }}>
           <input
             type="checkbox"
-            checked={prefs.autoStartNewTasks !== false}
+            checked={prefs.autoStartNewTasks === true}
             onChange={(e) => onUpdatePrefs((p) => ({ ...p, autoStartNewTasks: e.target.checked }))}
           />
           <span>Auto-start new tasks when focus is idle</span>
         </label>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginTop: 6 }}>
+          <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--fs-secondary)", cursor: "pointer" }}>
+            <input
+              type="checkbox"
+              checked={prefs.autoStartNextTask === true}
+              onChange={(e) => onUpdatePrefs((p) => ({ ...p, autoStartNextTask: e.target.checked }))}
+            />
+            <span>Auto-start next task when completing focus</span>
+          </label>
+          {prefs.autoStartNextTask === true && (
+            <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: "var(--text-meta)", color: "var(--text-secondary)" }}>
+              <span>after</span>
+              <select
+                className="inline-field"
+                value={prefs.autoStartNextDelaySec ?? 10}
+                onChange={(e) => onUpdatePrefs((p) => ({ ...p, autoStartNextDelaySec: Number(e.target.value) || 10 }))}
+              >
+                <option value={5}>5s</option>
+                <option value={10}>10s</option>
+                <option value={15}>15s</option>
+                <option value={30}>30s</option>
+                <option value={60}>60s</option>
+              </select>
+            </label>
+          )}
+        </div>
         <p style={{ margin: "-8px 0 0 26px", fontSize: "var(--text-meta)", color: "var(--text-secondary)" }}>
           Default when adding a task while no focus session is active (can also be toggled per task while creating).
         </p>
+        <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--fs-secondary)", cursor: "pointer", marginTop: 6 }}>
+          <input
+            type="checkbox"
+            checked={prefs.expandedPlanning === true}
+            onChange={(e) =>
+              onUpdatePrefs((p) => ({
+                ...p,
+                expandedPlanning: e.target.checked,
+                ...(!e.target.checked && p.view === "desk" ? { view: "tasks" } : {})
+              }))
+            }
+          />
+          <span>Expanded Planning (enable Desk &amp; sequence linking in Todos)</span>
+        </label>
 
         <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--fs-secondary)", cursor: "pointer" }}>
           <input

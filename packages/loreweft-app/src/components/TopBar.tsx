@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
   FileText,
-  GitFork,
   LayoutGrid,
   Menu,
   Network,
@@ -30,7 +29,6 @@ interface TopBarProps {
 const MODES: Array<{ id: WorkspaceMode; label: string; icon: typeof FileText }> = [
   { id: "page", label: "Page", icon: FileText },
   { id: "canvas", label: "Canvas", icon: LayoutGrid },
-  { id: "collections", label: "Collections", icon: GitFork },
   { id: "graph", label: "Graph", icon: Network },
   { id: "attachments", label: "Files", icon: Paperclip },
 ];

@@ -56,6 +56,7 @@ export function ZenEditorPanel({
           boardTabs={snapshot.boardTabs}
           mediaSettings={normalizeMediaSettings(mediaSettings)}
           autoStartNewTasks={autoStartNewTasks}
+          onPersistAutoStart={(next) => setPrefs((p) => ({ ...p, autoStartNewTasks: next }))}
           hasActiveFocus={hasActiveFocus}
           saveSignal={saveSignal}
           onDirtyChange={(dirty) => {

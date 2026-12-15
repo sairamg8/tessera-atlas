@@ -34,7 +34,8 @@ export function CommandPaletteModal({
   onToggleControls,
   onOpenSync,
   onOpenTones,
-  onOpenGlobalSettings
+  onOpenGlobalSettings,
+  expandedPlanning = false
 }: {
   open: boolean;
   items: TesseraItem[];
@@ -46,6 +47,7 @@ export function CommandPaletteModal({
   onOpenSync: () => void;
   onOpenTones: () => void;
   onOpenGlobalSettings?: () => void;
+  expandedPlanning?: boolean;
 }) {
   const [query, setQuery] = useState("");
   useEffect(() => {
@@ -60,7 +62,7 @@ export function CommandPaletteModal({
     { label: "View: Tasks — Todos (Daily & Priorities)", sub: "Lens", run: () => onSetView("tasks", "todos") },
     { label: "View: Tasks — Table (Jira-style)", sub: "Lens", run: () => onSetView("tasks", "table") },
     { label: "View: Tasks — Board (Kanban)", sub: "Lens", run: () => onSetView("tasks", "board") },
-    { label: "View: Today Desk (Spatial)", sub: "Lens", run: () => onSetView("desk") },
+    ...(expandedPlanning ? [{ label: "View: Today Desk (Spatial)", sub: "Lens", run: () => onSetView("desk") }] : []),
     { label: "View: Excalidraw Whiteboard", sub: "Planning", run: () => onSetView("whiteboard") },
     { label: "View: Constellation Graph", sub: "Lens", run: () => onSetView("constellation") },
     { label: "View: River & Focus Sessions", sub: "Review", run: () => onSetView("river") },

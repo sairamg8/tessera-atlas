@@ -96,6 +96,11 @@ export function sanitizeSnapshot(raw: unknown, now: number = Date.now()): Tesser
             ? Math.max(0, it.loggedMin)
             : 0,
         dueDate: isValidIsoDate(it.dueDate) ? it.dueDate : null,
+        dueTime: typeof it.dueTime === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(it.dueTime) ? it.dueTime : null,
+        alertBeforeMin:
+          typeof it.alertBeforeMin === "number" && Number.isFinite(it.alertBeforeMin) && it.alertBeforeMin >= 0
+            ? Math.round(it.alertBeforeMin)
+            : null,
         carriedFromDate: isValidIsoDate(it.carriedFromDate) ? it.carriedFromDate : null,
         accent: (["default", "amber", "emerald", "sky", "rose", "violet"] as CardAccent[]).includes(it.accent)
           ? it.accent

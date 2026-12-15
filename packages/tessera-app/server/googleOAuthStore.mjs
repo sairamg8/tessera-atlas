@@ -5,11 +5,13 @@ import { fileURLToPath } from "node:url";
 
 const SERVER_DIR = path.dirname(fileURLToPath(import.meta.url));
 
-const CONFIG_DIR = path.join(os.homedir(), ".config", "tessera-atlas");
+// B-28: honour XDG_CONFIG_HOME exactly like the desktop app does, so both read the same token file.
+const CONFIG_HOME = process.env.XDG_CONFIG_HOME?.trim() || path.join(os.homedir(), ".config");
+const CONFIG_DIR = path.join(CONFIG_HOME, "tessera-atlas");
 const DEFAULT_CREDS_PATH = path.join(CONFIG_DIR, "google_oauth.json");
 const LEGACY_CREDS_PATHS = [
-  path.join(os.homedir(), ".config", "tessera-flow", "google_oauth.json"),
-  path.join(os.homedir(), ".config", "loreweft", "google_oauth.json")
+  path.join(CONFIG_HOME, "tessera-flow", "google_oauth.json"),
+  path.join(CONFIG_HOME, "loreweft", "google_oauth.json")
 ];
 const TOKENS_PATH = path.join(CONFIG_DIR, "google_tokens.json");
 export const DEVICE_SCOPES = "https://www.googleapis.com/auth/drive.file email profile";
@@ -110,14 +112,62 @@ export function sendJson(res, status, payload) {
   res.end(JSON.stringify(payload));
 }
 
+const MAX_BODY_BYTES = 64 * 1024;
+const LOCAL_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+function hostnameOf(hostHeader) {
+  const h = String(hostHeader || "").trim().toLowerCase();
+  if (h.startsWith("[")) {
+    const end = h.indexOf("]");
+    return end > 0 ? h.slice(0, end + 1) : "";
+  }
+  return h.split(":")[0];
+}
+
+/**
+ * Guards the token endpoints against DNS rebinding and cross-site requests: the Host header must be a
+ * loopback name (or listed in TESSERA_ALLOWED_HOSTS) and, when a browser sends Origin, it must be same-origin.
+ * Callers without HTTP headers (in-process tests) are not subject to the check.
+ */
+export function isAllowedLocalRequest(req) {
+  const headers = req?.headers;
+  if (!headers) return true;
+  const extra = (process.env.TESSERA_ALLOWED_HOSTS || "")
+    .split(",")
+    .map((h) => h.trim().toLowerCase())
+    .filter(Boolean);
+  const isAllowed = (name) => LOCAL_HOSTNAMES.has(name) || extra.includes(name);
+  if (!isAllowed(hostnameOf(headers.host))) return false;
+  const origin = headers.origin;
+  if (origin === undefined) return true;
+  try {
+    const parsed = new URL(origin);
+    return isAllowed(hostnameOf(parsed.host)) && parsed.host.toLowerCase() === String(headers.host).toLowerCase();
+  } catch {
+    return false;
+  }
+}
+
 export function readJsonBody(req) {
   if (!req || typeof req.on !== "function") {
     return Promise.resolve({});
   }
   return new Promise((resolve) => {
     const chunks = [];
-    req.on("data", (c) => chunks.push(c));
+    let size = 0;
+    let tooLarge = false;
+    req.on("data", (c) => {
+      size += c.length;
+      if (size > MAX_BODY_BYTES) {
+        chunks.length = 0;
+        tooLarge = true;
+        return;
+      }
+      chunks.push(c);
+    });
     req.on("end", () => {
+      // B-28: an oversize body must be distinguishable from an empty one.
+      if (tooLarge) return resolve({ __payloadTooLarge: true });
       try {
         const text = Buffer.concat(chunks).toString("utf8").trim();
         resolve(text ? JSON.parse(text) : {});

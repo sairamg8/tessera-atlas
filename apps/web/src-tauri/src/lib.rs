@@ -2,10 +2,8 @@ use std::fs;
 #[cfg(all(unix, desktop))]
 use std::io::{Read, Write};
 use std::path::Path;
-#[cfg(all(unix, desktop))]
-use std::path::PathBuf;
 #[cfg(desktop)]
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
 
 use loreweft_core::attachments::mime_from_path;
 use loreweft_core::vault::Vault;
@@ -14,170 +12,25 @@ use tauri::menu::{MenuBuilder, MenuItemBuilder};
 #[cfg(desktop)]
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 #[cfg(desktop)]
-use tauri::{AppHandle, Emitter, WindowEvent};
+use tauri::{Emitter, WindowEvent};
 use tauri::Manager;
 
 mod oauth;
 mod tessera;
+mod asset_serve;
+mod instance;
+mod quit;
 mod vault_commands;
 mod vault_state;
 
 use vault_state::{get_active_vault_root, percent_decode, APP_DATA_DIR};
 
-#[cfg(desktop)]
-static TRAY_READY: AtomicBool = AtomicBool::new(false);
-#[cfg(desktop)]
-static FORCE_EXIT: AtomicBool = AtomicBool::new(false);
-#[cfg(desktop)]
-static QUIT_IN_PROGRESS: AtomicBool = AtomicBool::new(false);
-
-#[tauri::command]
-fn atlas_flush_done(app: tauri::AppHandle) {
-    #[cfg(desktop)]
-    {
-        if QUIT_IN_PROGRESS.load(Ordering::SeqCst) {
-            #[cfg(unix)]
-            if let Some(p) = instance_socket_path() {
-                let _ = fs::remove_file(p);
-            }
-            FORCE_EXIT.store(true, Ordering::SeqCst);
-            app.exit(0);
-        }
-    }
-    #[cfg(not(desktop))]
-    {
-        let _ = app;
-    }
-}
-
-#[cfg(desktop)]
-fn trigger_graceful_quit(app: &AppHandle) {
-    if QUIT_IN_PROGRESS.swap(true, Ordering::SeqCst) {
-        return;
-    }
-    tessera::desktop_alarms::invalidate_focus_alarm();
-    if let Some(win) = app.get_webview_window("main") {
-        let script = r#"(async () => {
-            try {
-                if (typeof window.__loreweftCommitPendingEdits === "function") {
-                    window.__loreweftCommitPendingEdits();
-                }
-                const flushes = [];
-                if (typeof window.__loreweftFlushPendingWrites === "function") {
-                    flushes.push(Promise.resolve(window.__loreweftFlushPendingWrites()));
-                }
-                if (typeof window.__tesseraFlushPendingWrites === "function") {
-                    flushes.push(Promise.resolve(window.__tesseraFlushPendingWrites()));
-                }
-                if (flushes.length > 0) {
-                    await Promise.race([
-                        Promise.allSettled(flushes),
-                        new Promise((resolve) => setTimeout(resolve, 1500))
-                    ]);
-                }
-            } catch (_) {}
-            try {
-                await window.__TAURI_INTERNALS__?.invoke?.("atlas_flush_done");
-            } catch (_) {}
-        })();"#;
-        if win.eval(script).is_ok() {
-            let app_handle = app.clone();
-            std::thread::spawn(move || {
-                std::thread::sleep(std::time::Duration::from_millis(1800));
-                #[cfg(unix)]
-                if let Some(p) = instance_socket_path() {
-                    let _ = fs::remove_file(p);
-                }
-                FORCE_EXIT.store(true, Ordering::SeqCst);
-                app_handle.exit(0);
-            });
-            return;
-        }
-    }
-    #[cfg(unix)]
-    if let Some(p) = instance_socket_path() {
-        let _ = fs::remove_file(p);
-    }
-    FORCE_EXIT.store(true, Ordering::SeqCst);
-    app.exit(0);
-}
-
-#[cfg(desktop)]
-pub(crate) fn show_main_window(app: &AppHandle) {
-    if let Some(win) = app.get_webview_window("main") {
-        let _ = win.unminimize();
-        let _ = win.show();
-        let _ = win.set_focus();
-    }
-}
-
-#[cfg(desktop)]
-fn toggle_main_window(app: &AppHandle) {
-    if let Some(win) = app.get_webview_window("main") {
-        let visible = win.is_visible().unwrap_or(false);
-        let minimized = win.is_minimized().unwrap_or(false);
-        if visible && !minimized {
-            let _ = win.hide();
-        } else {
-            show_main_window(app);
-        }
-    }
-}
-
-#[cfg(all(unix, desktop))]
-fn instance_socket_path() -> Option<PathBuf> {
-    let home = std::env::var("HOME").ok()?;
-    let dir = PathBuf::from(home).join(".config").join("tessera-atlas");
-    let _ = fs::create_dir_all(&dir);
-    Some(dir.join("instance.sock"))
-}
-
-#[cfg(all(unix, desktop))]
-enum InstanceRole {
-    Primary(Option<std::os::unix::net::UnixListener>),
-    SecondaryWoken,
-}
-
-/// Attempts to wake an already-running background Loreweft instance.
-/// Only exits early when an existing instance explicitly replies `LOREWEFT_ACK`.
-#[cfg(all(unix, desktop))]
-fn acquire_single_instance() -> InstanceRole {
-    use std::os::unix::net::{UnixListener, UnixStream};
-    use std::time::Duration;
-
-    let sock_path = match instance_socket_path() {
-        Some(p) => p,
-        None => return InstanceRole::Primary(None),
-    };
-
-    if let Ok(mut stream) = UnixStream::connect(&sock_path) {
-        let _ = stream.set_read_timeout(Some(Duration::from_millis(600)));
-        if stream.write_all(b"LOREWEFT_SHOW\n").is_ok() {
-            let mut ack = [0u8; 32];
-            if let Ok(n) = stream.read(&mut ack) {
-                if std::str::from_utf8(&ack[..n])
-                    .unwrap_or("")
-                    .starts_with("LOREWEFT_ACK")
-                {
-                    return InstanceRole::SecondaryWoken;
-                }
-            }
-        }
-    }
-
-    if sock_path.exists() {
-        let _ = fs::remove_file(&sock_path);
-    }
-
-    InstanceRole::Primary(UnixListener::bind(&sock_path).ok())
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     #[cfg(all(unix, desktop))]
-    let instance_listener = match acquire_single_instance() {
-        InstanceRole::Primary(listener) => listener,
-        InstanceRole::SecondaryWoken => return,
+    let instance_listener = match instance::acquire_single_instance() {
+        instance::InstanceRole::Primary(listener) => listener,
+        instance::InstanceRole::SecondaryWoken => return,
     };
 
     let builder = tauri::Builder::default()
@@ -214,20 +67,9 @@ pub fn run() {
             let Ok(full_path) = vault.resolve_safe_path(Path::new(&decoded)) else {
                 return build_error(403, "Forbidden path");
             };
-            let Ok(bytes) = fs::read(&full_path) else {
-                return build_error(404, "Asset not found");
-            };
-
             let mime = mime_from_path(&full_path);
-            let mut resp = tauri::http::Response::builder()
-                .status(200)
-                .header("Content-Type", mime)
-                .header("X-Content-Type-Options", "nosniff")
-                .header("Cache-Control", "no-cache");
-            if mime == "image/svg+xml" {
-                resp = resp.header("Content-Security-Policy", "sandbox");
-            }
-            resp.body(bytes).unwrap()
+            let range = request.headers().get("range").and_then(|v| v.to_str().ok());
+            asset_serve::file_response(&full_path, mime, range, "Asset not found")
         })
         .register_uri_scheme_protocol("tessera-media", |_ctx, request| {
             let build_error = |status: u16, msg: &str| {
@@ -274,20 +116,9 @@ pub fn run() {
                 return build_error(403, "Forbidden hidden file");
             }
 
-            let Ok(bytes) = fs::read(&safe_path) else {
-                return build_error(404, "Media file not found");
-            };
-
             let mime = mime_from_path(&safe_path);
-            let mut resp = tauri::http::Response::builder()
-                .status(200)
-                .header("Content-Type", mime)
-                .header("X-Content-Type-Options", "nosniff")
-                .header("Cache-Control", "no-cache");
-            if mime == "image/svg+xml" {
-                resp = resp.header("Content-Security-Policy", "sandbox");
-            }
-            resp.body(bytes).unwrap()
+            let range = request.headers().get("range").and_then(|v| v.to_str().ok());
+            asset_serve::file_response(&safe_path, mime, range, "Media file not found")
         })
         .setup(move |app| {
             if let Ok(data_dir) = app.path().app_data_dir() {
@@ -314,7 +145,7 @@ pub fn run() {
                                 .starts_with("LOREWEFT_SHOW")
                             {
                                 let _ = s.write_all(b"LOREWEFT_ACK\n");
-                                show_main_window(&app_handle);
+                                quit::show_main_window(&app_handle);
                             }
                         }
                     }
@@ -337,9 +168,9 @@ pub fn run() {
                     .menu(&menu)
                     .show_menu_on_left_click(false)
                     .on_menu_event(|app, event| match event.id().as_ref() {
-                        "show" => toggle_main_window(app),
+                        "show" => quit::toggle_main_window(app),
                         "quit" => {
-                            trigger_graceful_quit(app);
+                            quit::trigger_graceful_quit(app);
                         }
                         _ => {}
                     })
@@ -350,15 +181,22 @@ pub fn run() {
                             ..
                         } = event
                         {
-                            toggle_main_window(tray.app_handle());
+                            quit::toggle_main_window(tray.app_handle());
                         }
                     });
 
                 if let Some(icon) = app.default_window_icon().cloned() {
                     tray_builder = tray_builder.icon(icon);
                 }
-                if tray_builder.build(app).is_ok() {
-                    TRAY_READY.store(true, Ordering::SeqCst);
+                // B-35: on GNOME the tray usually has no visible icon (needs an AppIndicator extension),
+                // so hiding the window there would strand the user. Only hide-to-tray where it is visible.
+                let tray_visible_likely = !cfg!(target_os = "linux")
+                    || !std::env::var("XDG_CURRENT_DESKTOP")
+                        .unwrap_or_default()
+                        .to_ascii_uppercase()
+                        .contains("GNOME");
+                if tray_builder.build(app).is_ok() && tray_visible_likely {
+                    quit::TRAY_READY.store(true, Ordering::SeqCst);
                 }
             }
             Ok(())
@@ -368,10 +206,10 @@ pub fn run() {
     let builder = builder.on_window_event(|window, event| {
         if let WindowEvent::CloseRequested { api, .. } = event {
             if window.label() == "main" {
-                if FORCE_EXIT.load(Ordering::SeqCst) {
+                if quit::FORCE_EXIT.load(Ordering::SeqCst) {
                     return;
                 }
-                if TRAY_READY.load(Ordering::SeqCst) {
+                if quit::TRAY_READY.load(Ordering::SeqCst) {
                     api.prevent_close();
                     if let Some(win) = window.app_handle().get_webview_window("main") {
                         let _ = win.eval("window.__loreweftCommitPendingEdits && window.__loreweftCommitPendingEdits(); window.__loreweftFlushPendingWrites && window.__loreweftFlushPendingWrites(); window.__tesseraFlushPendingWrites && window.__tesseraFlushPendingWrites();");
@@ -380,7 +218,7 @@ pub fn run() {
                     let _ = window.app_handle().emit("tessera-hidden-to-tray", ());
                 } else {
                     api.prevent_close();
-                    trigger_graceful_quit(window.app_handle());
+                    quit::trigger_graceful_quit(window.app_handle());
                 }
             }
         }
@@ -388,7 +226,7 @@ pub fn run() {
 
     builder
         .invoke_handler(tauri::generate_handler![
-            atlas_flush_done,
+            quit::atlas_flush_done,
             vault_commands::default_vault_path,
             vault_commands::workspace_create_sandbox_path,
             vault_commands::workspace_list,

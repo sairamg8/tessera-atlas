@@ -107,7 +107,6 @@ export function CommandPalette({ open, onClose, onOpenSync, onOpenSettings }: Co
           setMode("canvas");
         },
       },
-      { id: "cmd-col", label: "Switch to Collections (Table / Kanban)", sub: "View", run: () => setMode("collections") },
       { id: "cmd-graph", label: "Switch to Knowledge Graph", sub: "View", run: () => setMode("graph") },
       ...workspaces
         .filter((w) => w.id !== activeWorkspaceId)

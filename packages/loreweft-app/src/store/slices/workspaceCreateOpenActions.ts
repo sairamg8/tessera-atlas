@@ -6,6 +6,8 @@ import { makeDefaultBoard, makeDefaultCollections } from "../vaultConstants.ts";
 import { uid } from "../vaultHelpers.ts";
 import { flushAllPendingWrites } from "../vaultPersistence.ts";
 import type { VaultGet, VaultSet, VaultStore } from "../vaultTypes.ts";
+import { canAutoSync } from "./syncHelpers.ts";
+import { clearDeletedWorkspace, markWorkspaceRegistryDirty } from "./syncWorkspaceRegistry.ts";
 
 export function createWorkspaceCreateOpenActions(
   set: VaultSet,
@@ -29,10 +31,42 @@ export function createWorkspaceCreateOpenActions(
             message: "Local folder workspaces require the Loreweft Desktop or Android app.",
           };
         }
-        if (isAndroidTauriRuntime()) {
-          targetPath = input.folderPath ?? (await createSandboxWorkspacePath(wsId));
+        if (input.folderPath) {
+          targetPath = input.folderPath;
         } else {
-          targetPath = input.folderPath ?? (await pickVaultFolder(`Choose folder for "${cleanName}"`));
+          const activeWs = get().workspaces.find((w) => w.id === prevWsId);
+          const currentVaultPath =
+            get().diskVaultPath ||
+            (activeWs?.storageKind === "local-folder" ? activeWs.path : null) ||
+            get().workspaces.find((w) => w.storageKind === "local-folder" && Boolean(w.path))?.path ||
+            null;
+
+          if (isAndroidTauriRuntime()) {
+            targetPath = await createSandboxWorkspacePath(wsId);
+          } else if (currentVaultPath) {
+            const sep = currentVaultPath.includes("\\") ? "\\" : "/";
+            const trimmed = currentVaultPath.replace(/[\\/]+$/, "");
+            const lastSep = Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\"));
+            const parentDir = lastSep > 0 ? trimmed.slice(0, lastSep) : null;
+            if (parentDir) {
+              const safeFolder =
+                cleanName
+                  .replace(/[<>:"/\\|?*\x00-\x1f]/g, "-")
+                  .replace(/\.+$/g, "")
+                  .trim() || wsId;
+              const usedPaths = new Set(get().workspaces.map((w) => w.path).filter(Boolean));
+              let candidate = `${parentDir}${sep}${safeFolder}`;
+              let suffix = 2;
+              while (usedPaths.has(candidate)) {
+                candidate = `${parentDir}${sep}${safeFolder}-${suffix++}`;
+              }
+              targetPath = candidate;
+            } else {
+              targetPath = await pickVaultFolder(`Choose folder for "${cleanName}"`);
+            }
+          } else {
+            targetPath = await pickVaultFolder(`Choose folder for "${cleanName}"`);
+          }
         }
         if (!targetPath) {
           return { ok: false, message: "Folder selection cancelled." };
@@ -49,6 +83,7 @@ export function createWorkspaceCreateOpenActions(
         attachmentsDir,
         pinned: false,
         createdAt: ts,
+        updatedAt: ts,
         lastOpenedAt: ts,
       };
 
@@ -85,8 +120,15 @@ export function createWorkspaceCreateOpenActions(
           set({ workspaces: updatedReg });
         }
 
+        clearDeletedWorkspace(record.id);
+        markWorkspaceRegistryDirty();
         revokeWorkspaceObjectUrls(prevWsId);
         await get().switchWorkspace(record.id);
+        if (canAutoSync(get())) {
+          setTimeout(() => {
+            if (canAutoSync(get())) void get().syncWithGoogleDrive("auto");
+          }, 800);
+        }
         return { ok: true, message: `Created workspace "${cleanName}"`, workspaceId: record.id };
       } catch (err) {
         return {
@@ -136,6 +178,7 @@ export function createWorkspaceCreateOpenActions(
                 attachmentsDir: parsed.attachmentsDir || "Assets",
                 pinned: Boolean(parsed.pinned),
                 createdAt: parsed.createdAt || Date.now(),
+                updatedAt: parsed.updatedAt ?? parsed.createdAt ?? Date.now(),
                 lastOpenedAt: Date.now(),
                 ...(parsed.lastSyncedAt !== undefined ? { lastSyncedAt: parsed.lastSyncedAt } : {}),
                 ...(parsed.deletedNotes ? { deletedNotes: parsed.deletedNotes } : {}),
@@ -166,6 +209,8 @@ export function createWorkspaceCreateOpenActions(
 
         const updatedReg = await upsertDesktopWorkspace(record);
         set({ workspaces: updatedReg });
+        clearDeletedWorkspace(record.id);
+        markWorkspaceRegistryDirty();
         return await get().switchWorkspace(record.id);
       } catch (err) {
         return {

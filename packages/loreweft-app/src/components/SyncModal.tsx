@@ -86,8 +86,8 @@ export function SyncModal({ open, onClose }: SyncModalProps) {
           {sync.passphraseConfigured || sync.remoteEncrypted
             ? "AES-256-GCM Password Protected"
             : autoSyncEnabled
-            ? "Automatic Drive Sync · No Password"
-            : "Manual Drive Sync · No Password"}
+            ? "Automatic Drive Sync · NOT encrypted"
+            : "Manual Drive Sync · NOT encrypted"}
         </div>
 
         {/* Password Required Banner (when remote Drive snapshot is encrypted) */}

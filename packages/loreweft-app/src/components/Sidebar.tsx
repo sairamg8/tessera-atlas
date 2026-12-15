@@ -209,10 +209,6 @@ export function Sidebar() {
             closeOnMobile();
           }}
           onOpenCanvas={openCanvasShortcut}
-          onOpenCollections={() => {
-            setMode("collections");
-            closeOnMobile();
-          }}
           onOpenAttachments={() => {
             setMode("attachments");
             closeOnMobile();

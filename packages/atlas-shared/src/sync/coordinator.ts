@@ -20,14 +20,9 @@ import type {
   SyncTriggerReason,
 } from "./types.ts";
 
-export interface CoordinatorOptions {
-  bus?: AtlasShellBus;
-  reachability?: ReachabilityMonitor;
-  storage?: Storage | null;
-  now?: () => number;
-  random?: () => number;
-  bindLifecycle?: boolean;
-}
+import type { CoordinatorOptions } from "./coordinatorHelpers.ts";
+import { nextQueuedRun, resetTabAuthState, tabSyncOrder } from "./coordinatorHelpers.ts";
+export type { CoordinatorOptions } from "./coordinatorHelpers.ts";
 
 export class AtlasSyncCoordinator {
   private readonly bus: AtlasShellBus;
@@ -182,14 +177,7 @@ export class AtlasSyncCoordinator {
   }
 
   resetAuthCircuit(tab?: SyncTabId): void {
-    for (const id of tab ? [tab] : (["action", "knowledge"] as SyncTabId[])) {
-      const s = this.tabStates[id];
-      s.authCircuitOpen = false;
-      s.consecutiveFailures = 0;
-      s.nextRetryAt = null;
-      if (s.lastError && /unauthorized|401|invalid_grant/i.test(s.lastError)) s.lastError = null;
-      this.timers.clearRetry(id);
-    }
+    for (const id of resetTabAuthState(this.tabStates, tab)) this.timers.clearRetry(id);
     this.emitTelemetry();
   }
 
@@ -238,12 +226,7 @@ export class AtlasSyncCoordinator {
       let currentTarget = target;
       let currentReason = reason;
       while (true) {
-        const order: SyncTabId[] =
-          currentTarget === "all"
-            ? this.activeTab === "knowledge"
-              ? ["knowledge", "action"]
-              : ["action", "knowledge"]
-            : [currentTarget];
+        const order = tabSyncOrder(currentTarget, this.activeTab);
         for (const tab of order) {
           const adapter = this.adapters.get(tab);
           if (!adapter) continue;
@@ -268,13 +251,9 @@ export class AtlasSyncCoordinator {
         }
         this.timers.schedulePoll();
         if (this.queuedReasons.length === 0) break;
-        const queued = this.queuedReasons.splice(0);
-        const queuedTargets = new Set(queued.map((q) => q.target));
-        currentTarget =
-          queuedTargets.has("all") || (queuedTargets.has("action") && queuedTargets.has("knowledge"))
-            ? "all"
-            : (queued[0]?.target ?? "all");
-        currentReason = queued[queued.length - 1]?.reason ?? currentReason;
+        const next = nextQueuedRun(this.queuedReasons.splice(0), currentReason);
+        currentTarget = next.target;
+        currentReason = next.reason;
       }
       return results;
     };

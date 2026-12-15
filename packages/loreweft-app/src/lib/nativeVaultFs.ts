@@ -55,7 +55,20 @@ export async function openDiskVault(
   vaultPath: string,
   attachmentsDir = "Assets"
 ): Promise<VaultSnapshotDto> {
-  return invoke<VaultSnapshotDto>("vault_open", { vaultPath, attachmentsDir });
+  const snap = await invoke<VaultSnapshotDto>("vault_open", { vaultPath, attachmentsDir });
+  // B-14: tell the user about notes that exist on disk but could not be loaded.
+  if (snap.skippedFiles?.length && typeof window !== "undefined") {
+    const n = snap.skippedFiles.length;
+    window.dispatchEvent(
+      new CustomEvent("loreweft:save-error", {
+        detail: {
+          kind: "data",
+          message: `${n} note file${n === 1 ? "" : "s"} could not be read and ${n === 1 ? "was" : "were"} skipped (not valid UTF-8?): ${snap.skippedFiles.slice(0, 3).join("; ")}. They were not modified.`,
+        },
+      })
+    );
+  }
+  return snap;
 }
 
 export async function saveDiskNote(

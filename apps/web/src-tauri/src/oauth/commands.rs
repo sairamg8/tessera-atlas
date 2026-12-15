@@ -11,10 +11,14 @@ use super::types::{
 use std::fs;
 
 fn hint_client_id(cid: &str) -> String {
-    if cid.len() <= 18 {
+    // B-29: slice by chars, not bytes (a non-ASCII id would panic on a byte boundary).
+    let chars: Vec<char> = cid.chars().collect();
+    if chars.len() <= 18 {
         cid.to_string()
     } else {
-        format!("{}…{}", &cid[..10], &cid[cid.len() - 8..])
+        let head: String = chars[..10].iter().collect();
+        let tail: String = chars[chars.len() - 8..].iter().collect();
+        format!("{}…{}", head, tail)
     }
 }
 
@@ -67,7 +71,8 @@ pub fn oauth_google_save_config(client_id: String, client_secret: String) -> Res
 }
 
 #[tauri::command]
-pub fn oauth_google_disconnect() -> Result<(), String> {
+pub async fn oauth_google_disconnect() -> Result<(), String> {
+    super::http::revoke_stored_token().await;
     clear_tokens()
 }
 
@@ -167,7 +172,9 @@ pub fn tessera_oauth_save_config(json_text: String) -> Result<LocalOAuthStatus, 
 #[tauri::command]
 pub fn tessera_oauth_clear_config() -> LocalOAuthStatus {
     let path = tessera_creds_path();
-    if path.exists() {
+    // B-29: never delete a file the user pointed TESSERA_GOOGLE_OAUTH_PATH at; only our own config file.
+    let env_override = std::env::var("TESSERA_GOOGLE_OAUTH_PATH").is_ok_and(|v| !v.trim().is_empty());
+    if !env_override && path.exists() {
         let _ = fs::remove_file(path);
     }
     let _ = clear_tokens();
@@ -175,7 +182,8 @@ pub fn tessera_oauth_clear_config() -> LocalOAuthStatus {
 }
 
 #[tauri::command]
-pub fn tessera_oauth_google_disconnect() {
+pub async fn tessera_oauth_google_disconnect() {
+    super::http::revoke_stored_token().await;
     let _ = clear_tokens();
 }
 

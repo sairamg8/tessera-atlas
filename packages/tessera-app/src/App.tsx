@@ -17,6 +17,7 @@ import { useWorkspaceData } from "./hooks/useWorkspaceData";
 import { useLocalDayKey } from "./hooks/useLocalDayKey";
 import { useAppPersistence } from "./hooks/useAppPersistence";
 import { useFocusTicker } from "./hooks/useFocusTicker";
+import { useTaskDueAlerts } from "./hooks/useTaskDueAlerts";
 import { useAppShortcuts } from "./hooks/useAppShortcuts";
 import { useDriveSync } from "./hooks/useDriveSync";
 import { useDriveSyncEffects } from "./hooks/useDriveSyncEffects";
@@ -77,6 +78,14 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
   );
 
   const drainPendingNativeActionsRef = useRef<() => void>(() => {});
+  useTaskDueAlerts({
+    items: snapshot.items,
+    soundEnabled: true,
+    toneSettings,
+    onShowToast: showToast,
+    onSelectItem: (id) => void openItemInZen(id)
+  });
+
   const { alarmState, stopAllAlarms } = useFocusTicker(
     activeFocus,
     setActiveFocus,
@@ -414,7 +423,24 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
   const boardTabs = snapshot.boardTabs ?? createBlankSnapshot().boardTabs!;
   const deskTabs = snapshot.deskTabs ?? createBlankSnapshot().deskTabs!;
   const activeBoardColRef = useRef<string | null>(null);
+  const pendingNextStartTimerRef = useRef<number | null>(null);
+  const clearPendingNextStart = () => {
+    if (pendingNextStartTimerRef.current !== null) {
+      window.clearTimeout(pendingNextStartTimerRef.current);
+      pendingNextStartTimerRef.current = null;
+    }
+  };
+  useEffect(() => () => clearPendingNextStart(), []);
+  useEffect(() => {
+    if (activeFocus || activeBreak) clearPendingNextStart();
+  }, [activeFocus, activeBreak]);
   const activeConflict = pendingConflicts[0] ?? null;
+
+  useEffect(() => {
+    if (pendingConflicts.length === 0) {
+      atlasBus.clearConflictSyncLogs("action");
+    }
+  }, [pendingConflicts.length]);
 
   const resetTesseraBlank = useWorkspaceReset({
     snapshot,
@@ -575,10 +601,34 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
         activeFocus={activeFocus}
         item={activeFocusItem}
         upNextItems={upNextTodayItems}
+        autoStartNextTask={prefs.autoStartNextTask === true}
+        onToggleAutoStartNextTask={(next) => setPrefs((p) => ({ ...p, autoStartNextTask: next }))}
         alarmRinging={alarmState.ringing}
         alarmRemainingSec={alarmState.remainingSec}
         onStopAlarm={stopAllAlarms}
-        onCompleteTask={handleCompleteFocus}
+        onCompleteTask={() => {
+          clearPendingNextStart();
+          const nextTask = upNextTodayItems[0];
+          if (prefs.autoStartNextTask === true && nextTask) {
+            const delaySec = Math.max(3, prefs.autoStartNextDelaySec ?? 10);
+            handleCompleteFocus();
+            showToast(`Next: "${nextTask.title}" starting in ${delaySec}s`, {
+              actionLabel: "Cancel",
+              onAction: () => {
+                clearPendingNextStart();
+                showToast("Auto-start cancelled");
+              }
+            });
+            pendingNextStartTimerRef.current = window.setTimeout(() => {
+              pendingNextStartTimerRef.current = null;
+              const fresh = snapshotRef.current.items.find((it) => it.id === nextTask.id);
+              if (!fresh || fresh.deletedAt || fresh.status === "done") return;
+              void handleStartFocus(fresh.id);
+            }, delaySec * 1000);
+          } else {
+            handleCompleteFocus();
+          }
+        }}
         onQuickExtend={handleQuickExtendFocus}
         onContinueOvertime={handleContinueOvertime}
         onLogAndHold={handleLogAndHoldFocus}
@@ -640,6 +690,7 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
       <CommandPaletteModal
         open={cmdOpen}
         items={snapshot.items}
+        expandedPlanning={Boolean(prefs.expandedPlanning)}
         onClose={() => setCmdOpen(false)}
         onSelectItem={(item) => void openItemInZen(item.id)}
         onCreateDraft={() => void openNewDraftInZen({ status: "todo", vitality: "spark" })}

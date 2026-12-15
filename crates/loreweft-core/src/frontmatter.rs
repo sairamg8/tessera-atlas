@@ -1,5 +1,7 @@
 use std::collections::BTreeMap;
 
+use crate::yaml::{parse_inline_yaml_list, quote_yaml_if_needed, sanitize_yaml_key, unquote_yaml};
+
 /// Structured YAML frontmatter metadata attached to every Loreweft Markdown note.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NoteFrontmatter {
@@ -23,122 +25,6 @@ pub struct ParsedNote {
     pub body: String,
 }
 
-fn unquote_yaml(val: &str) -> String {
-    let trimmed = val.trim();
-    if trimmed.len() >= 2 && trimmed.starts_with('"') && trimmed.ends_with('"') {
-        let inner = &trimmed[1..trimmed.len() - 1];
-        let mut out = String::with_capacity(inner.len());
-        let mut chars = inner.chars();
-        while let Some(ch) = chars.next() {
-            if ch == '\\' {
-                match chars.next() {
-                    Some('n') => out.push('\n'),
-                    Some('r') => out.push('\r'),
-                    Some('t') => out.push('\t'),
-                    Some('"') => out.push('"'),
-                    Some('\\') => out.push('\\'),
-                    Some(other) => {
-                        out.push('\\');
-                        out.push(other);
-                    }
-                    None => out.push('\\'),
-                }
-            } else {
-                out.push(ch);
-            }
-        }
-        out
-    } else if trimmed.len() >= 2 && trimmed.starts_with('\'') && trimmed.ends_with('\'') {
-        trimmed[1..trimmed.len() - 1].replace("''", "'")
-    } else {
-        trimmed.to_string()
-    }
-}
-
-fn quote_yaml_if_needed(val: &str) -> String {
-    let starts_special = val.starts_with([' ', '-', '@', '&', '*', '!', '|', '>', '%', '?']);
-    let needs_quote = val.is_empty()
-        || starts_special
-        || val.contains(':')
-        || val.contains('#')
-        || val.contains('"')
-        || val.contains('\'')
-        || val.contains('\n')
-        || val.contains('\r')
-        || val.contains('\\')
-        || val.contains(',')
-        || val.contains('[')
-        || val.contains(']')
-        || val.contains('{')
-        || val.contains('}')
-        || val.ends_with(' ');
-    if needs_quote {
-        let escaped = val
-            .replace('\\', "\\\\")
-            .replace('"', "\\\"")
-            .replace('\r', "\\r")
-            .replace('\n', "\\n");
-        format!("\"{}\"", escaped)
-    } else {
-        val.to_string()
-    }
-}
-
-fn sanitize_yaml_key(raw: &str) -> String {
-    raw.chars()
-        .filter(|c| !matches!(c, ':' | '\n' | '\r'))
-        .collect::<String>()
-        .trim()
-        .trim_start_matches(['-', '#'])
-        .trim()
-        .to_string()
-}
-
-fn parse_inline_yaml_list(val: &str) -> Vec<String> {
-    let inner = val.trim().trim_start_matches('[').trim_end_matches(']').trim();
-    if inner.is_empty() {
-        return Vec::new();
-    }
-    let mut items = Vec::new();
-    let mut current = String::new();
-    let mut quote: Option<char> = None;
-    let mut escaped = false;
-    for ch in inner.chars() {
-        if escaped {
-            current.push(ch);
-            escaped = false;
-            continue;
-        }
-        if quote == Some('"') && ch == '\\' {
-            current.push(ch);
-            escaped = true;
-            continue;
-        }
-        if let Some(q) = quote {
-            current.push(ch);
-            if ch == q {
-                quote = None;
-            }
-        } else if ch == '"' || ch == '\'' {
-            quote = Some(ch);
-            current.push(ch);
-        } else if ch == ',' {
-            let item = unquote_yaml(&current).trim_start_matches('#').to_string();
-            if !item.is_empty() {
-                items.push(item);
-            }
-            current.clear();
-        } else {
-            current.push(ch);
-        }
-    }
-    let last = unquote_yaml(&current).trim_start_matches('#').to_string();
-    if !last.is_empty() {
-        items.push(last);
-    }
-    items
-}
-
 /// Parses a Markdown document with optional `---` YAML frontmatter.
 /// Supports CRLF, empty frontmatter, inline `[a, b]` and Obsidian multi-line `- item` tag lists,
 /// Loreweft metadata (`favorite`, `icon`, `createdAt`, `trashedAt`), and preserves unknown user keys.
@@ -160,7 +46,7 @@ pub fn parse_note(raw: &str, fallback_id: &str, fallback_title: &str) -> ParsedN
     let normalized = raw.trim_start_matches('\u{feff}').replace("\r\n", "\n");
     let mut lines = normalized.split('\n');
 
-    if lines.next() == Some("---") {
+    if lines.next().map(str::trim_end) == Some("---") {
         let mut fm_lines = Vec::new();
         let mut closed = false;
         let mut body_lines = Vec::new();
@@ -179,16 +65,36 @@ pub fn parse_note(raw: &str, fallback_id: &str, fallback_title: &str) -> ParsedN
 
         let looks_like_yaml = fm_lines.iter().all(|raw_line| {
             let t = raw_line.trim();
-            t.is_empty() || t.starts_with('#') || t.starts_with("- ") || t.contains(':')
+            // B-19: indented lines are YAML continuations (block scalars, wrapped flow lists).
+            t.is_empty()
+                || t.starts_with('#')
+                || t.starts_with("- ")
+                || t.contains(':')
+                || raw_line.starts_with([' ', '\t'])
         });
 
         if closed && looks_like_yaml {
             let mut active_list_key: Option<String> = None;
+            // Unknown key whose indented / `- item` continuation lines are preserved verbatim.
+            let mut block: Option<(String, String)> = None;
 
             for raw_line in fm_lines {
                 let trimmed = raw_line.trim();
                 if trimmed.is_empty() || trimmed.starts_with('#') {
                     continue;
+                }
+                if let Some((key, raw_val)) = &block {
+                    let indented = raw_line.starts_with([' ', '\t']);
+                    if indented || trimmed.starts_with("- ") {
+                        let slot = fm.extra.entry(key.clone()).or_default();
+                        if !slot.contains('\n') {
+                            *slot = raw_val.clone();
+                        }
+                        slot.push('\n');
+                        slot.push_str(raw_line.trim_end());
+                        continue;
+                    }
+                    block = None;
                 }
 
                 // Multi-line YAML list item (e.g. "  - rust")
@@ -205,6 +111,12 @@ pub fn parse_note(raw: &str, fallback_id: &str, fallback_title: &str) -> ParsedN
                 }
 
                 active_list_key = None;
+
+                // B-20: an indented line that belongs to no list/block is a continuation of a known key
+                // (e.g. `icon:\n  foo: bar`); it must not be promoted to a bogus top-level key.
+                if raw_line.starts_with([' ', '\t']) {
+                    continue;
+                }
 
                 if let Some((k, v)) = trimmed.split_once(':') {
                     let key = k.trim();
@@ -257,7 +169,17 @@ pub fn parse_note(raw: &str, fallback_id: &str, fallback_title: &str) -> ParsedN
                             }
                         }
                         _ => {
-                            fm.extra.insert(key.to_string(), unquote_yaml(val));
+                            let unq = unquote_yaml(val);
+                            // B-20: keep quotes on quoted numeric/bool-looking strings ("01234", "true").
+                            let quoted = val.len() >= 2
+                                && (val.starts_with('"') || val.starts_with('\''))
+                                && val.ends_with(val.chars().next().unwrap_or('"'));
+                            if quoted && crate::yaml::is_ambiguous_scalar(&unq) {
+                                fm.extra.insert(key.to_string(), val.to_string());
+                            } else {
+                                fm.extra.insert(key.to_string(), unq);
+                            }
+                            block = Some((key.to_string(), val.to_string()));
                         }
                     }
                 }
@@ -341,6 +263,20 @@ pub fn serialize_note(note: &ParsedNote) -> String {
         {
             continue;
         }
+        if let Some((first, rest)) = v.split_once('\n') {
+            let is_block = rest
+                .split('\n')
+                .all(|l| l.starts_with([' ', '\t']) || l.starts_with("- "));
+            if is_block {
+                let sep = if first.is_empty() { "" } else { " " };
+                out.push_str(&format!("{}:{}{}\n{}\n", clean_k, sep, first, rest));
+                continue;
+            }
+        }
+        if crate::yaml::is_preserved_quoted(v) {
+            out.push_str(&format!("{}: {}\n", clean_k, v));
+            continue;
+        }
         out.push_str(&format!("{}: {}\n", clean_k, quote_yaml_if_needed(v)));
     }
     out.push_str("---\n\n");
@@ -352,79 +288,5 @@ pub fn serialize_note(note: &ParsedNote) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn round_trip_frontmatter_with_colons_crlf_and_metadata() {
-        let raw = "---\r\nid: 01JE5X9K2M\r\ntitle: \"Loreweft: Architecture #1\"\r\nstatus: in-progress\r\ntags:\r\n  - architecture\r\n  - \"#local-first\"\r\nfavorite: true\r\npinned: true\r\nicon: \"🧭\"\r\ncreatedAt: 1700000000000\r\nupdatedAt: 1700000005555\r\npriority: high\r\n---\r\n\r\n## Vision\r\nOffline first.\r\n";
-        let parsed = parse_note(raw, "fallback", "Untitled");
-        assert_eq!(parsed.frontmatter.id, "01JE5X9K2M");
-        assert_eq!(parsed.frontmatter.title, "Loreweft: Architecture #1");
-        assert_eq!(parsed.frontmatter.status, "in-progress");
-        assert_eq!(
-            parsed.frontmatter.tags,
-            vec!["architecture", "local-first"]
-        );
-        assert!(parsed.frontmatter.favorite);
-        assert!(parsed.frontmatter.pinned);
-        assert_eq!(parsed.frontmatter.icon.as_deref(), Some("🧭"));
-        assert_eq!(parsed.frontmatter.created_at, Some(1700000000000));
-        assert_eq!(parsed.frontmatter.updated_at, Some(1700000005555));
-        assert_eq!(
-            parsed.frontmatter.extra.get("priority").map(String::as_str),
-            Some("high")
-        );
-        assert!(parsed.body.starts_with("## Vision"));
-
-        let serialized = serialize_note(&parsed);
-        assert!(serialized.contains("title: \"Loreweft: Architecture #1\""));
-        assert!(serialized.contains("favorite: true"));
-        assert!(serialized.contains("pinned: true"));
-        assert!(serialized.contains("priority: high"));
-        let reparsed = parse_note(&serialized, "fallback", "Untitled");
-        assert_eq!(parsed, reparsed);
-    }
-
-    #[test]
-    fn handles_empty_frontmatter() {
-        let raw = "---\n---\nBody only.";
-        let parsed = parse_note(raw, "id1", "Fallback");
-        assert_eq!(parsed.frontmatter.id, "id1");
-        assert_eq!(parsed.body, "Body only.");
-    }
-
-    #[test]
-    fn preserves_backslashes_commas_and_horizontal_rule_markdown() {
-        let mut extra = BTreeMap::new();
-        extra.insert("path".into(), r"C:\notes\new".into());
-        let note = ParsedNote {
-            frontmatter: NoteFrontmatter {
-                id: "id_bs".into(),
-                title: r"Regex: \n and \t".into(),
-                status: "backlog".into(),
-                tags: vec!["a, b".into(), "plain".into()],
-                favorite: false,
-                pinned: false,
-                icon: None,
-                created_at: None,
-                updated_at: Some(1700000001234),
-                trashed_at: None,
-                extra,
-            },
-            body: "Body".into(),
-        };
-        let raw = serialize_note(&note);
-        let reparsed = parse_note(&raw, "fallback", "Untitled");
-        assert_eq!(reparsed.frontmatter.title, r"Regex: \n and \t");
-        assert_eq!(reparsed.frontmatter.tags, vec!["a, b", "plain"]);
-        assert_eq!(
-            reparsed.frontmatter.extra.get("path").map(String::as_str),
-            Some(r"C:\notes\new")
-        );
-
-        let hr_md = "---\nThis is a plain section under a horizontal rule\n---\nMore text.";
-        let parsed_hr = parse_note(hr_md, "id_hr", "HR");
-        assert_eq!(parsed_hr.body, hr_md);
-    }
-}
+#[path = "frontmatter_tests.rs"]
+mod tests;

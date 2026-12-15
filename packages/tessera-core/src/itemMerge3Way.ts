@@ -1,4 +1,6 @@
 import type { BoardTab, ConflictPolicy, DeskTab, SyncDirectionStats, TesseraItem, TesseraSnapshot } from "./types.ts";
+import { aggregateSessions, buildConflictCopy } from "./itemMergeHelpers.ts";
+export { mergeItemsWithConflicts } from "./itemMergeLegacy.ts";
 import { MERGEABLE_FIELDS, type SyncConflict, canonicalItemContent, fieldEqual } from "./itemBase.ts";
 
 /**
@@ -21,41 +23,15 @@ export function mergeItems3Way(
   const remoteMap = new Map(remote.map((i) => [i.id, i]));
   const allIds = new Set([...baseMap.keys(), ...localMap.keys(), ...remoteMap.keys()]);
 
-  const sessionMinutesByItem = new Map<string, number>();
-  const hasTombstonedSessionByItem = new Set<string>();
-  for (const s of sessions) {
-    if (s.deletedAt) {
-      hasTombstonedSessionByItem.add(s.itemId);
-      continue;
-    }
-    sessionMinutesByItem.set(s.itemId, (sessionMinutesByItem.get(s.itemId) ?? 0) + (s.actualMinutes || 0));
-  }
+  const { sessionMinutesByItem, hasTombstonedSessionByItem } = aggregateSessions(sessions);
 
   const out: TesseraItem[] = [];
   const conflicts: SyncConflict[] = [];
   const stats: SyncDirectionStats = { cloudToLocal: 0, localToCloud: 0, autoResolved: 0 };
 
   const appendConflictCopy = (loser: TesseraItem, baseId: string) => {
-    const copyId = `${baseId}_copy_${loser.updatedAt}`;
-    if (localMap.has(copyId) || remoteMap.has(copyId)) return;
-    const usedKeys = new Set([
-      ...Array.from(localMap.values()).map((i) => i.key),
-      ...Array.from(remoteMap.values()).map((i) => i.key),
-      ...out.map((i) => i.key)
-    ]);
-    let copyKey = `${loser.key}-COPY`;
-    let suffix = 2;
-    while (usedKeys.has(copyKey)) {
-      copyKey = `${loser.key}-COPY-${suffix++}`;
-    }
-    out.push({
-      ...loser,
-      id: copyId,
-      key: copyKey,
-      deletedAt: undefined,
-      title: `${loser.title} (Conflict Copy)`,
-      tags: Array.from(new Set([...(loser.tags ?? []), "conflict-copy"]))
-    });
+    const copy = buildConflictCopy(loser, baseId, localMap, remoteMap, out);
+    if (copy) out.push(copy);
   };
 
   for (const id of allIds) {
@@ -181,6 +157,13 @@ export function mergeItems3Way(
       loggedMin: reconciledLogged
     };
 
+    const isBodyExtension = (shorter: string | undefined, longer: string | undefined): boolean => {
+      const s = (shorter ?? "").replace(/\r\n/g, "\n").trim();
+      const l = (longer ?? "").replace(/\r\n/g, "\n").trim();
+      if (!s || s === l || l.length <= s.length) return false;
+      return l.startsWith(s) || l.endsWith(s);
+    };
+
     let hasTrueCollision = false;
     if (b) {
       for (const field of MERGEABLE_FIELDS) {
@@ -191,11 +174,27 @@ export function mergeItems3Way(
         } else if (!lChanged && rChanged) {
           (merged as unknown as Record<string, unknown>)[field] = remoteItem[field];
         } else if (lChanged && rChanged && !fieldEqual(localItem[field], remoteItem[field])) {
-          hasTrueCollision = true;
+          if (
+            field === "body" &&
+            isBodyExtension(b.body, localItem.body) &&
+            isBodyExtension(localItem.body, remoteItem.body)
+          ) {
+            merged.body = remoteItem.body;
+          } else if (
+            field === "body" &&
+            isBodyExtension(b.body, remoteItem.body) &&
+            isBodyExtension(remoteItem.body, localItem.body)
+          ) {
+            merged.body = localItem.body;
+          } else {
+            hasTrueCollision = true;
+          }
         }
       }
     } else {
-      hasTrueCollision = lHash !== rHash;
+      const lTagNorm = canonicalItemContent({ ...localItem, tags: mergedTags });
+      const rTagNorm = canonicalItemContent({ ...remoteItem, tags: mergedTags });
+      hasTrueCollision = lTagNorm !== rTagNorm;
     }
 
     // Prevent a stale local/remote carry-forward rollover from overwriting or date-corrupting a completed task
@@ -295,14 +294,4 @@ export function mergeItems3Way(
   }
 
   return { items: out, conflicts, stats };
-}
-
-/** Legacy 2-way helper retained for direct callers (delegates to 3-way with empty base). */
-export function mergeItemsWithConflicts(
-  local: TesseraItem[],
-  remote: TesseraItem[],
-  policy: ConflictPolicy = "lww"
-): { items: TesseraItem[]; conflicts: SyncConflict[] } {
-  const { items, conflicts } = mergeItems3Way([], local, remote, policy);
-  return { items, conflicts };
 }

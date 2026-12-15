@@ -32,6 +32,7 @@ interface ZenSheetProps {
   boardTabs?: BoardTab[];
   mediaSettings?: MediaSettings;
   autoStartNewTasks: boolean;
+  onPersistAutoStart?: (next: boolean) => void;
   hasActiveFocus: boolean;
   saveSignal: number;
   onDirtyChange: (dirty: boolean) => void;
@@ -61,6 +62,7 @@ export function ZenSheet({
   boardTabs,
   mediaSettings,
   autoStartNewTasks,
+  onPersistAutoStart,
   hasActiveFocus,
   saveSignal,
   onDirtyChange,
@@ -347,6 +349,7 @@ export function ZenSheet({
       patchDraft({ status: "inprogress" });
     }
     setAutoStartOverride(next);
+    onPersistAutoStart?.(next);
   };
 
   const suggestedTags = useMemo(() => {

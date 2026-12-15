@@ -40,7 +40,7 @@ async function queryDriveFolderFile(
 ): Promise<Response> {
   const qDrive = encodeURIComponent(buildParentedDriveNameQuery(filename, folderId));
   return authedFetch(
-    `${DRIVE_FILES_API}?spaces=drive&q=${qDrive}&orderBy=modifiedTime desc&fields=files(id,headRevisionId,modifiedTime)`
+    `${DRIVE_FILES_API}?spaces=drive&q=${qDrive}&orderBy=createdTime&fields=files(id,headRevisionId,modifiedTime)`
   );
 }
 
@@ -144,7 +144,8 @@ export async function upsertDriveJsonFile(
   filename: string,
   jsonBody: string,
   expectedEtag?: string | null,
-  expectedRevId?: string | null
+  expectedRevId?: string | null,
+  retriedAfter404 = false
 ): Promise<{ fileId: string; modifiedTime: string | null; conflict?: boolean }> {
   let loc = await findDriveFileLocation(authedFetch, filename);
 
@@ -189,6 +190,10 @@ export async function upsertDriveJsonFile(
     );
     if (res.status === 404) {
       invalidateAtlasDriveFolderCache();
+      // B-22: the file vanished (deleted elsewhere); recreate it once instead of reporting a bogus conflict.
+      if (!retriedAfter404) {
+        return upsertDriveJsonFile(authedFetch, filename, jsonBody, null, null, true);
+      }
     }
     if (res.status === 412 || res.status === 409 || res.status === 404) {
       return {

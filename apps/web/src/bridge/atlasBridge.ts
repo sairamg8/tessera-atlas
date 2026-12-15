@@ -49,7 +49,7 @@ export function sendActiveNoteToTessera(options: {
   }
   const uri = `loreweft://note/${encodeURIComponent(note.id)}`;
   const bodyLines = [
-    `Linked Knowledge Note: [${note.title}](${uri})`,
+    `Linked Knowledge Note: [${escapeMdLabel(note.title)}](${uri})`,
     note.folder ? `Folder: ${note.folder}` : ""
   ].filter(Boolean);
 
@@ -92,7 +92,7 @@ export function promoteActiveTesseraItemToLoreweft(options: {
   const uri = `tessera://item/${encodeURIComponent(target.key)}`;
   const createdId = store.createNote("", target.title, true);
   const sections = [
-    `> Linked Action Card: [${target.key} — ${target.title}](${uri})`,
+    `> Linked Action Card: [${escapeMdLabel(target.key)} — ${escapeMdLabel(target.title)}](${uri})`,
     "",
     `- **Status:** ${target.status}`,
     `- **Priority:** ${target.priority}`,
@@ -156,4 +156,9 @@ export function collectUnifiedSearchEntries(): UnifiedSearchEntry[] {
   }
 
   return entries;
+}
+
+/** B-21: escape characters that would break out of a markdown link label. */
+function escapeMdLabel(text: string): string {
+  return text.replace(/([\\\[\]()])/g, "\\$1");
 }

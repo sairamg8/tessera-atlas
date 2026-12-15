@@ -187,7 +187,9 @@ fn main() {
     let (cid, secret, token_uri, supports_loopback) = resolve_oauth_for_build();
     if !cid.is_empty() {
         println!("cargo:rustc-env=LOREWEFT_EMBEDDED_GOOGLE_CLIENT_ID={}", cid);
-        println!("cargo:rustc-env=LOREWEFT_EMBEDDED_GOOGLE_CLIENT_SECRET={}", secret);
+        // B-01: the client secret is never embedded in the binary (readable with `strings`).
+        // Public-client PKCE is used; a user-supplied secret lives in ~/.config only.
+        let _ = &secret;
         println!("cargo:rustc-env=LOREWEFT_EMBEDDED_GOOGLE_TOKEN_URI={}", token_uri);
         println!(
             "cargo:rustc-env=LOREWEFT_EMBEDDED_GOOGLE_SUPPORTS_LOOPBACK={}",

@@ -52,7 +52,8 @@ export function TablePanel({
             priorityFilter={prefs.priorityFilter ?? "all"}
             onChangePriorityFilter={(pf) => setPrefs((p) => ({ ...p, priorityFilter: pf }))}
             activeFocus={activeFocus}
-            autoStartNewTasks={prefs.autoStartNewTasks !== false}
+            autoStartNewTasks={prefs.autoStartNewTasks === true}
+            onPersistAutoStart={(next) => setPrefs((p) => ({ ...p, autoStartNewTasks: next }))}
             showFocusActivity={prefs.showTableFocusActivity !== false}
             androidUi={androidUi}
             pageSize={prefs.tablePageSize}

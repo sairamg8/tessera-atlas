@@ -48,10 +48,18 @@ function sendFile(req, res, filePath, urlPath) {
     res.end();
     return;
   }
-  fs.createReadStream(filePath).pipe(res);
+  const stream = fs.createReadStream(filePath);
+  // An unhandled stream error (file removed mid-request) would otherwise crash the whole server.
+  stream.on("error", () => {
+    if (!res.headersSent) res.statusCode = 500;
+    res.end();
+  });
+  stream.pipe(res);
 }
 
 const server = http.createServer(async (req, res) => {
+  res.setHeader("X-Frame-Options", "DENY");
+  res.setHeader("Referrer-Policy", "no-referrer");
   try {
     if (await handleGoogleOAuthRequest(req, res)) {
       return;
@@ -104,7 +112,8 @@ const server = http.createServer(async (req, res) => {
   } catch (err) {
     res.statusCode = 500;
     res.setHeader("Content-Type", "text/plain; charset=utf-8");
-    res.end(err instanceof Error ? err.message : "Internal Server Error");
+    console.error("Tessera production server error:", err);
+    res.end("Internal Server Error");
   }
 });
 

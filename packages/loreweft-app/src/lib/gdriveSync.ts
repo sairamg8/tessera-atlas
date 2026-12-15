@@ -27,6 +27,7 @@ export {
 } from "./gdriveDriveIo.ts";
 
 export {
+  getRemoteRegistrySyncMeta,
   getRemoteWorkspaceSyncMeta,
   pullBlobFromDrive,
   pullEncryptedBlobFromDrive,

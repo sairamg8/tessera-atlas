@@ -75,6 +75,7 @@ export const useVaultStore = create<VaultStore>()(
       diskVaultPath: null,
       gdriveAccessToken: "",
       vaultPassphrase: "",
+      pendingNoteConflicts: [],
       sync: {
         offline: false,
         autoSyncEnabled: true,

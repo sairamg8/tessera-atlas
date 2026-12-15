@@ -65,12 +65,21 @@ export function TasksHub(props: TasksHubProps) {
         {mode === "todos" && (
           <TodosView
             items={workspaceItems}
+            tethers={(snapshot.tethers ?? []).filter((t) => !t.deletedAt)}
             overdueItems={overdueItems}
             workspaces={snapshot.workspaces}
             activeWorkspaceId={prefs.activeWorkspaceId}
             defaultWorkspaceId={snapshot.workspaces.find((w) => !w.deletedAt)?.id ?? "ws_personal"}
             activeFocus={activeFocus}
             autoCarryForward={prefs.autoCarryForwardTodos !== false}
+            expandedPlanning={prefs.expandedPlanning === true}
+            onToggleExpandedPlanning={() =>
+              setPrefs((p) => ({
+                ...p,
+                expandedPlanning: p.expandedPlanning !== true,
+                ...(p.expandedPlanning === true && p.view === "desk" ? { view: "tasks" } : {})
+              }))
+            }
             onRollOverOverdue={handleRollOverOverdue}
             onCreateInline={(payload, opts) => {
               commitNewItem(payload, opts);

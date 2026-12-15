@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { atlasBus, atlasSyncCoordinator } from "@atlas/shared";
 import { applyAtlasTheme, ATLAS_THEME_STORAGE_KEY, normalizeAtlasTheme } from "@atlas/theme";
-import { FileText, GitFork, LayoutGrid, Network, Paperclip } from "lucide-react";
+import { FileText, LayoutGrid, Network, Paperclip } from "lucide-react";
 import { AttachmentsView } from "./components/AttachmentsView";
-import { CollectionsView } from "./components/CollectionsView";
 import { CommandPalette } from "./components/CommandPalette";
+import { NoteConflictModal } from "./components/NoteConflictModal";
 import { GraphView } from "./components/GraphView";
 import { InfiniteCanvas } from "./components/InfiniteCanvas";
 import { PageEditor } from "./components/PageEditor";
@@ -46,7 +46,6 @@ function resolveUiScale(mode: UiScaleMode | undefined, osFontScale: number): num
 const MOBILE_TABS: Array<{ id: WorkspaceMode; label: string; icon: typeof FileText }> = [
   { id: "page", label: "Notes", icon: FileText },
   { id: "canvas", label: "Canvas", icon: LayoutGrid },
-  { id: "collections", label: "Board", icon: GitFork },
   { id: "graph", label: "Graph", icon: Network },
   { id: "attachments", label: "Files", icon: Paperclip },
 ];
@@ -57,8 +56,12 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | null = null;
     const onSaveError = (e: Event) => {
-      const kind = (e as CustomEvent<{ kind?: string }>).detail?.kind ?? "data";
-      setSaveError(`Couldn't save your ${kind}. Changes are kept in the recovery journal — keep the app open and export a backup.`);
+      const detail = (e as CustomEvent<{ kind?: string; message?: string }>).detail;
+      const kind = detail?.kind ?? "data";
+      setSaveError(
+        detail?.message ??
+          `Couldn't save your ${kind}. Changes are kept in the recovery journal — keep the app open and export a backup.`
+      );
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => setSaveError(null), 10000);
     };
@@ -604,7 +607,6 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
         <main className="main-stage">
           {activeMode === "page" && <PageEditor />}
           {activeMode === "canvas" && <InfiniteCanvas />}
-          {activeMode === "collections" && <CollectionsView />}
           {activeMode === "graph" && <GraphView />}
           {activeMode === "attachments" && <AttachmentsView />}
         </main>
@@ -648,6 +650,7 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
         onOpenSync={() => atlasBus.emit("open-sync")}
         onOpenSettings={() => atlasBus.emit("open-global-settings")}
       />
+      <NoteConflictModal />
       </div>
     </LoreweftPaneActiveContext.Provider>
   );

@@ -6,6 +6,7 @@ export interface SyncLogStore {
   getSyncLogs(): SyncLogEntry[];
   appendSyncLog(entry: SyncLogInput): SyncLogEntry;
   clearSyncLogs(): boolean;
+  clearConflictSyncLogs(source?: SyncLogSource): boolean;
   getSyncProgress(): SyncSourceProgress[];
   setSyncProgress(
     source: SyncLogSource,
@@ -43,6 +44,17 @@ export function createSyncLogStore(): SyncLogStore {
     clearSyncLogs() {
       if (syncLogs.length === 0) return false;
       syncLogs = [];
+      return true;
+    },
+
+    clearConflictSyncLogs(source) {
+      const next = syncLogs.filter((entry) => {
+        if (source && entry.source !== source) return true;
+        if (entry.level !== "warn" && entry.level !== "error") return true;
+        return !/conflict/i.test(entry.message);
+      });
+      if (next.length === syncLogs.length) return false;
+      syncLogs = next;
       return true;
     },
 

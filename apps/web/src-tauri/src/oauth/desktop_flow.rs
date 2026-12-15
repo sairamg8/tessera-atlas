@@ -83,7 +83,8 @@ fn open_browser(url: &str) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     let status = Command::new("open").arg(url).spawn();
     #[cfg(target_os = "windows")]
-    let status = Command::new("cmd").args(["/C", "start", "", url]).spawn();
+    // B-24: `cmd /C start` treats `&` in the OAuth URL as a command separator; use the URL handler directly.
+    let status = Command::new("rundll32").args(["url.dll,FileProtocolHandler", url]).spawn();
 
     #[cfg(any(target_os = "android", target_os = "ios"))]
     {
@@ -96,7 +97,7 @@ fn open_browser(url: &str) -> Result<(), String> {
 
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     status
-        .map(|_| ())
+        .map(crate::vault_state::reap_child)
         .map_err(|e| format!("Failed to open browser: {}", e))
 }
 
@@ -130,6 +131,17 @@ fn wait_for_loopback_code(
                 }
 
                 let params = parse_query_params(target);
+                // B-29: ignore requests with a wrong/missing state instead of aborting the sign-in.
+                if params.get("state").map(|s| s.as_str()) != Some(expected_state) {
+                    let html = "<!doctype html><html><body style=\"font-family:system-ui;padding:40px\"><h2>Invalid OAuth state</h2><p>Please retry from Tessera Atlas.</p></body></html>";
+                    let resp = format!(
+                        "HTTP/1.1 400 Bad Request\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                        html.len(),
+                        html
+                    );
+                    let _ = stream.write_all(resp.as_bytes());
+                    continue;
+                }
                 if let Some(err) = params.get("error") {
                     let safe_err = escape_html(err);
                     let html = format!(

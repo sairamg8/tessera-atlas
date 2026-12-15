@@ -51,6 +51,7 @@ interface TableViewProps {
   onChangePriorityFilter?: (next: PriorityFilter) => void;
   activeFocus: ActiveFocusState | null;
   autoStartNewTasks: boolean;
+  onPersistAutoStart?: (next: boolean) => void;
   showFocusActivity?: boolean;
   androidUi?: boolean;
   pageSize: number;
@@ -100,6 +101,7 @@ export function TableView({
   onChangePriorityFilter,
   activeFocus,
   autoStartNewTasks,
+  onPersistAutoStart,
   showFocusActivity = true,
   androidUi = false,
   pageSize,
@@ -282,6 +284,7 @@ export function TableView({
       setNewStatus("inprogress");
     }
     setAutoStartOverride(next);
+    onPersistAutoStart?.(next);
   };
 
   const submitInline = () => {

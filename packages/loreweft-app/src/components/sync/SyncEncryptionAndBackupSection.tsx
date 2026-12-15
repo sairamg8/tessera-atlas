@@ -77,14 +77,14 @@ export function SyncEncryptionAndBackupSection({
 
         <label style={{ display: "grid", gap: 5, fontSize: "var(--text-meta)" }}>
           <span style={{ color: "var(--text-secondary)", fontWeight: 500, display: "flex", alignItems: "center", gap: 5 }}>
-            <Lock size={12} /> Optional Vault Password (E2EE, min 6 chars)
+            <Lock size={12} /> Vault Password (enables E2EE, min 6 chars)
           </span>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
             <input
               type="password"
               value={passphrase}
               onChange={(e) => onPassphraseChange(e.target.value)}
-              placeholder="Leave empty for automatic sync without password"
+              placeholder="Empty = notes are stored UNENCRYPTED on Google Drive"
               className="lw-input"
               style={{ flex: 1, minWidth: 0 }}
             />
@@ -109,7 +109,9 @@ export function SyncEncryptionAndBackupSection({
             )}
           </div>
           <span style={{ fontSize: "var(--text-micro)", color: "var(--text-muted)" }}>
-            Sync works automatically without a password. Set a password only if you want client-side AES-256-GCM encryption on Google Drive.
+            {passphraseConfigured
+              ? "Notes and attachments are encrypted on this device (AES-256-GCM) before upload."
+              : "Without a password your notes and attachments are stored in plain text on Google Drive and are readable by anyone with access to your Drive account. Set a password to enable client-side AES-256-GCM encryption."}
           </span>
         </label>
 

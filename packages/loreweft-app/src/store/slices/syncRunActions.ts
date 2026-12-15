@@ -1,17 +1,20 @@
 import { atlasBus } from "@atlas/shared";
-import { getRemoteWorkspaceSyncMeta } from "../../lib/gdriveSync.ts";
+import { computeNoteContentDigest, getRemoteWorkspaceSyncMeta, PassphraseRequiredError, WrongPassphraseError } from "../../lib/gdriveSync.ts";
+import { isDesktopRuntime } from "../../lib/nativeVault.ts";
+import { persistActiveWorkspaceSnapshot, scheduleDiskNoteSave, scheduleWorkspaceMetaSave } from "../vaultPersistence.ts";
 import { getWorkspaceGen } from "../vaultPersistence.ts";
 import type { VaultGet, VaultSet, VaultStore } from "../vaultTypes.ts";
 import { executeRemoveSyncPassphrase } from "./syncBackup.ts";
-import { canAutoSync, cancelAutoPushTimer, lastRemoteModifiedByWs, lastSyncCheckByWs, runDriveOpWithRefresh, runSerializedSync } from "./syncHelpers.ts";
+import { canAutoSync, cancelAutoPushTimer, lastRemoteModifiedByWs, lastSyncCheckByWs, runDriveOpWithRefresh, runSerializedSync, scheduleAutoPush } from "./syncHelpers.ts";
 import { executePullFromGoogleDrive } from "./syncPull.ts";
 import { executePushToGoogleDrive } from "./syncPush.ts";
 import { isStaleSyncContext } from "./syncReconcile.ts";
+import { isWorkspaceRegistryDirty, syncWorkspaceRegistryWithDrive } from "./syncWorkspaceRegistry.ts";
 
 export function createSyncRunActions(
   set: VaultSet,
   get: VaultGet
-): Pick<VaultStore, "removeSyncPassphrase" | "pushToGoogleDrive" | "pullFromGoogleDrive" | "syncWithGoogleDrive" | "flushAutoSyncNow"> {
+): Pick<VaultStore, "removeSyncPassphrase" | "pushToGoogleDrive" | "pullFromGoogleDrive" | "syncWithGoogleDrive" | "flushAutoSyncNow" | "resolveNoteConflict" | "dismissNoteConflicts"> {
 
   return {
     removeSyncPassphrase: () => executeRemoveSyncPassphrase(set, get),
@@ -57,7 +60,7 @@ export function createSyncRunActions(
       }
 
       const expectedWsId = start.activeWorkspaceId;
-      if ((reason === "poll" || reason === "resume") && start.sync.pendingDeltas === 0) {
+      if ((reason === "poll" || reason === "resume") && start.sync.pendingDeltas === 0 && !isWorkspaceRegistryDirty()) {
         const lastCheck = lastSyncCheckByWs.get(expectedWsId) ?? 0;
         if (Date.now() - lastCheck < 15_000) {
           return { ok: true, message: "Recently checked.", skipped: true };
@@ -66,10 +69,26 @@ export function createSyncRunActions(
 
       const mode = reason === "manual" ? "manual" : "auto";
       return runSerializedSync(mode, get, async () => {
-        const cur = get();
-        if (cur.sync.offline) {
+        if (get().sync.offline) {
           return { ok: false, message: "No internet connection — changes are saved locally and will sync automatically when back online.", skipped: true };
         }
+        try {
+          await syncWorkspaceRegistryWithDrive(set, get, { reason });
+        } catch (regErr) {
+          if (regErr instanceof PassphraseRequiredError || regErr instanceof WrongPassphraseError) {
+            const msg = regErr instanceof Error ? regErr.message : "Vault password required";
+            set((s) => ({
+              sync: {
+                ...s.sync,
+                status: "error",
+                passphraseRequired: regErr instanceof PassphraseRequiredError,
+                lastError: msg,
+              },
+            }));
+            return { ok: false, message: msg };
+          }
+        }
+        const cur = get();
         const wsId = cur.activeWorkspaceId;
         const wsName = cur.workspaces.find((w) => w.id === wsId)?.name ?? wsId;
         const startGen = getWorkspaceGen();
@@ -80,7 +99,7 @@ export function createSyncRunActions(
             level: "info",
             message: `Pushing ${cur.sync.pendingDeltas} pending local change(s) in "${wsName}"`,
           });
-          return executePushToGoogleDrive(set, get);
+          return executePushToGoogleDrive(set, get, { skipRegistrySync: true });
         }
 
         lastSyncCheckByWs.set(wsId, Date.now());
@@ -112,7 +131,7 @@ export function createSyncRunActions(
               level: "info",
               message: `No remote snapshot yet for "${wsName}" — initializing upload`,
             });
-            return executePushToGoogleDrive(set, get);
+            return executePushToGoogleDrive(set, get, { skipRegistrySync: true });
           }
           if (
             (reason === "poll" || reason === "resume") &&
@@ -130,7 +149,7 @@ export function createSyncRunActions(
             }));
             return { ok: true, message: "Already up to date.", skipped: true };
           }
-          return executePullFromGoogleDrive(set, get);
+          return executePullFromGoogleDrive(set, get, { skipRegistrySync: true });
         } catch (err) {
           atlasBus.setSyncProgress("knowledge", null);
           if (isStaleSyncContext(get, wsId, startGen, startResetAt)) {
@@ -155,6 +174,68 @@ export function createSyncRunActions(
       if (st.sync.pendingDeltas > 0 && canAutoSync(st)) {
         void st.syncWithGoogleDrive("auto");
       }
+    },
+
+    resolveNoteConflict: (noteId, choice) => {
+      const state = get();
+      const conflict = state.pendingNoteConflicts.find((c) => c.noteId === noteId);
+      if (!conflict) return;
+      const now = Date.now();
+      const chosenNote =
+        choice === "local"
+          ? { ...conflict.localNote, updatedAt: Math.max(now, conflict.remoteNote.updatedAt + 1) }
+          : choice === "remote"
+          ? conflict.remoteNote
+          : { ...conflict.mergedSuggestion, updatedAt: Math.max(now, conflict.remoteNote.updatedAt + 1) };
+      const remoteHash = computeNoteContentDigest(conflict.remoteNote);
+      const remaining = state.pendingNoteConflicts.filter((c) => c.noteId !== noteId);
+      const needsPush = choice === "local" || choice === "merged";
+
+      set((s) => {
+        const nextNotes = s.notes.some((n) => n.id === noteId)
+          ? s.notes.map((n) => (n.id === noteId ? chosenNote : n))
+          : [...s.notes, chosenNote];
+        const nextWs = s.workspaces.map((w) =>
+          w.id === s.activeWorkspaceId
+            ? {
+                ...w,
+                baseNoteHashes: { ...(w.baseNoteHashes ?? {}), [noteId]: remoteHash },
+                pendingDeltas: needsPush ? Math.max(1, w.pendingDeltas ?? 0) : w.pendingDeltas,
+              }
+            : w
+        );
+        return {
+          notes: nextNotes,
+          workspaces: nextWs,
+          pendingNoteConflicts: remaining,
+          sync: {
+            ...s.sync,
+            pendingDeltas: needsPush ? Math.max(1, s.sync.pendingDeltas) : s.sync.pendingDeltas,
+            status: needsPush ? "local" : s.sync.status,
+          },
+        };
+      });
+      persistActiveWorkspaceSnapshot(get());
+      const nextState = get();
+      const activeWs = nextState.workspaces.find((w) => w.id === nextState.activeWorkspaceId);
+      if (isDesktopRuntime() && nextState.diskVaultPath && activeWs?.storageKind === "local-folder") {
+        scheduleDiskNoteSave(nextState.diskVaultPath, chosenNote, {
+          workspaceId: activeWs.id,
+          getContext: get,
+        });
+        scheduleWorkspaceMetaSave(activeWs, nextState.diskVaultPath);
+      }
+      if (remaining.length === 0) {
+        atlasBus.clearConflictSyncLogs("knowledge");
+      }
+      if (needsPush && canAutoSync(get())) {
+        scheduleAutoPush(get, 800);
+      }
+    },
+
+    dismissNoteConflicts: () => {
+      set({ pendingNoteConflicts: [] });
+      atlasBus.clearConflictSyncLogs("knowledge");
     },
 
   };

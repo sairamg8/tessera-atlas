@@ -1,4 +1,4 @@
-const CACHE_NAME = "tessera-atlas-v2";
+const CACHE_NAME = "tessera-atlas-v4";
 const PRECACHE_URLS = [
   "/",
   "/index.html",
@@ -29,6 +29,16 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+const MAX_CACHE_ENTRIES = 150;
+
+// B-27: bound cache growth - old hashed assets are evicted oldest-first.
+async function trimCache(cache) {
+  const keys = await cache.keys();
+  for (let i = 0; i < keys.length - MAX_CACHE_ENTRIES; i += 1) {
+    await cache.delete(keys[i]);
+  }
+}
+
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
@@ -41,9 +51,9 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          if (res.ok) {
+          if (res.status === 200) {
             const copy = res.clone();
-            void caches.open(CACHE_NAME).then((cache) => cache.put("/index.html", copy));
+            event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put("/index.html", copy)));
           }
           return res;
         })
@@ -57,15 +67,24 @@ self.addEventListener("fetch", (event) => {
 
   event.respondWith(
     caches.match(req).then((cached) => {
+      let cacheWrite = Promise.resolve();
       const networkFetch = fetch(req)
         .then((res) => {
-          if (res.ok && res.type === "basic") {
+          // Only full 200 responses are cacheable: Cache.put() rejects 206 (range) responses.
+          // The write is not awaited so large assets and media keep streaming to the page.
+          if (res.status === 200 && res.type === "basic") {
             const copy = res.clone();
-            void caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+            cacheWrite = caches
+              .open(CACHE_NAME)
+              .then((cache) => cache.put(req, copy).then(() => trimCache(cache)))
+              .catch(() => {});
           }
           return res;
         })
         .catch(() => cached || Response.error());
+      // Keep the worker alive until the background revalidation has finished writing the cache,
+      // even when the cached copy was already returned to the page.
+      event.waitUntil(networkFetch.then(() => cacheWrite, () => {}));
       return cached || networkFetch;
     })
   );

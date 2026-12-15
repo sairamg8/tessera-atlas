@@ -34,6 +34,7 @@ export interface VaultSnapshotDto {
   collectionsJson: string | null;
   checkpointsJson: string | null;
   attachments: VaultAttachment[];
+  skippedFiles?: string[];
 }
 
 export function isDesktopRuntime(): boolean {

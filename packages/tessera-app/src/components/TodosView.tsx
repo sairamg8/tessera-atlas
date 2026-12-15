@@ -1,19 +1,22 @@
 import { useMemo, useState } from "react";
-import type { ActiveFocusState, CardType, TaskPriority, TaskStatus, TesseraItem, VitalityState, Workspace } from "@tessera/core";
+import type { ActiveFocusState, CardType, TaskPriority, TaskStatus, TesseraItem, Tether, VitalityState, Workspace } from "@tessera/core";
 import { PRIORITY_FOLDERS, formatDueDateLabel, isItemOverdue } from "@tessera/core";
-import { Check, ChevronDown, ChevronRight, Pause, Play, RotateCcw, Search, X } from "lucide-react";
+import { Bell, Check, ChevronDown, ChevronRight, Clock, GitBranch, Link2, Pause, Play, RotateCcw, Search, X } from "lucide-react";
 import { useLocalDayKey } from "../hooks/useLocalDayKey";
 import type { CommitNewItemOptions } from "../hooks/useItemCreation";
 import { TodosQuickAdd } from "./TodosQuickAdd";
 
 interface TodosViewProps {
   items: TesseraItem[];
+  tethers?: Tether[];
   overdueItems: TesseraItem[];
   workspaces?: Workspace[];
   activeWorkspaceId: string;
   defaultWorkspaceId: string;
   activeFocus: ActiveFocusState | null;
   autoCarryForward: boolean;
+  expandedPlanning?: boolean;
+  onToggleExpandedPlanning?: () => void;
   onRollOverOverdue: () => void;
   onCreateInline: (
     payload: {
@@ -53,12 +56,15 @@ function formatHeadingDate(iso: string): string {
 
 export function TodosView({
   items,
+  tethers = [],
   overdueItems,
   workspaces = [],
   activeWorkspaceId,
   defaultWorkspaceId,
   activeFocus,
   autoCarryForward,
+  expandedPlanning = false,
+  onToggleExpandedPlanning,
   onRollOverOverdue,
   onCreateInline,
   onUpdateItem,
@@ -68,6 +74,7 @@ export function TodosView({
 }: TodosViewProps) {
   const todayIso = useLocalDayKey();
   const [scope, setScope] = useState<TodoScope>("today");
+  const [priorityFilter, setPriorityFilter] = useState<TaskPriority | "all">("all");
   const [search, setSearch] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
@@ -114,19 +121,47 @@ export function TodosView({
     { id: "done", label: "Done", count: counts.done }
   ];
 
+  const { blockedByMap, nextInChainMap } = useMemo(() => {
+    const blocked = new Map<string, TesseraItem[]>();
+    const nextMap = new Map<string, TesseraItem[]>();
+    if (!expandedPlanning || tethers.length === 0) {
+      return { blockedByMap: blocked, nextInChainMap: nextMap };
+    }
+    const byId = new Map(items.filter((i) => !i.deletedAt).map((i) => [i.id, i]));
+    for (const t of tethers) {
+      if (t.deletedAt) continue;
+      const fromItem = byId.get(t.from);
+      const toItem = byId.get(t.to);
+      if (!fromItem || !toItem) continue;
+      if (fromItem.status !== "done") {
+        const list = blocked.get(toItem.id) ?? [];
+        list.push(fromItem);
+        blocked.set(toItem.id, list);
+      }
+      if (toItem.status !== "done") {
+        const nextList = nextMap.get(fromItem.id) ?? [];
+        nextList.push(toItem);
+        nextMap.set(fromItem.id, nextList);
+      }
+    }
+    return { blockedByMap: blocked, nextInChainMap: nextMap };
+  }, [expandedPlanning, tethers, items]);
+
   const nonEmptyFolders = useMemo(() => {
-    return PRIORITY_FOLDERS.map((folder) => {
-      const folderItems = scopedItems
-        .filter((it) => (it.priority || "medium") === folder.key)
-        .sort((a, b) => {
-          const aDone = a.status === "done" ? 1 : 0;
-          const bDone = b.status === "done" ? 1 : 0;
-          if (aDone !== bDone) return aDone - bDone;
-          return b.updatedAt - a.updatedAt;
-        });
-      return { folder, folderItems };
-    }).filter((entry) => entry.folderItems.length > 0);
-  }, [scopedItems]);
+    return PRIORITY_FOLDERS.filter((folder) => priorityFilter === "all" || folder.key === priorityFilter)
+      .map((folder) => {
+        const folderItems = scopedItems
+          .filter((it) => (it.priority || "medium") === folder.key)
+          .sort((a, b) => {
+            const aDone = a.status === "done" ? 1 : 0;
+            const bDone = b.status === "done" ? 1 : 0;
+            if (aDone !== bDone) return aDone - bDone;
+            return b.updatedAt - a.updatedAt;
+          });
+        return { folder, folderItems };
+      })
+      .filter((entry) => entry.folderItems.length > 0);
+  }, [scopedItems, priorityFilter]);
 
   const cyclePriority = (item: TesseraItem) => {
     const cur = item.priority || "medium";
@@ -152,9 +187,22 @@ export function TodosView({
               )}
             </div>
 
-            <button
-              type="button"
-              className={`icon-btn todos-search-toggle ${showSearchInput ? "active" : ""}`}
+            <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+              {onToggleExpandedPlanning && (
+                <button
+                  type="button"
+                  className={`pill-btn ${expandedPlanning ? "is-on" : ""}`}
+                  style={{ fontSize: "var(--text-micro)", padding: "3px 9px" }}
+                  onClick={onToggleExpandedPlanning}
+                  title="Enable Desk & sequence linking in Todos"
+                >
+                  <GitBranch size={12} />
+                  <span>{expandedPlanning ? "Expanded: On" : "Expanded: Off"}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                className={`icon-btn todos-search-toggle ${showSearchInput ? "active" : ""}`}
               aria-label={showSearchInput ? "Close search" : "Search todos"}
               onClick={() => {
                 if (showSearchInput) {
@@ -167,6 +215,7 @@ export function TodosView({
             >
               {showSearchInput ? <X size={15} /> : <Search size={15} />}
             </button>
+            </div>
           </div>
 
           {showSearchInput && (
@@ -203,6 +252,35 @@ export function TodosView({
               </button>
             ))}
           </div>
+
+          <div className="todos-scope-tabs" role="tablist" aria-label="Priority Filter" style={{ marginTop: 6 }}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={priorityFilter === "all"}
+              className={`todos-scope-tab ${priorityFilter === "all" ? "active" : ""}`}
+              onClick={() => setPriorityFilter("all")}
+            >
+              <span>All</span>
+              <span className="todos-scope-count">{scopedItems.length}</span>
+            </button>
+            {PRIORITY_FOLDERS.map((folder) => {
+              const pCount = scopedItems.filter((it) => (it.priority || "medium") === folder.key).length;
+              return (
+                <button
+                  key={folder.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={priorityFilter === folder.key}
+                  className={`todos-scope-tab ${priorityFilter === folder.key ? "active" : ""}`}
+                  onClick={() => setPriorityFilter(folder.key)}
+                >
+                  <span>{folder.code}</span>
+                  <span className="todos-scope-count">{pCount}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {scope !== "done" && (
@@ -237,25 +315,38 @@ export function TodosView({
             <div className="todos-empty-title">
               {search.trim()
                 ? `No tasks matched "${search.trim()}"`
-                : scope === "today"
-                  ? "Nothing queued for Today yet"
-                  : scope === "upcoming"
-                    ? "No upcoming scheduled tasks"
-                    : scope === "done"
-                      ? "No completed tasks yet"
-                      : "All caught up — zero open tasks"}
+                : priorityFilter !== "all"
+                  ? `No ${PRIO_META.get(priorityFilter)?.code ?? ""} tasks in this view`
+                  : scope === "today"
+                    ? "Nothing queued for Today yet"
+                    : scope === "upcoming"
+                      ? "No upcoming scheduled tasks"
+                      : scope === "done"
+                        ? "No completed tasks yet"
+                        : "All caught up — zero open tasks"}
             </div>
             <div className="todos-empty-sub">
               {search.trim()
                 ? "Try clearing your filter or switching tabs."
-                : scope === "today"
-                  ? "Add a priority task above to focus on today."
-                  : "Tasks you create or schedule will appear here grouped by priority."}
+                : priorityFilter !== "all"
+                  ? "Switch back to All or pick another priority."
+                  : scope === "today"
+                    ? "Add a priority task above to focus on today."
+                    : "Tasks you create or schedule will appear here grouped by priority."}
             </div>
-            {search.trim() && (
-              <button type="button" className="pill-btn" onClick={() => setSearch("")}>
-                Clear search
-              </button>
+            {(search.trim() || priorityFilter !== "all") && (
+              <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
+                {priorityFilter !== "all" && (
+                  <button type="button" className="pill-btn" onClick={() => setPriorityFilter("all")}>
+                    Show All Priorities
+                  </button>
+                )}
+                {search.trim() && (
+                  <button type="button" className="pill-btn" onClick={() => setSearch("")}>
+                    Clear search
+                  </button>
+                )}
+              </div>
             )}
           </div>
         ) : (
@@ -295,6 +386,8 @@ export function TodosView({
                         const prio = PRIO_META.get(item.priority || "medium") ?? PRIORITY_FOLDERS[2]!;
                         const dueMeta = formatDueDateLabel(item.dueDate, { completed: isDone });
                         const overdue = isItemOverdue(item);
+                        const blockedBy = blockedByMap.get(item.id) ?? [];
+                        const nextLinked = nextInChainMap.get(item.id) ?? [];
 
                         return (
                           <div key={item.id} className={`todo-card-row ${isDone ? "is-done" : ""} ${isFocused ? "is-focusing" : ""}`}>
@@ -303,7 +396,21 @@ export function TodosView({
                               className={`todo-check-hit ${isDone ? "checked" : ""}`}
                               aria-label={isDone ? `Reopen ${item.title}` : `Complete ${item.title}`}
                               aria-pressed={isDone}
-                              onClick={() => onUpdateItem(item.id, { status: isDone ? "todo" : "done" })}
+                              onClick={() => {
+                                const nextStatus = isDone ? "todo" : "done";
+                                onUpdateItem(item.id, { status: nextStatus });
+                                if (nextStatus === "done" && expandedPlanning && nextLinked.length > 0) {
+                                  const unlockedTask = nextLinked.find(
+                                    (nt) => (blockedByMap.get(nt.id)?.length ?? 0) <= 1
+                                  );
+                                  if (unlockedTask) {
+                                    onShowToast?.(`Completed ${item.key} — Unlocked ${unlockedTask.key}: ${unlockedTask.title}`, {
+                                      actionLabel: "Focus Next",
+                                      onAction: () => onStartFocus(unlockedTask.id)
+                                    });
+                                  }
+                                }
+                              }}
                             >
                               <span className="todo-check-circle" aria-hidden="true">
                                 {isDone && <Check size={12} strokeWidth={3} />}
@@ -348,6 +455,36 @@ export function TodosView({
                                 {(scope !== "today" || overdue) && dueMeta.tone !== "none" && (
                                   <span className={`todo-due-chip ${overdue ? "is-overdue" : ""}`}>
                                     {dueMeta.label}
+                                  </span>
+                                )}
+                                {item.dueTime && (
+                                  <span className="todo-due-chip" title="Scheduled time">
+                                    <Clock size={10} style={{ marginRight: 3, verticalAlign: "middle" }} />
+                                    {item.dueTime}
+                                    {item.alertBeforeMin != null && (
+                                      <>
+                                        {" · "}
+                                        <Bell size={10} style={{ marginRight: 2, verticalAlign: "middle" }} />
+                                        {item.alertBeforeMin === 0 ? "0m" : `${item.alertBeforeMin}m`}
+                                      </>
+                                    )}
+                                  </span>
+                                )}
+                                {blockedBy.length > 0 && !isDone && (
+                                  <span
+                                    className="todo-carried-pill"
+                                    title={`Linked in Desk after ${blockedBy.map((b) => b.key).join(", ")}`}
+                                  >
+                                    <Link2 size={10} style={{ marginRight: 3, verticalAlign: "middle" }} />
+                                    After {blockedBy[0]!.key}{blockedBy.length > 1 ? ` +${blockedBy.length - 1}` : ""}
+                                  </span>
+                                )}
+                                {nextLinked.length > 0 && !isDone && (
+                                  <span
+                                    className="key-badge"
+                                    title={`Next in Desk sequence: ${nextLinked.map((n) => `${n.key} ${n.title}`).join(", ")}`}
+                                  >
+                                    → {nextLinked[0]!.key}
                                   </span>
                                 )}
                                 {!isDone && item.status !== "todo" && (

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Activity, CheckSquare, BookOpen, Cloud, CloudOff, Menu, RefreshCw, Search, Settings } from "lucide-react";
+import { Activity, CheckSquare, BookOpen, Cloud, CloudOff, Command, Menu, RefreshCw, Search, Settings } from "lucide-react";
 import {
   atlasBus,
   atlasSyncCoordinator,
@@ -10,10 +10,9 @@ import {
 import { applyAtlasTheme } from "@atlas/theme";
 import { App as TesseraApp } from "@tessera/module/App";
 import { App as LoreweftApp } from "@loreweft/module/App";
-import { selectLiveNotes } from "@loreweft/module/store/useVaultStore";
 import { GlobalSettingsModal } from "@loreweft/module/components/GlobalSettingsModal";
 import { SyncModal } from "@loreweft/module/components/SyncModal";
-import { useVaultStore } from "@loreweft/module/store/useVaultStore";
+import { selectLiveNotes, useVaultStore } from "@loreweft/module/store/useVaultStore";
 import {
   openAtlasUri,
   promoteActiveTesseraItemToLoreweft,
@@ -46,6 +45,7 @@ export function AtlasShell() {
   const [syncProgress, setSyncProgress] = useState<SyncSourceProgress[]>(() => atlasBus.getSyncProgress());
   const [isDark, setIsDark] = useState<boolean>(() => loadInitialIsDark());
   const [toast, setToast] = useState<string | null>(null);
+  const [toastSeq, setToastSeq] = useState(0);
   const [activeSplitPane, setActiveSplitPane] = useState<AtlasPaneId>("action");
   const actionPaneRef = useRef<HTMLElement | null>(null);
   const knowledgePaneRef = useRef<HTMLElement | null>(null);
@@ -53,6 +53,7 @@ export function AtlasShell() {
 
   const loreSync = useVaultStore((s) => s.sync);
   const loreNotes = useVaultStore((s) => s.notes);
+  const lorePendingConflicts = useVaultStore((s) => s.pendingNoteConflicts);
   const loreAutoSyncEnabled = useVaultStore((s) => s.autoSyncEnabled);
   const loreToken = useVaultStore((s) => s.gdriveAccessToken);
   const syncWithGoogleDrive = useVaultStore((s) => s.syncWithGoogleDrive);
@@ -77,13 +78,14 @@ export function AtlasShell() {
 
   const notify = useCallback((msg: string) => {
     setToast(msg);
+    setToastSeq((n) => n + 1); // re-arms the dismiss timer when the same message repeats
   }, []);
 
   useEffect(() => {
     if (!toast) return;
     const id = window.setTimeout(() => setToast(null), 2600);
     return () => window.clearTimeout(id);
-  }, [toast]);
+  }, [toast, toastSeq]);
 
   const switchMode = useCallback((next: AtlasMode) => {
     const safeNext = normalizeNextMode(next);
@@ -257,11 +259,11 @@ export function AtlasShell() {
         e.preventDefault();
         e.stopPropagation();
         setGlobalSettingsOpen((v) => !v);
-      } else if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.key === "1") {
+      } else if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.key === "1" || e.code === "Digit1")) {
         e.preventDefault();
         e.stopPropagation();
         switchMode("action");
-      } else if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && e.key === "2") {
+      } else if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.key === "2" || e.code === "Digit2")) {
         e.preventDefault();
         e.stopPropagation();
         switchMode("knowledge");
@@ -356,11 +358,20 @@ export function AtlasShell() {
     loreSync.googleConnected || loreToken.trim().length > 10 || tesseraSyncStatus?.connected
   );
   const isSyncing = manualSyncing || loreSync.status === "syncing" || Boolean(tesseraSyncStatus?.syncing);
+  const actionConflictCount = tesseraSyncStatus?.conflictCount ?? 0;
+  const loreConflictCount = lorePendingConflicts.length;
+  const totalConflictCount = actionConflictCount + loreConflictCount;
+
+  useEffect(() => {
+    if (totalConflictCount === 0) {
+      atlasBus.clearConflictSyncLogs("atlas");
+    }
+  }, [totalConflictCount]);
   const hasError =
     loreSync.status === "error" ||
     loreSync.passphraseRequired ||
     Boolean(tesseraSyncStatus?.error) ||
-    (tesseraSyncStatus?.conflictCount ?? 0) > 0;
+    totalConflictCount > 0;
 
   const syncDotClass = isSyncing
     ? "is-syncing"
@@ -517,6 +528,16 @@ export function AtlasShell() {
           <button
             type="button"
             className="atlas-action-btn atlas-icon-only"
+            onClick={() => setPaletteOpen(true)}
+            title="Unified Search & Bridge (Ctrl/Cmd+Shift+K)"
+            aria-label="Unified Search and Bridge"
+          >
+            <Command size={15} />
+          </button>
+
+          <button
+            type="button"
+            className="atlas-action-btn atlas-icon-only"
             onClick={() => setFocusActivityOpen(true)}
             title="Focus Activity"
             aria-label="Focus Activity"
@@ -628,12 +649,12 @@ export function AtlasShell() {
           actionItemCount={tesseraSyncStatus?.itemCount ?? 0}
           knowledgeNoteCount={selectLiveNotes(loreNotes).length}
           knowledgePendingDeltas={loreSync.pendingDeltas}
-          conflictCount={tesseraSyncStatus?.conflictCount ?? 0}
+          conflictCount={totalConflictCount}
           lastSyncedAt={Math.max(loreSync.lastSyncedAt ?? 0, tesseraSyncStatus?.lastSyncedAt ?? 0) || null}
           onRunSync={() => void runUnifiedSync()}
           onResolveConflicts={() => {
             setSyncCliOpen(false);
-            switchMode("action");
+            switchMode(actionConflictCount > 0 ? "action" : "knowledge");
           }}
           onClearLogs={() => atlasBus.clearSyncLogs()}
           onOpenSyncOptions={() => {
@@ -657,7 +678,11 @@ export function AtlasShell() {
         onPromoteTaskToLoreweft={() => promoteActiveTesseraItemToLoreweft({ switchMode, currentMode: mode, notify })}
       />
 
-      {toast && <div className="atlas-toast">{toast}</div>}
+      {toast && (
+        <div className="atlas-toast" role="status" aria-live="polite">
+          {toast}
+        </div>
+      )}
     </div>
   );
 }

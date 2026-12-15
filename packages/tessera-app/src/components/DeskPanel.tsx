@@ -40,7 +40,24 @@ export function DeskPanel({
 }: DeskPanelProps) {
   return (
     <>
-        {prefs.view === "desk" && (
+        {prefs.view === "desk" && prefs.expandedPlanning !== true && (
+          <div className="scroll-view">
+            <div className="view-shell" style={{ maxWidth: 460, margin: "48px auto", textAlign: "center", padding: 24 }}>
+              <h3 style={{ margin: "0 0 8px" }}>Expanded Planning is Off</h3>
+              <p style={{ margin: "0 0 16px", fontSize: "var(--fs-secondary)", color: "var(--text-secondary)" }}>
+                Enable Expanded Planning to use the spatial Desk canvas and link task sequences into Todos.
+              </p>
+              <button
+                type="button"
+                className="pill-btn primary"
+                onClick={() => setPrefs((p) => ({ ...p, expandedPlanning: true }))}
+              >
+                Enable Expanded Planning
+              </button>
+            </div>
+          </div>
+        )}
+        {prefs.view === "desk" && prefs.expandedPlanning === true && (
           <DeskView
             items={filteredItems}
             allItems={workspaceItems}

@@ -55,6 +55,10 @@ export interface TesseraItem {
   loggedMin: number;
   /** Optional YYYY-MM-DD local date anchoring execution to Today */
   dueDate?: string | null;
+  /** Optional HH:mm 24h local time for precise scheduled task execution */
+  dueTime?: string | null;
+  /** Optional minutes before dueTime to trigger an individual alert (0 = at time, 5, 10, or custom) */
+  alertBeforeMin?: number | null;
   /** Original YYYY-MM-DD due date when automatically or manually carried forward */
   carriedFromDate?: string | null;
   accent: CardAccent;
@@ -176,7 +180,10 @@ export interface AppPreferences {
   controlsHidden: boolean;
   singleWipMode?: boolean;
   autoStartNewTasks?: boolean;
+  autoStartNextTask?: boolean;
+  autoStartNextDelaySec?: number;
   autoCarryForwardTodos?: boolean;
+  expandedPlanning?: boolean;
   showTableFocusActivity?: boolean;
   uiDensity?: UiDensityMode;
   docFontSize?: number;

@@ -1,6 +1,11 @@
 import { Component, type ErrorInfo, type ReactNode, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "@fontsource-variable/inter";
+import "@fontsource-variable/jetbrains-mono";
+import "@fontsource-variable/newsreader";
+import "@fontsource-variable/newsreader/wght-italic.css";
+import "@fontsource-variable/nunito-sans";
+import "@fontsource-variable/plus-jakarta-sans";
 import "@atlas/theme/tokens.css";
 import "./styles/atlas.css";
 import "@tessera/module/styles/app.css";

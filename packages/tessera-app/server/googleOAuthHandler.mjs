@@ -1,6 +1,7 @@
 import {
   DEVICE_SCOPES,
   clearStoredTokens,
+  isAllowedLocalRequest,
   loadOAuthCredentials,
   loadStoredTokens,
   readJsonBody,
@@ -74,6 +75,11 @@ export async function handleGoogleOAuthRequest(req, res) {
     return false;
   }
 
+  if (!isAllowedLocalRequest(req)) {
+    sendJson(res, 403, { error: "Forbidden: requests must come from the local app origin" });
+    return true;
+  }
+
   const creds = loadOAuthCredentials();
 
   if (url.pathname === "/api/oauth/google/status" && req.method === "GET") {
@@ -134,6 +140,10 @@ export async function handleGoogleOAuthRequest(req, res) {
       return true;
     }
     const body = await readJsonBody(req);
+    if (body.__payloadTooLarge) {
+      sendJson(res, 413, { status: "error", error: "Request body too large" });
+      return true;
+    }
     const deviceCode = typeof body.deviceCode === "string" ? body.deviceCode : "";
     if (!deviceCode) {
       sendJson(res, 400, { status: "error", error: "Missing deviceCode" });

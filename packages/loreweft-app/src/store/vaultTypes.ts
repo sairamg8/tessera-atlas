@@ -1,4 +1,5 @@
 import type { EncryptedEnvelope } from "../lib/gdriveSync.ts";
+import type { NoteSyncConflict } from "../lib/gdriveMerge.ts";
 import type {
   CanvasBoard,
   CanvasEdge,
@@ -176,6 +177,9 @@ export interface VaultStore {
   deleteSavedCollection: (id: string) => void;
 
   setOffline: (offline: boolean) => void;
+  pendingNoteConflicts: NoteSyncConflict[];
+  resolveNoteConflict: (noteId: string, choice: "local" | "remote" | "merged") => void;
+  dismissNoteConflicts: () => void;
   setAutoSyncEnabled: (enabled: boolean) => void;
   configureSyncCredentials: (token: string, passphrase: string) => void;
   disconnectGoogleDrive: () => void;

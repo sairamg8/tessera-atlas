@@ -196,7 +196,20 @@ function enqueueDiskNoteWrite(vaultPath: string, note: VaultNote, gen: number, w
     .then(async () => {
       if (gen !== activeWorkspaceGen) return;
       const prevRel = noteDiskPathMap.get(note.id);
-      const nextRel = await saveDiskNote(vaultPath, note, prevRel);
+      // B-13: retry transient failures (EBUSY on synced folders, brief ENOSPC) like boards do.
+      let nextRel = "";
+      let lastErr: unknown;
+      let saved = false;
+      for (let attempt = 0; attempt < 3 && !saved; attempt += 1) {
+        try {
+          nextRel = await saveDiskNote(vaultPath, note, prevRel);
+          saved = true;
+        } catch (err) {
+          lastErr = err;
+          if (attempt < 2) await new Promise((r) => setTimeout(r, 150 * (attempt + 1)));
+        }
+      }
+      if (!saved) throw lastErr;
       if (gen === activeWorkspaceGen) {
         noteDiskPathMap.set(note.id, nextRel);
         if (workspaceId) {

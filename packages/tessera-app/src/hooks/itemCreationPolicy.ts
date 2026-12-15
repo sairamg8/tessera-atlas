@@ -11,7 +11,7 @@ export function getDefaultAutoStartOnCreate(params: {
   hasActiveFocus: boolean;
   status?: TaskStatus;
 }): boolean {
-  return params.autoStartPref !== false && !params.hasActiveFocus && canStatusAutoStart(params.status);
+  return params.autoStartPref === true && !params.hasActiveFocus && canStatusAutoStart(params.status);
 }
 
 export interface AutoStartResolution {
@@ -41,7 +41,7 @@ export function resolveTaskCreationAutoStart(params: {
   const wantsAutoStart =
     params.autoStartOverride !== undefined
       ? params.autoStartOverride
-      : params.autoStartPref !== false && canStatusAutoStart(baseStatus) && !params.hasActiveFocus;
+      : params.autoStartPref === true && canStatusAutoStart(baseStatus) && !params.hasActiveFocus;
 
   if (!wantsAutoStart) {
     return {

@@ -9,6 +9,8 @@ interface FocusCompleteModalProps {
   activeFocus: ActiveFocusState | null;
   item: TesseraItem | null;
   upNextItems: TesseraItem[];
+  autoStartNextTask?: boolean;
+  onToggleAutoStartNextTask?: (next: boolean) => void;
   alarmRinging: boolean;
   alarmRemainingSec: number;
   onStopAlarm: () => void;
@@ -26,6 +28,8 @@ export function FocusCompleteModal({
   activeFocus,
   item,
   upNextItems,
+  autoStartNextTask = false,
+  onToggleAutoStartNextTask,
   alarmRinging,
   alarmRemainingSec,
   onStopAlarm,
@@ -166,7 +170,23 @@ export function FocusCompleteModal({
 
         {upNextItems.length > 0 && (
           <div className="focus-complete-upnext">
-            <span className="focus-complete-section-lbl">Or log +{focusedMin}m &amp; switch to next Today task</span>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+              <span className="focus-complete-section-lbl">Or log +{focusedMin}m &amp; switch to next Today task</span>
+              {onToggleAutoStartNextTask && (
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={autoStartNextTask}
+                  className={`pill-btn autostart-toggle-pill ${autoStartNextTask ? "is-on" : ""}`}
+                  style={{ fontSize: "var(--text-micro)", padding: "2px 8px" }}
+                  onClick={() => onToggleAutoStartNextTask(!autoStartNextTask)}
+                  title="Remember whether completing focus auto-starts the next Today task"
+                >
+                  <Play size={11} />
+                  <span>{autoStartNextTask ? "Next auto-start: On" : "Next auto-start: Off"}</span>
+                </button>
+              )}
+            </div>
             <div className="focus-complete-upnext-list">
               {upNextItems.slice(0, 3).map((nextItem) => (
                 <button

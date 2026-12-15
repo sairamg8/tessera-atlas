@@ -105,7 +105,7 @@ export function AndroidBottomNav({
       )}
 
       <nav className="android-bottom-nav" aria-label="Android Bottom Navigation">
-        {PRIMARY_TABS.map((tab) => {
+        {PRIMARY_TABS.filter((t) => t.key !== "desk" || prefs.expandedPlanning === true).map((tab) => {
           const active = !moreSheetOpen && prefs.view === tab.key;
           return (
             <button

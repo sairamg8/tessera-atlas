@@ -2,7 +2,7 @@ export type ThemeMode = "light" | "warm-light" | "dark" | "comfort-dark";
 
 export type FontPreset = "humanist" | "editorial" | "geometric" | "mono";
 
-export type WorkspaceMode = "page" | "canvas" | "collections" | "graph" | "attachments";
+export type WorkspaceMode = "page" | "canvas" | "graph" | "attachments";
 
 export type NoteStatus = "backlog" | "in-progress" | "done";
 
@@ -18,6 +18,7 @@ export interface WorkspaceRecord {
   attachmentsDir: string;
   pinned: boolean;
   createdAt: number;
+  updatedAt?: number;
   lastOpenedAt: number;
   lastSyncedAt?: number | null;
   pendingDeltas?: number;

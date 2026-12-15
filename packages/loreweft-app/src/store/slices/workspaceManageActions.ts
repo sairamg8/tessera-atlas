@@ -4,6 +4,8 @@ import { isDesktopRuntime, removeDesktopWorkspace, revealPathInOs, saveDiskWorks
 import type { WorkspaceRecord } from "../../types/vault.ts";
 import { clearPendingIdbSnapshotForWorkspace } from "../vaultPersistence.ts";
 import type { VaultGet, VaultSet, VaultStore } from "../vaultTypes.ts";
+import { canAutoSync } from "./syncHelpers.ts";
+import { markWorkspaceRegistryDirty, recordDeletedWorkspace } from "./syncWorkspaceRegistry.ts";
 
 export function createWorkspaceManageActions(
   set: VaultSet,
@@ -14,7 +16,17 @@ export function createWorkspaceManageActions(
     updateWorkspaceMeta: async (workspaceId, patch) => {
       const current = get().workspaces.find((w) => w.id === workspaceId);
       if (!current) return;
-      const updated: WorkspaceRecord = { ...current, ...patch };
+      const metaChanged =
+        (patch.name !== undefined && patch.name !== current.name) ||
+        (patch.icon !== undefined && patch.icon !== current.icon) ||
+        (patch.accentColor !== undefined && patch.accentColor !== current.accentColor) ||
+        (patch.attachmentsDir !== undefined && patch.attachmentsDir !== current.attachmentsDir) ||
+        (patch.pinned !== undefined && patch.pinned !== current.pinned);
+      const updated: WorkspaceRecord = {
+        ...current,
+        ...patch,
+        ...(metaChanged ? { updatedAt: Date.now() } : {}),
+      };
 
       if (isDesktopRuntime()) {
         if (updated.storageKind === "local-folder" && updated.path) {
@@ -26,6 +38,14 @@ export function createWorkspaceManageActions(
         await idbPutWorkspaceRecord(updated);
         const reg = await idbListWorkspaceRecords();
         set({ workspaces: reg });
+      }
+      if (metaChanged) {
+        markWorkspaceRegistryDirty();
+        if (canAutoSync(get())) {
+          setTimeout(() => {
+            if (canAutoSync(get())) void get().syncWithGoogleDrive("auto");
+          }, 800);
+        }
       }
     },
 
@@ -49,9 +69,15 @@ export function createWorkspaceManageActions(
       }
       revokeWorkspaceObjectUrls(workspaceId);
       set({ workspaces: nextList });
+      recordDeletedWorkspace(workspaceId, Date.now());
 
       if (get().activeWorkspaceId === workspaceId && nextList[0]) {
         await get().switchWorkspace(nextList[0].id);
+      }
+      if (canAutoSync(get())) {
+        setTimeout(() => {
+          if (canAutoSync(get())) void get().syncWithGoogleDrive("auto");
+        }, 800);
       }
     },
 

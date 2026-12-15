@@ -179,6 +179,7 @@ export function createSwitchWorkspaceAction(
           canvasHistoryFuture: [],
           savedCollections: collections,
           activeTagFilter: null,
+          pendingNoteConflicts: [],
           sync: {
             ...s.sync,
             pendingDeltas: totalPendingDeltas,
@@ -334,6 +335,7 @@ export function createSwitchWorkspaceAction(
         canvasHistoryFuture: [],
         savedCollections: collections,
         activeTagFilter: null,
+        pendingNoteConflicts: [],
         sync: {
           ...s.sync,
           pendingDeltas: totalPendingDeltas,

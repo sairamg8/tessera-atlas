@@ -56,7 +56,7 @@ export function AppChrome({
   if (hideAndroidStrip) return null;
   const lenses: Array<{ key: ViewLens; label: string; icon: ReactNode }> = [
     { key: "tasks", label: "Tasks", icon: <CheckSquare size={14} /> },
-    { key: "desk", label: "Desk", icon: <LayoutGrid size={14} /> },
+    ...(prefs.expandedPlanning === true ? [{ key: "desk" as ViewLens, label: "Desk", icon: <LayoutGrid size={14} /> }] : []),
     { key: "whiteboard", label: "Whiteboard", icon: <PenTool size={14} /> },
     { key: "constellation", label: "Constellation", icon: <GitBranch size={14} /> },
     { key: "river", label: "River", icon: <Waves size={14} /> },

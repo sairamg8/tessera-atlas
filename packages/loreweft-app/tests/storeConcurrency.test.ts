@@ -639,7 +639,7 @@ test("stale async attachment actions (upload, delete, refresh, uploadAttachmentF
 
 test("executePullFromGoogleDrive preserves concurrent local edits across Drive download, blob fetch, and IDB metadata phases", async () => {
   const wsId = DEFAULT_WORKSPACE.id;
-  const blobHash = "blob_concurrent_test";
+  const blobHash = "039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81"; // sha256 of bytes 01 02 03 (B-05 integrity check)
   const blobBody = JSON.stringify({
     version: 1,
     alg: "NONE",

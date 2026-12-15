@@ -98,6 +98,7 @@ export function useZenMediaHandlers({
     const MAX_IDB_BLOB_BYTES = 25_000_000;
     const targetDraftId = activeDraft.id;
     const fileArr = Array.from(files);
+    let tooLargeCount = 0;
     const readOne = (file: File) =>
       new Promise<Attachment | null>((resolve) => {
         const metadata = {
@@ -108,7 +109,9 @@ export function useZenMediaHandlers({
           source,
         };
         if (file.size > MAX_IDB_BLOB_BYTES) {
-          resolve({ ...metadata, dataUrl: null });
+          // B-31: do not create a phantom metadata-only attachment whose bytes are stored nowhere.
+          tooLargeCount += 1;
+          resolve(null);
           return;
         }
         const reader = new FileReader();
@@ -165,7 +168,11 @@ export function useZenMediaHandlers({
         );
         setDirty(true);
       }
-      if (failedCount > 0) {
+      if (tooLargeCount > 0) {
+        setAttachmentError(
+          `${tooLargeCount} file${tooLargeCount === 1 ? " is" : "s are"} larger than ${Math.round(MAX_IDB_BLOB_BYTES / 1_000_000)} MB and could not be attached.`
+        );
+      } else if (failedCount > 0) {
         setAttachmentError(`${failedCount} attachment${failedCount === 1 ? "" : "s"} could not be read.`);
       } else if (stubCount > 0) {
         setAttachmentError(

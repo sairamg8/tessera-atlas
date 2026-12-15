@@ -21,6 +21,8 @@ export function createSyncSlice(
   | "exportEncryptedBackup"
   | "importEncryptedBackup"
   | "markDirty"
+  | "resolveNoteConflict"
+  | "dismissNoteConflicts"
 > {
   return {
     ...createSyncSettingsActions(set, get),

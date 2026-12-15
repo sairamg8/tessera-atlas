@@ -2,9 +2,20 @@ import type { VaultNote } from "../types/vault.ts";
 import { DEMO_NOTE_IDS, DEMO_NOTE_KEYS, MAX_FOLDER_DEPTH } from "./vaultConstants.ts";
 
 
+let uidCounter = 0;
+
 export function uid(prefix: string): string {
-  const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
-  return `${prefix}${Date.now().toString(36).toUpperCase()}${rand}`;
+  // B-37: a per-process counter plus CSPRNG bits make bulk creation in one tick collision-free.
+  uidCounter = (uidCounter + 1) % 1_679_616;
+  let rand: string;
+  try {
+    const buf = new Uint32Array(1);
+    globalThis.crypto.getRandomValues(buf);
+    rand = buf[0].toString(36).toUpperCase().padStart(4, "0").slice(-4);
+  } catch {
+    rand = Math.random().toString(36).slice(2, 6).toUpperCase();
+  }
+  return `${prefix}${Date.now().toString(36).toUpperCase()}${uidCounter.toString(36).toUpperCase()}${rand}`;
 }
 
 export function selectLiveNotes(notes: VaultNote[]): VaultNote[] {

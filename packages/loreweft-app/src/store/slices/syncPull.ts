@@ -59,10 +59,12 @@ import {
   reconcileConcurrentBoards,
   reconcileConcurrentCollections,
 } from "./syncReconcile.ts";
+import { syncWorkspaceRegistryWithDrive } from "./syncWorkspaceRegistry.ts";
 
 export async function executePullFromGoogleDrive(
   set: VaultSet,
-  get: VaultGet
+  get: VaultGet,
+  opts?: { skipRegistrySync?: boolean }
 ): Promise<{ ok: boolean; message: string }> {
   const startState = get();
   const expectedWsId = startState.activeWorkspaceId;
@@ -205,7 +207,7 @@ export async function executePullFromGoogleDrive(
           if (staleInBlob) return staleInBlob;
           if (!bytes) continue;
           if (isDesktopRuntime() && diskPath && activeWs?.storageKind === "local-folder") {
-            const saved = remoteAtt.relPath
+            const saved = isSafeAttachmentRelPath(remoteAtt.relPath, attachmentsDir)
               ? await saveDiskAttachmentAtRelPath(diskPath, remoteAtt.relPath, bytes)
               : await saveDiskAttachmentBytes(
                   diskPath,
@@ -289,7 +291,7 @@ export async function executePullFromGoogleDrive(
     const remoteNotesForMerge = remoteIsPreLocalReset ? [] : payload.notes;
     const remoteNoteById = new Map(remoteNotesForMerge.map((n) => [n.id, n]));
 
-    const { merged: rawMerged, conflictCount } = mergeNotesSafely(
+    const { merged: rawMerged, conflicts } = mergeNotesSafely(
       localNotesForMerge,
       remoteNotesForMerge,
       preDiskState.sync.lastSyncedAt,
@@ -393,9 +395,15 @@ export async function executePullFromGoogleDrive(
     }
 
     const syncedAt = Date.now();
+    const conflictIds = new Set(conflicts.map((c) => c.noteId));
     const syncedBaseHashes: Record<string, string> = {};
     for (const note of merged) {
-      syncedBaseHashes[note.id] = computeNoteContentDigest(note);
+      if (conflictIds.has(note.id)) {
+        const prevBase = activeWs?.baseNoteHashes?.[note.id];
+        if (prevBase) syncedBaseHashes[note.id] = prevBase;
+      } else {
+        syncedBaseHashes[note.id] = computeNoteContentDigest(note);
+      }
     }
     const updatedWsList = preDiskState.workspaces.map((w) =>
       w.id === expectedWsId
@@ -439,21 +447,28 @@ export async function executePullFromGoogleDrive(
     if (staleBeforeCommit) return staleBeforeCommit;
 
     let committedNotesCount = merged.length;
+    let finalConflictCount = conflicts.length;
     set((s) => {
       const finalDeleted = mergeDeletedNotesMaps(mergedDeleted, s.deletedNotes);
       const sNoteById = new Map(s.notes.map((n) => [n.id, n]));
       const mergedById = new Map(merged.map((n) => [n.id, n]));
+      const conflictMap = new Map(conflicts.map((c) => [c.noteId, c]));
+      const finalBaseHashes: Record<string, string> = { ...syncedBaseHashes };
       let phaseCMutation = false;
 
       for (const [id] of preDiskNoteById.entries()) {
         if (!sNoteById.has(id)) {
           mergedById.delete(id);
+          conflictMap.delete(id);
+          delete finalBaseHashes[id];
           phaseCMutation = true;
         }
       }
       for (const [id, delTs] of Object.entries(s.deletedNotes)) {
         if (!sNoteById.has(id) && delTs > (preDiskDeleted[id] ?? 0)) {
           mergedById.delete(id);
+          conflictMap.delete(id);
+          delete finalBaseHashes[id];
           phaseCMutation = true;
         }
       }
@@ -481,6 +496,16 @@ export async function executePullFromGoogleDrive(
             for (const rn of remerged.merged) {
               mergedById.set(rn.id, rn);
             }
+            if (remerged.conflicts.length > 0) {
+              for (const rc of remerged.conflicts) {
+                conflictMap.set(rc.noteId, rc);
+              }
+              const prevBase = activeWs?.baseNoteHashes?.[cur.id];
+              if (prevBase) finalBaseHashes[cur.id] = prevBase;
+              else delete finalBaseHashes[cur.id];
+            } else {
+              conflictMap.delete(cur.id);
+            }
           } else {
             mergedById.set(cur.id, cur);
           }
@@ -493,7 +518,9 @@ export async function executePullFromGoogleDrive(
         }
       }
       const finalNotes = Array.from(mergedById.values());
+      const finalConflicts = Array.from(conflictMap.values());
       committedNotesCount = finalNotes.length;
+      finalConflictCount = finalConflicts.length;
 
       const boardRec = reconcileConcurrentBoards(nextBoards, preDiskBoards, s.canvasBoards);
       if (boardRec.mutated) {
@@ -583,7 +610,7 @@ export async function executePullFromGoogleDrive(
               ...w,
               deletedNotes: finalDeleted,
               pendingDeltas: remainingDeltas,
-              baseNoteHashes: syncedBaseHashes,
+              baseNoteHashes: finalBaseHashes,
             }
           : w
       );
@@ -605,6 +632,7 @@ export async function executePullFromGoogleDrive(
           (remoteIsPreLocalReset ? s.canvasEdges : payload.canvasEdges ?? s.canvasEdges),
         savedCollections: colRec.collections,
         activeNoteId: nextActiveNoteId,
+        pendingNoteConflicts: finalConflicts,
         sync: {
           ...s.sync,
           status: remainingDeltas > 0 ? "local" : "synced",
@@ -635,19 +663,32 @@ export async function executePullFromGoogleDrive(
       scheduleAutoPush(get, 1500);
     }
 
+    if (finalConflictCount === 0) {
+      atlasBus.clearConflictSyncLogs("knowledge");
+    }
     const extras = [
       pulledBlobs > 0 ? `${pulledBlobs} media file(s)` : "",
-      conflictCount > 0 ? `${conflictCount} conflict copy(ies) preserved` : "",
-      failedBlobs > 0 ? `${failedBlobs} attachment(s) failed` : "",
+      finalConflictCount > 0 ? `${finalConflictCount} conflict(s) need resolution` : "",
+      failedBlobs > 0 && finalConflictCount === 0 ? `${failedBlobs} attachment(s) failed` : "",
     ]
       .filter(Boolean)
       .join(", ");
     const summaryMsg = `Merged ${committedNotesCount} notes from Google Drive${extras ? ` (${extras})` : ""}.`;
     atlasBus.appendSyncLog({
       source: "knowledge",
-      level: failedBlobs > 0 || conflictCount > 0 ? "warn" : "success",
+      level: finalConflictCount > 0 || (failedBlobs > 0 && finalConflictCount === 0) ? "warn" : "success",
       message: summaryMsg,
     });
+    if (failedBlobs > 0 && finalConflictCount > 0) {
+      atlasBus.appendSyncLog({
+        source: "knowledge",
+        level: "warn",
+        message: `${failedBlobs} attachment(s) failed to download during Drive pull.`,
+      });
+    }
+    if (!opts?.skipRegistrySync) {
+      await syncWorkspaceRegistryWithDrive(set, get, { reason: "manual" });
+    }
     return {
       ok: true,
       message: summaryMsg,
@@ -684,4 +725,15 @@ export async function executePullFromGoogleDrive(
   } finally {
     atlasBus.setSyncProgress("knowledge", null);
   }
+}
+
+/** B-05: a remote-supplied relPath may only target the attachments dir and never a note/hidden path. */
+export function isSafeAttachmentRelPath(relPath: string | undefined, attachmentsDir: string): boolean {
+  if (!relPath || !attachmentsDir) return false;
+  const norm = relPath.replace(/\\/g, "/");
+  const dir = attachmentsDir.replace(/\\/g, "/").replace(/\/+$/, "");
+  if (!norm.startsWith(`${dir}/`)) return false;
+  const parts = norm.split("/");
+  if (parts.some((seg) => seg === ".." || seg === "." || seg === "" || seg.startsWith("."))) return false;
+  return !/\.(md|markdown)$/i.test(norm);
 }

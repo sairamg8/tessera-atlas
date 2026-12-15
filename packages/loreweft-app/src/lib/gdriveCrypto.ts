@@ -48,17 +48,34 @@ export class WrongPassphraseError extends Error {
   }
 }
 
+function normalizeDigestText(value: string | undefined): string {
+  return (value ?? "").replace(/\r\n/g, "\n").trim();
+}
+
+function normalizeDigestTags(tags: string[] | undefined): string[] {
+  return Array.from(new Set((tags ?? []).map((t) => t.trim()).filter(Boolean))).sort();
+}
+
+function normalizeDigestProperties(obj: Record<string, unknown> | undefined): Record<string, unknown> {
+  if (!obj) return {};
+  const sorted: Record<string, unknown> = {};
+  for (const k of Object.keys(obj).sort()) {
+    sorted[k] = obj[k];
+  }
+  return sorted;
+}
+
 export function computeNoteContentDigest(note: VaultNote): string {
   const payload = JSON.stringify({
-    title: note.title,
-    body: note.body,
+    title: normalizeDigestText(note.title),
+    body: normalizeDigestText(note.body),
     folder: note.folder,
     status: note.status,
     icon: note.icon ?? "",
     favorite: Boolean(note.favorite),
     pinned: Boolean(note.pinned),
-    tags: [...note.tags],
-    properties: note.properties ?? {},
+    tags: normalizeDigestTags(note.tags),
+    properties: normalizeDigestProperties(note.properties),
     trashedAt: note.trashedAt ?? null,
   });
   let h1 = 0x811c9dc5;
@@ -101,7 +118,7 @@ export async function encryptBytesPayload(
 ): Promise<EncryptedEnvelope> {
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const iterations = 250_000;
+  const iterations = 600_000;
   const key = await deriveKey(passphrase, salt, iterations);
   const cipherBuf = await crypto.subtle.encrypt(
     { name: "AES-GCM", iv },
@@ -156,7 +173,8 @@ export async function decryptBytesPayload(
     );
     return new Uint8Array(plainBuf);
   } catch (err) {
-    if (err instanceof DOMException && err.name === "OperationError") {
+    // Match by name: some WebViews throw a plain Error (not a DOMException) for a failed GCM tag check.
+    if ((err as { name?: string } | null)?.name === "OperationError") {
       throw new WrongPassphraseError();
     }
     throw err;
@@ -208,6 +226,12 @@ export async function unpackVaultEnvelope<T>(
     throw new Error(`Unsupported Google Drive snapshot version: ${String((envelope as { version?: unknown }).version)}.`);
   }
   if (envelope && envelope.alg === "NONE") {
+    // B-05: never trust a plaintext envelope when a passphrase is configured (downgrade/forgery).
+    if (passphrase.trim().length > 0) {
+      throw new Error(
+        "Remote Drive snapshot is not encrypted but a passphrase is set; refusing to import unauthenticated data."
+      );
+    }
     return { payload: envelope.payload, encrypted: false };
   }
   if (envelope && envelope.alg === "AES-256-GCM") {

@@ -1,4 +1,4 @@
-import { Calendar, CalendarPlus, GitFork, LayoutGrid, Paperclip } from "lucide-react";
+import { Calendar, CalendarPlus, LayoutGrid, Paperclip } from "lucide-react";
 import type { DailyTaskSummary } from "../../lib/dailyTasks";
 import type { WorkspaceMode } from "../../types/vault";
 
@@ -11,7 +11,6 @@ interface SidebarQuickShortcutsProps {
   onOpenDailyNote: () => void;
   onOpenTomorrowNote: () => void;
   onOpenCanvas: () => void;
-  onOpenCollections: () => void;
   onOpenAttachments: () => void;
 }
 
@@ -24,7 +23,6 @@ export function SidebarQuickShortcuts({
   onOpenDailyNote,
   onOpenTomorrowNote,
   onOpenCanvas,
-  onOpenCollections,
   onOpenAttachments,
 }: SidebarQuickShortcutsProps) {
   const dailyTooltip =
@@ -101,17 +99,6 @@ export function SidebarQuickShortcuts({
         <LayoutGrid size={14} style={{ flexShrink: 0 }} />
         <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
           {canvasShortcutLabel}
-        </span>
-      </button>
-      <button
-        type="button"
-        className={`icon-btn ${activeMode === "collections" ? "active" : ""}`}
-        style={{ justifyContent: "flex-start", width: "100%", fontSize: "var(--text-meta)", minWidth: 0, overflow: "hidden" }}
-        onClick={onOpenCollections}
-      >
-        <GitFork size={14} style={{ flexShrink: 0 }} />
-        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
-          Collections
         </span>
       </button>
       <button

@@ -24,7 +24,10 @@ function isSafeLinkHref(href: string | null | undefined): boolean {
     normalized.startsWith("http://") ||
     normalized.startsWith("https://") ||
     normalized.startsWith("mailto:") ||
-    normalized.startsWith("tel:")
+    normalized.startsWith("tel:") ||
+    // B-21: cross-app deep links produced by the Atlas bridge
+    normalized.startsWith("loreweft://") ||
+    normalized.startsWith("tessera://")
   ) {
     return true;
   }

@@ -14,11 +14,10 @@ pub fn extract_wikilinks(markdown: &str) -> Vec<WikiLink> {
     let mut links = Vec::new();
     let mut i = 0;
     let mut fence_char: Option<(u8, usize)> = None;
-    let mut in_inline_code = false;
 
     while i < bytes.len() {
         let at_line_start = i == 0 || bytes[i - 1] == b'\n';
-        if at_line_start && !in_inline_code {
+        if at_line_start {
             let mut j = i;
             let mut spaces = 0;
             while j < bytes.len() && bytes[j] == b' ' && spaces < 3 {
@@ -51,15 +50,30 @@ pub fn extract_wikilinks(markdown: &str) -> Vec<WikiLink> {
             continue;
         }
         if bytes[i] == b'`' {
-            in_inline_code = !in_inline_code;
-            i += 1;
-            continue;
-        }
-        if in_inline_code {
-            if bytes[i] == b'\n' {
-                in_inline_code = false;
+            // B-38: a code span opens with a run of N backticks and closes at the next run of exactly N
+            // on the same line; an unmatched run is literal text (so `[[Link]]` after it still counts).
+            let mut n = 0;
+            while i + n < bytes.len() && bytes[i + n] == b'`' {
+                n += 1;
             }
-            i += 1;
+            let mut j = i + n;
+            let mut close = None;
+            while j < bytes.len() && bytes[j] != b'\n' {
+                if bytes[j] == b'`' {
+                    let mut m = 0;
+                    while j + m < bytes.len() && bytes[j + m] == b'`' {
+                        m += 1;
+                    }
+                    if m == n {
+                        close = Some(j + m);
+                        break;
+                    }
+                    j += m;
+                } else {
+                    j += 1;
+                }
+            }
+            i = close.unwrap_or(i + n);
             continue;
         }
 
@@ -76,12 +90,19 @@ pub fn extract_wikilinks(markdown: &str) -> Vec<WikiLink> {
                     continue;
                 }
                 if !inner.is_empty() && !inner.contains('\n') {
+                    // `\|` is how Obsidian escapes the alias separator inside Markdown tables.
                     let (left, alias) = match inner.split_once('|') {
-                        Some((l, a)) => (l.trim(), Some(a.trim().to_string())),
+                        Some((l, a)) => (
+                            l.trim_end_matches('\\').trim(),
+                            Some(a.trim().to_string()).filter(|a| !a.is_empty()),
+                        ),
                         None => (inner.trim(), None),
                     };
                     let (target, heading) = match left.split_once('#') {
-                        Some((t, h)) => (t.trim().to_string(), Some(h.trim().to_string())),
+                        Some((t, h)) => (
+                            t.trim().to_string(),
+                            Some(h.trim().to_string()).filter(|h| !h.is_empty()),
+                        ),
                         None => (left.to_string(), None),
                     };
                     if !target.is_empty() {
@@ -96,6 +117,9 @@ pub fn extract_wikilinks(markdown: &str) -> Vec<WikiLink> {
                 i = start + rel_end + 2;
                 continue;
             }
+            // No closing `]]` anywhere after this point, so no later `[[` can close either.
+            // Stopping here keeps pathological input (many unclosed `[[`) linear instead of O(n^2).
+            break;
         }
         i += 1;
     }
@@ -104,19 +128,5 @@ pub fn extract_wikilinks(markdown: &str) -> Vec<WikiLink> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn extracts_links_and_ignores_code_blocks() {
-        let md = "See [[Google Drive E2EE Sync]], `[[Ignored Inline]]`, [[Local-First Software|Local First]], [[Arch#Storage]], and ![[diagram.png]].\n```rust\n// [[Ignored Fenced]]\n```\nAfter [[Valid After]].";
-        let links = extract_wikilinks(md);
-        assert_eq!(links.len(), 5);
-        assert_eq!(links[0].target, "Google Drive E2EE Sync");
-        assert_eq!(links[1].alias.as_deref(), Some("Local First"));
-        assert_eq!(links[2].heading.as_deref(), Some("Storage"));
-        assert!(links[3].is_embed);
-        assert_eq!(links[3].target, "diagram.png");
-        assert_eq!(links[4].target, "Valid After");
-    }
-}
+#[path = "links_tests.rs"]
+mod tests;

@@ -51,10 +51,12 @@ import {
   persistMergedAttachmentPins,
   prunePreResetAttachments,
 } from "./syncReconcile.ts";
+import { syncWorkspaceRegistryWithDrive } from "./syncWorkspaceRegistry.ts";
 
 export async function executePushToGoogleDrive(
   set: VaultSet,
-  get: VaultGet
+  get: VaultGet,
+  opts?: { skipRegistrySync?: boolean }
 ): Promise<{ ok: boolean; message: string }> {
   const startState = get();
   const expectedWsId = startState.activeWorkspaceId;
@@ -127,6 +129,7 @@ export async function executePushToGoogleDrive(
       let folders = latestState.folders;
       const deleted: Record<string, number> = { ...latestState.deletedNotes };
       let conflictCount = 0;
+      let conflicts: import("../../lib/gdriveMerge.ts").NoteSyncConflict[] = [];
 
       if (currentRemote?.payload && Array.isArray(currentRemote.payload.notes)) {
         if (!policy.remoteIsPreLocalReset && currentRemote.payload.deletedNotes) {
@@ -157,6 +160,7 @@ export async function executePushToGoogleDrive(
           return localChangedAfterSync || n.updatedAt > rDel;
         });
         conflictCount = res.conflictCount;
+        conflicts = res.conflicts;
 
         const eligibleRemoteBoards = policy.remoteIsPreLocalReset
           ? []
@@ -201,6 +205,7 @@ export async function executePushToGoogleDrive(
         pushFolders: folders,
         pushDeleted: deleted,
         mergedConflictCount: conflictCount,
+        mergedConflicts: conflicts,
       };
     };
 
@@ -217,6 +222,7 @@ export async function executePushToGoogleDrive(
     let pushFolders = mergeResult.pushFolders;
     let pushDeleted = mergeResult.pushDeleted;
     let mergedConflictCount = mergeResult.mergedConflictCount;
+    let mergedConflicts = mergeResult.mergedConflicts;
 
     const lastPushed = getLastPushedPassphraseValue();
     const encryptionModeChanged =
@@ -338,6 +344,7 @@ export async function executePushToGoogleDrive(
         pushFolders = mergeResult.pushFolders;
         pushDeleted = mergeResult.pushDeleted;
         mergedConflictCount = mergeResult.mergedConflictCount;
+        mergedConflicts = mergeResult.mergedConflicts;
         prePackPolicy = resolveResetMergePolicy(prePackState.resetAt, remote?.payload?.resetAt);
         prePackResetAt = prePackPolicy.effectiveResetAt;
         prePackRemoteIsPreLocalReset = prePackPolicy.remoteIsPreLocalReset;
@@ -468,9 +475,15 @@ export async function executePushToGoogleDrive(
     );
     if (staleBeforeMeta) return staleBeforeMeta;
 
+    const pushedConflictIds = new Set(mergedConflicts.map((c) => c.noteId));
     const pushedBaseHashes: Record<string, string> = {};
     for (const note of pushNotes) {
-      pushedBaseHashes[note.id] = computeNoteContentDigest(note);
+      if (pushedConflictIds.has(note.id)) {
+        const prevBase = activeWs?.baseNoteHashes?.[note.id];
+        if (prevBase) pushedBaseHashes[note.id] = prevBase;
+      } else {
+        pushedBaseHashes[note.id] = computeNoteContentDigest(note);
+      }
     }
     const updatedWsList = activeWs
       ? prePackState.workspaces.map((w) =>
@@ -586,6 +599,14 @@ export async function executePushToGoogleDrive(
             ? s.canvasEdges
             : activeBoard?.edges ?? s.canvasEdges,
         savedCollections: nextCollections,
+        pendingNoteConflicts:
+          mergedConflicts.length > 0
+            ? Array.from(
+                new Map(
+                  [...s.pendingNoteConflicts, ...mergedConflicts].map((c) => [c.noteId, c])
+                ).values()
+              )
+            : s.pendingNoteConflicts,
         sync: {
           ...s.sync,
           status: remainingDeltas > 0 ? "local" : "synced",
@@ -619,7 +640,7 @@ export async function executePushToGoogleDrive(
 
     const extras = [
       uploadedBlobs > 0 ? `${uploadedBlobs} new media blob(s)` : "",
-      mergedConflictCount > 0 ? `${mergedConflictCount} conflict copy(ies)` : "",
+      mergedConflictCount > 0 ? `${mergedConflictCount} conflict(s) need resolution` : "",
       failedBlobs > 0 ? `${failedBlobs} attachment upload(s) failed` : "",
     ]
       .filter(Boolean)
@@ -630,9 +651,12 @@ export async function executePushToGoogleDrive(
     }.`;
     atlasBus.appendSyncLog({
       source: "knowledge",
-      level: failedBlobs > 0 ? "warn" : "success",
+      level: failedBlobs > 0 || mergedConflictCount > 0 ? "warn" : "success",
       message: summaryMsg,
     });
+    if (!opts?.skipRegistrySync) {
+      await syncWorkspaceRegistryWithDrive(set, get, { reason: "manual" });
+    }
     return {
       ok: true,
       message: summaryMsg,

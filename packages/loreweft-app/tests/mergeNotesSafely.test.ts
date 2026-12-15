@@ -27,19 +27,27 @@ function makeNote(overrides: Partial<VaultNote> = {}): VaultNote {
   };
 }
 
-test("mergeNotesSafely treats pinned difference as content difference (creates conflict when both changed)", () => {
+test("mergeNotesSafely auto-merges metadata-only differences (pinned, tags) without conflict or duplicate", () => {
   const lastSyncedAt = 1000;
-  const local = [makeNote({ id: "n1", pinned: true, updatedAt: 1500 })];
-  const remote = [makeNote({ id: "n1", pinned: false, updatedAt: 1600 })];
+  const local = [makeNote({ id: "n1", pinned: true, tags: ["b", "a"], updatedAt: 1500 })];
+  const remote = [makeNote({ id: "n1", pinned: false, tags: ["a", "c"], updatedAt: 1600 })];
 
-  const { merged, conflictCount } = mergeNotesSafely(local, remote, lastSyncedAt);
+  const { merged, conflictCount, conflicts } = mergeNotesSafely(local, remote, lastSyncedAt);
+  assert.equal(conflictCount, 0);
+  assert.equal(conflicts.length, 0);
+  assert.equal(merged.length, 1);
+  assert.equal(merged[0]?.pinned, false);
+  assert.deepEqual(merged[0]?.tags.sort(), ["a", "b", "c"]);
+});
+
+test("mergeNotesSafely flags unbaselined prefix/suffix differences as conflict so deletions are not undone", () => {
+  const local = [makeNote({ id: "n_ext", body: "Initial paragraph", updatedAt: 1500 })];
+  const remote = [makeNote({ id: "n_ext", body: "Initial paragraph\n\nAppended from phone", updatedAt: 1600 })];
+
+  const { merged, conflictCount, conflicts } = mergeNotesSafely(local, remote, null, {}, null, {});
   assert.equal(conflictCount, 1);
-  assert.equal(merged.length, 2);
-  const primary = merged.find((n) => n.id === "n1");
-  const conflict = merged.find((n) => n.id !== "n1");
-  assert.equal(primary?.pinned, false);
-  assert.equal(conflict?.pinned, true);
-  assert.ok(conflict?.tags.includes("sync-conflict"));
+  assert.equal(conflicts.length, 1);
+  assert.equal(merged.length, 1);
 });
 
 test("mergeNotesSafely picks newer pinned state when only one side changed after lastSyncedAt", () => {
@@ -180,13 +188,16 @@ test("mergeCanvasBoardsSafely merges distinct nodes and mergeCollectionsSafely r
   assert.equal(mergedCols[0]?.name, "Newer Local");
 });
 
-test("mergeNotesSafely preserves conflict copy on unbaselined first sync when same note id differs", () => {
+test("mergeNotesSafely surfaces in-place conflict on unbaselined divergent edits without duplicating notes", () => {
   const local = [makeNote({ id: "shared-id", body: "Local unsynced body", updatedAt: 1000 })];
   const remote = [makeNote({ id: "shared-id", body: "Remote body", updatedAt: 2000 })];
 
-  const { merged, conflictCount } = mergeNotesSafely(local, remote, null, {}, null, {});
+  const { merged, conflictCount, conflicts } = mergeNotesSafely(local, remote, null, {}, null, {});
   assert.equal(conflictCount, 1);
-  assert.equal(merged.length, 2);
-  assert.ok(merged.some((n) => n.body === "Remote body"));
-  assert.ok(merged.some((n) => n.body === "Local unsynced body" && n.tags.includes("sync-conflict")));
+  assert.equal(merged.length, 1);
+  assert.equal(conflicts.length, 1);
+  assert.equal(conflicts[0]?.localNote.body, "Local unsynced body");
+  assert.equal(conflicts[0]?.remoteNote.body, "Remote body");
+  assert.ok(conflicts[0]?.mergedSuggestion.body.includes("Local unsynced body"));
+  assert.ok(conflicts[0]?.mergedSuggestion.body.includes("Remote body"));
 });

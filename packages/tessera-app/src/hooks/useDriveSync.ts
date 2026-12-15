@@ -217,6 +217,8 @@ export function useDriveSync({
             }
 
             if (res.status === "local_preview") {
+              setSyncError(false);
+              setLastSyncError?.(null);
               if (!silent) {
                 AudioEngine.playCompletionTone(toneSettings);
                 showToast(`Local LWW snapshot validated (${res.merged.items.length} items · sign in to sync with Google Drive)`);
@@ -374,6 +376,8 @@ export function useDriveSync({
             };
 
             if (res.status === "conflicts") {
+              setSyncError(false);
+              setLastSyncError?.(null);
               let conflictsToPrompt = res.conflicts;
               let mergedToApply = res.merged;
               if (syncStateRef.current.localSeq !== capturedSeq && res.remoteSnapshot) {

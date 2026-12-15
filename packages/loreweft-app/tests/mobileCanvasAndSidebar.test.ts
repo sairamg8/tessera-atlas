@@ -185,7 +185,7 @@ test("Sidebar rows disable draggable on touch/coarse, mark 3-dots with lw-note-m
   const palette = readSrc("components/CommandPalette.tsx");
 
   assert.match(folderTree, /draggable=\{!touchDragDisabled\}/);
-  assert.match(folderTree, /\(pointer: coarse\)/);
+  assert.match(readSrc("components/sidebar/useTouchDragDisabled.ts"), /\(pointer: coarse\)/);
   assert.match(folderTree, /className="lw-note-more"/);
   assert.match(pinnedSection, /className="lw-note-more"/);
   assert.match(sidebar, /className="lw-note-more"/);

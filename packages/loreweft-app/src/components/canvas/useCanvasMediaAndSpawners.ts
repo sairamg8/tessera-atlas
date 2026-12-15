@@ -1,46 +1,10 @@
-import { useCallback, type Dispatch, type RefObject, type SetStateAction } from "react";
+import { useCallback } from "react";
 import { getAttachmentKind } from "../../lib/assetResolver";
 import { isAndroidTauriRuntime, isDesktopRuntime } from "../../lib/nativeVault";
 import { useVaultStore } from "../../store/useVaultStore";
-import type {
-  CanvasNode,
-  ConnectorMarker,
-  ConnectorRouting,
-  RenderStyle,
-  VaultAttachment,
-  WorkspaceRecord,
-} from "../../types/vault";
+import type { CanvasNode } from "../../types/vault";
 import { findFreeCanvasSpot } from "./canvasGeometry";
-
-interface UseCanvasMediaAndSpawnersArgs {
-  viewportRef: RefObject<HTMLDivElement | null>;
-  mediaInputRef: RefObject<HTMLInputElement | null>;
-  pan: { x: number; y: number };
-  zoom: number;
-  setPan: Dispatch<SetStateAction<{ x: number; y: number }>>;
-  canvasNodes: CanvasNode[];
-  renderStyle: RenderStyle;
-  connectorRouting: ConnectorRouting;
-  workspaces: WorkspaceRecord[];
-  activeWorkspaceId: string;
-  addCanvasNode: (node: Omit<CanvasNode, "id">) => string;
-  addCanvasEdge: (
-    from: string,
-    to: string,
-    label?: string,
-    opts?: {
-      routing?: ConnectorRouting;
-      startMarker?: ConnectorMarker;
-      endMarker?: ConnectorMarker;
-    }
-  ) => string | null;
-  uploadAttachmentFile: (file: File) => Promise<VaultAttachment>;
-  importDesktopAttachments: (kind?: "all" | "image" | "pdf" | "audio") => Promise<VaultAttachment[]>;
-  setSelectedNodeIds: Dispatch<SetStateAction<string[]>>;
-  setSelectedEdgeId: Dispatch<SetStateAction<string | null>>;
-  setEditingNodeId: Dispatch<SetStateAction<string | null>>;
-  showCanvasToast: (msg: string) => void;
-}
+import type { UseCanvasMediaAndSpawnersArgs } from "./canvasSpawnerTypes";
 
 export function useCanvasMediaAndSpawners({
   viewportRef,
