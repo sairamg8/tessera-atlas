@@ -41,6 +41,7 @@ import {
   getWorkspaceGen,
   noteDiskPathMap,
   persistActiveWorkspaceSnapshot,
+  reportSaveError,
 } from "../vaultPersistence.ts";
 import type { SyncPayload, VaultGet, VaultSet } from "../vaultTypes.ts";
 import {
@@ -293,7 +294,7 @@ export async function executeRemoveSyncPassphrase(
       const updatedWsRecord = updatedWsList.find((w) => w.id === expectedWsId);
       if (updatedWsRecord) {
         if (isDesktopRuntime() && diskPath && activeWs?.storageKind === "local-folder") {
-          await saveDiskWorkspaceMeta(diskPath, updatedWsRecord).catch(() => {});
+          await saveDiskWorkspaceMeta(diskPath, updatedWsRecord).catch((err) => reportSaveError("workspace-meta", err));
           const staleAfterMetaSave = abortIfStale(
             set,
             get,
@@ -484,8 +485,8 @@ export async function executeImportEncryptedBackup(
       noteDiskPathMap.set(importedNote.id, rel);
     }
     if (get().activeWorkspaceId !== expectedWsId || getWorkspaceGen() !== expectedGen) return;
-    await saveDiskBoards(state.diskVaultPath, nextBoards).catch(() => {});
-    await saveDiskCollections(state.diskVaultPath, nextCollections).catch(() => {});
+    await saveDiskBoards(state.diskVaultPath, nextBoards).catch((err) => reportSaveError("boards", err));
+    await saveDiskCollections(state.diskVaultPath, nextCollections).catch((err) => reportSaveError("collections", err));
   }
 
   if (get().activeWorkspaceId !== expectedWsId || getWorkspaceGen() !== expectedGen) return;

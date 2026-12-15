@@ -40,6 +40,7 @@ import {
   persistActiveWorkspaceSnapshot,
   scheduleDiskBoardsSave,
   scheduleDiskCollectionsSave,
+  reportSaveError,
   scheduleDiskNoteSave,
 } from "../vaultPersistence.ts";
 import type { SyncPayload, VaultGet, VaultSet } from "../vaultTypes.ts";
@@ -373,8 +374,8 @@ export async function executePullFromGoogleDrive(
         "Workspace changed or reset during sync; aborted pull."
       );
       if (staleInDisk) return staleInDisk;
-      await saveDiskBoards(diskPath, nextBoards).catch(() => {});
-      await saveDiskCollections(diskPath, nextCollections).catch(() => {});
+      await saveDiskBoards(diskPath, nextBoards).catch((err) => reportSaveError("boards", err));
+      await saveDiskCollections(diskPath, nextCollections).catch((err) => reportSaveError("collections", err));
     }
 
     const staleBeforeMeta = abortIfStale(
@@ -411,7 +412,7 @@ export async function executePullFromGoogleDrive(
     const updatedWsRecord = updatedWsList.find((w) => w.id === expectedWsId);
     if (updatedWsRecord) {
       if (diskPath && isDesktopRuntime() && activeWs?.storageKind === "local-folder") {
-        await saveDiskWorkspaceMeta(diskPath, updatedWsRecord).catch(() => {});
+        await saveDiskWorkspaceMeta(diskPath, updatedWsRecord).catch((err) => reportSaveError("workspace-meta", err));
         const staleAfterWsMeta = abortIfStale(
           set,
           get,

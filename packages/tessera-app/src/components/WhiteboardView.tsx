@@ -149,6 +149,7 @@ export function WhiteboardView({
       if (document.visibilityState === "hidden") flushPendingSave();
     };
     document.addEventListener("visibilitychange", onHidden);
+    window.addEventListener("blur", flushPendingSave);
     window.addEventListener("pagehide", flushPendingSave);
     window.addEventListener("beforeunload", flushPendingSave);
     return () => {
@@ -160,6 +161,7 @@ export function WhiteboardView({
         delete w.__tesseraFlushWhiteboard;
       }
       document.removeEventListener("visibilitychange", onHidden);
+      window.removeEventListener("blur", flushPendingSave);
       window.removeEventListener("pagehide", flushPendingSave);
       window.removeEventListener("beforeunload", flushPendingSave);
     };

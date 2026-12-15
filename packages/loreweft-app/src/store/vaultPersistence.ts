@@ -138,7 +138,7 @@ export function clearPendingIdbSnapshotForWorkspace(workspaceId: string): void {
 
 const fileWriteChains = new Map<string, Promise<void>>();
 
-function reportSaveError(kind: string, err: unknown): void {
+export function reportSaveError(kind: string, err: unknown): void {
   console.error(`[vaultPersistence] ${kind} save failed after retries (dirty journal preserved where available):`, err);
   try {
     if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
@@ -519,7 +519,11 @@ export function scheduleWorkspaceMetaSave(
     const pending = pendingWsMetaSave;
     pendingWsMetaSave = null;
     if (!pending || pending.gen !== activeWorkspaceGen) return;
-    void trackInFlight(writeWorkspaceMetaNow(pending.record, pending.vaultPath).catch(() => {}));
+    void trackInFlight(
+      writeWorkspaceMetaNow(pending.record, pending.vaultPath).catch((err) => {
+        reportSaveError("workspace-meta", err);
+      })
+    );
   }, 200);
 }
 
@@ -611,7 +615,11 @@ export async function flushAllPendingWrites(): Promise<void> {
     pendingWsMetaSave = null;
     if (pending.gen === activeWorkspaceGen) {
       notePromises.push(
-        trackInFlight(writeWorkspaceMetaNow(pending.record, pending.vaultPath).catch(() => {}))
+        trackInFlight(
+          writeWorkspaceMetaNow(pending.record, pending.vaultPath).catch((err) => {
+            reportSaveError("workspace-meta", err);
+          })
+        )
       );
     }
   }

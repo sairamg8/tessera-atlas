@@ -16,7 +16,7 @@ import type {
 } from "../../types/vault.ts";
 import { makeDefaultBoard } from "../vaultConstants.ts";
 import { dedupeCanvasBoards } from "../vaultHelpers.ts";
-import { getWorkspaceGen } from "../vaultPersistence.ts";
+import { getWorkspaceGen, reportSaveError } from "../vaultPersistence.ts";
 import type { VaultGet, VaultSet } from "../vaultTypes.ts";
 
 export async function persistMergedAttachmentPins(
@@ -26,7 +26,7 @@ export async function persistMergedAttachmentPins(
   attachments: VaultAttachment[]
 ): Promise<void> {
   if (isDesktopRuntime() && diskPath && storageKind === "local-folder") {
-    await saveDiskAttachmentsMeta(diskPath, attachments).catch(() => {});
+    await saveDiskAttachmentsMeta(diskPath, attachments).catch((err) => reportSaveError("attachments", err));
   } else {
     await Promise.all(
       attachments

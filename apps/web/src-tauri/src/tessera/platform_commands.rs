@@ -15,6 +15,9 @@ pub struct SaveBackupResult {
 
 pub(crate) fn is_valid_http_url(url: &str) -> bool {
     let trimmed = url.trim();
+    if trimmed.chars().any(|c| c.is_control()) {
+        return false;
+    }
     let lower = trimmed.to_ascii_lowercase();
     lower.starts_with("https://") || lower.starts_with("http://")
 }

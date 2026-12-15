@@ -47,3 +47,15 @@ fn parallel_write_atomic_private_text_never_corrupts_or_leaks_tmp() {
     assert!(leftover.is_empty(), "leftover tmp files: {:?}", leftover);
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn open_external_url_rejects_non_http_and_control_chars() {
+    assert!(is_valid_http_url("https://example.com/path?a=1"));
+    assert!(is_valid_http_url("http://localhost:5173"));
+    assert!(!is_valid_http_url("javascript:alert(1)"));
+    assert!(!is_valid_http_url("file:///etc/passwd"));
+    assert!(!is_valid_http_url("data:text/html,<script>alert(1)</script>"));
+    assert!(!is_valid_http_url("https://example.com\nxdg-open"));
+    assert!(open_external_url("javascript:alert(1)".to_string()).is_err());
+    assert!(open_external_url("file:///etc/passwd".to_string()).is_err());
+}

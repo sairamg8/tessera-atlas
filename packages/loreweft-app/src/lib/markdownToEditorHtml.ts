@@ -13,6 +13,25 @@ import {
 const SAFE_INLINE_HTML_RE =
   /^(?:<mark(?:\s+data-color="[^"]*")?>|<\/mark>|<u>|<\/u>|<br\s*\/?>)$/i;
 
+function isSafeLinkHref(href: string | null | undefined): boolean {
+  if (!href) return false;
+  const trimmed = href.trim();
+  if (!trimmed) return false;
+  // Strip ASCII control chars & whitespace before scheme check (prevents "java\tscript:")
+  const normalized = trimmed.replace(/[\u0000-\u0020]+/g, "").toLowerCase();
+  if (normalized.startsWith("#") || normalized.startsWith("/")) return true;
+  if (
+    normalized.startsWith("http://") ||
+    normalized.startsWith("https://") ||
+    normalized.startsWith("mailto:") ||
+    normalized.startsWith("tel:")
+  ) {
+    return true;
+  }
+  // Relative path without a scheme
+  return !/^[a-z][a-z0-9+.-]*:/i.test(normalized);
+}
+
 /**
  * Converts stored Markdown into TipTap-compatible HTML (preserving task lists,
  * callouts, highlights, underline, code blocks, tables, [[wikilinks]],
@@ -41,6 +60,16 @@ export function markdownToEditorHtml(markdown: string): string {
     const t = text.trim();
     if (SAFE_INLINE_HTML_RE.test(t)) return text;
     return escapeHtml(text);
+  };
+  safeRenderer.link = ({ href, title, tokens }) => {
+    const label = safeRenderer.parser.parseInline(tokens);
+    if (!isSafeLinkHref(href)) return label;
+    const titleAttr = title ? ` title="${escapeAttr(title)}"` : "";
+    return `<a href="${escapeAttr(href)}"${titleAttr}>${label}</a>`;
+  };
+  safeRenderer.image = ({ href, text }) => {
+    if (!isSafeLinkHref(href)) return escapeHtml(text || "");
+    return `<img src="${escapeAttr(href)}" alt="${escapeAttr(text || "")}">`;
   };
 
   while (i < lines.length) {
