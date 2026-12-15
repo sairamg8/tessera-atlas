@@ -156,3 +156,71 @@ fn vault_open_backs_up_corrupt_boards_and_collections_before_overwrite() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn vault_command_handlers_round_trip_folders_meta_attachments_and_reject_traversal() {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let dir = std::env::temp_dir().join(format!(
+        "atlas_cmd_handlers_{}_{}",
+        std::process::id(),
+        nanos
+    ));
+    let dir_str = dir.to_string_lossy().to_string();
+    let _ = Vault::open(&dir).expect("open vault");
+
+    // Folder create, rename, delete
+    vault_create_folder(dir_str.clone(), "Projects/Alpha".to_string()).expect("create folder");
+    vault_rename_folder(
+        dir_str.clone(),
+        "Projects/Alpha".to_string(),
+        "Projects/Beta".to_string(),
+    )
+    .expect("rename folder");
+
+    // Save note in renamed folder + delete note
+    let rel = vault_save_note(
+        dir_str.clone(),
+        None,
+        SaveNotePayload {
+            id: "n_cmd_1".to_string(),
+            folder: "Projects/Beta".to_string(),
+            title: "RTL مرحبا 🚀".to_string(),
+            body: "CJK 日本語 body".to_string(),
+            status: "in_progress".to_string(),
+            tags: vec!["audit".to_string()],
+            favorite: true,
+            pinned: true,
+            icon: Some("📝".to_string()),
+            created_at: Some(1000),
+            updated_at: Some(2000),
+            trashed_at: None,
+            properties: BTreeMap::new(),
+        },
+    )
+    .expect("save note");
+    assert!(rel.starts_with("Projects/Beta/"));
+
+    // Boards, collections, checkpoints, workspace meta
+    vault_save_boards(dir_str.clone(), r#"[{"id":"b1","name":"Main","nodes":[],"edges":[]}]"#.to_string())
+        .expect("save boards");
+    vault_save_collections(dir_str.clone(), r#"[]"#.to_string()).expect("save empty collections");
+    vault_save_checkpoints(dir_str.clone(), r#"[{"id":"cp1"}]"#.to_string()).expect("save checkpoints");
+
+    let snap = vault_open(dir_str.clone(), Some("Assets".to_string())).expect("vault_open");
+    assert_eq!(snap.notes.len(), 1);
+    assert_eq!(snap.notes[0].title, "RTL مرحبا 🚀");
+    assert_eq!(snap.collections_json.as_deref(), Some("[]"));
+
+    // Delete note & folder
+    vault_delete_note(dir_str.clone(), rel).expect("delete note");
+    vault_delete_folder(dir_str.clone(), "Projects".to_string(), true).expect("delete folder");
+
+    // Traversal rejection in vault_delete_note / vault_delete_attachment
+    assert!(vault_delete_note(dir_str.clone(), "../../etc/passwd".to_string()).is_err());
+    assert!(vault_delete_attachment(dir_str, "../secret.png".to_string()).is_err());
+
+    let _ = fs::remove_dir_all(&dir);
+}

@@ -6,6 +6,11 @@ import "./styles/atlas.css";
 import "@tessera/module/styles/app.css";
 import "@loreweft/module/styles/themes.css";
 import { AtlasShell } from "./AtlasShell";
+import { installTestFaultHook } from "./testFaultHook";
+
+if (import.meta.env.DEV || (typeof window !== "undefined" && (window as unknown as { __ATLAS_ENABLE_TEST_HOOK__?: boolean }).__ATLAS_ENABLE_TEST_HOOK__)) {
+  installTestFaultHook(window);
+}
 
 class AtlasErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
   state: { error: Error | null } = { error: null };
