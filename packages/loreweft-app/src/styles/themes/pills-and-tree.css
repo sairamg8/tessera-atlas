@@ -215,6 +215,11 @@ li[data-type="taskItem"][data-checked="true"] .lw-sched-pill {
     min-width: 34px;
     min-height: 44px;
   }
+  .lw-sidebar-header-btn {
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+  }
 }
 
 @media (hover: none), (pointer: coarse) {

@@ -70,7 +70,7 @@ export async function executePullFromGoogleDrive(
   const startPendingDeltas = startState.sync.pendingDeltas;
   const { vaultPassphrase, sync } = startState;
   if (sync.offline) {
-    return { ok: false, message: "Cannot pull while in Offline mode." };
+    return { ok: false, message: "No internet connection — changes are saved locally and will sync automatically when back online." };
   }
   const cleanPass = vaultPassphrase.trim();
   if (cleanPass.length > 0 && cleanPass.length < 6) {

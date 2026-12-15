@@ -20,7 +20,8 @@ export function useFocusTicker(
   showToast: (message: string) => void,
   activeFocusRef: MutableRefObject<ActiveFocusState | null>,
   localDeviceId = "web",
-  onRemoteFocusCompleted?: (info: { itemId: string; plannedSec: number }) => void
+  onRemoteFocusCompleted?: (info: { itemId: string; plannedSec: number }) => void,
+  onBeforeTick?: () => void
 ) {
   const initialCompletedKey =
     activeFocus &&
@@ -39,6 +40,8 @@ export function useFocusTicker(
   const androidJitterTimeoutRef = useRef<number | null>(null);
   const toneSettingsRef = useRef<ToneSettings>(toneSettings);
   toneSettingsRef.current = toneSettings;
+  const onBeforeTickRef = useRef(onBeforeTick);
+  onBeforeTickRef.current = onBeforeTick;
 
   const [alarmState, setAlarmState] = useState<{ ringing: boolean; remainingSec: number }>({
     ringing: false,
@@ -165,7 +168,10 @@ export function useFocusTicker(
     tickNow();
     const id = window.setInterval(tickNow, 1000);
     const onVisibility = () => {
-      if (document.visibilityState === "visible") tickNow();
+      if (document.visibilityState === "visible") {
+        onBeforeTickRef.current?.();
+        tickNow();
+      }
     };
     document.addEventListener("visibilitychange", onVisibility);
     return () => {

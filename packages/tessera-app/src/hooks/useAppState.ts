@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { atlasSyncCoordinator } from "@atlas/shared";
 import type {
   ActiveFocusState,
   Attachment,
@@ -65,7 +66,7 @@ export function useAppState() {
   const [syncError, setSyncError] = useState(false);
   const [storageHydrated, setStorageHydrated] = useState(false);
   const [oauthStatusReady, setOauthStatusReady] = useState(false);
-  const [isOnline, setIsOnline] = useState(() => (typeof navigator !== "undefined" ? navigator.onLine : true));
+  const [isOnline, setIsOnline] = useState(() => atlasSyncCoordinator.getTelemetry().reachability.online);
   const [localOAuthConfigured, setLocalOAuthConfigured] = useState(false);
   const localOAuthConfiguredRef = useRef(false);
   localOAuthConfiguredRef.current = localOAuthConfigured;

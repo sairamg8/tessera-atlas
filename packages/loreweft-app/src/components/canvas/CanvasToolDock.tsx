@@ -27,6 +27,7 @@ import {
   Undo2,
   Waypoints,
 } from "lucide-react";
+import { registerLoreweftBackHandler } from "../../lib/backStack";
 import { useLoreweftPaneActive } from "../../lib/paneActiveContext";
 import { getLoreweftPortalTarget } from "../../lib/portalHost";
 import type {
@@ -155,29 +156,44 @@ export function CanvasToolDock({
   const [confirmDeleteBoard, setConfirmDeleteBoard] = useState<CanvasBoard | null>(null);
 
   useEffect(() => {
-    if (!editingBoard && !confirmDeleteBoard) return;
+    if (!editingBoard && !confirmDeleteBoard && !openMenu) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setEditingBoard(null);
         setConfirmDeleteBoard(null);
+        setOpenMenu(null);
       }
-    };
-    const onBack = (e: Event) => {
-      e.preventDefault();
-      setEditingBoard(null);
-      setConfirmDeleteBoard(null);
     };
     if (isPaneActive) {
       window.addEventListener("keydown", onKey);
     }
-    window.addEventListener("loreweft:back", onBack);
+    const offModalBack = editingBoard || confirmDeleteBoard
+      ? registerLoreweftBackHandler(() => {
+          if (confirmDeleteBoard) {
+            setConfirmDeleteBoard(null);
+            return true;
+          }
+          if (editingBoard) {
+            setEditingBoard(null);
+            return true;
+          }
+          return false;
+        }, 30)
+      : undefined;
+    const offMenuBack = openMenu
+      ? registerLoreweftBackHandler(() => {
+          setOpenMenu(null);
+          return true;
+        }, 20)
+      : undefined;
     return () => {
       if (isPaneActive) {
         window.removeEventListener("keydown", onKey);
       }
-      window.removeEventListener("loreweft:back", onBack);
+      offModalBack?.();
+      offMenuBack?.();
     };
-  }, [isPaneActive, editingBoard, confirmDeleteBoard]);
+  }, [isPaneActive, editingBoard, confirmDeleteBoard, openMenu]);
 
   const activeBoard = boards.find((b) => b.id === activeBoardId) ?? boards[0];
 

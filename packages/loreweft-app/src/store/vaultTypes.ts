@@ -67,6 +67,7 @@ export interface VaultStore {
   checkpoints: NoteCheckpoint[];
   attachments: VaultAttachment[];
   activeNoteId: string;
+  lastActiveNoteByWorkspace: Record<string, string>;
   activeMode: WorkspaceMode;
   theme: ThemeMode;
   typography: TypographySettings;
@@ -120,7 +121,7 @@ export interface VaultStore {
   setTagFilter: (tag: string | null) => void;
 
   createNote: (folder?: string, title?: string, switchToNew?: boolean, status?: NoteStatus) => string;
-  updateNote: (id: string, patch: Partial<VaultNote>) => void;
+  updateNote: (id: string, patch: Partial<VaultNote>, opts?: { immediate?: boolean }) => void;
   renameNoteAndLinks: (id: string, nextTitle: string) => void;
   duplicateNote: (id: string) => string | null;
   deleteNote: (id: string) => void;

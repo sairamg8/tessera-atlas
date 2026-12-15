@@ -157,6 +157,9 @@ export interface TauriAndroidJavascriptBridge {
   setFloatingBubbleEnabled?: (enabled: boolean) => void;
   isIgnoringBatteryOptimizations?: () => boolean;
   requestIgnoreBatteryOptimizations?: () => void;
+  consumePendingNotificationTap?: () => boolean;
+  consumePendingFocusAction?: () => string | null;
+  consumePendingFocusActionsJson?: () => string | null;
 }
 
 export interface LoreweftAndroidCompat {
@@ -168,4 +171,7 @@ export interface LoreweftAndroidCompat {
   openLocalFile?: (absPath: string) => boolean;
   openLocalFileWithMime?: (absPath: string, mimeType: string) => boolean;
   exportTextFile?: (fileName: string, content: string) => boolean;
+  setCanHandleBack?: (canHandle: boolean) => void;
+  copyContentUriToCacheJson?: (uri: string) => string | null;
+  deleteCachedImportFile?: (absPath: string) => boolean;
 }

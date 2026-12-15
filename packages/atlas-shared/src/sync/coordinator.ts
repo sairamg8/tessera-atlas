@@ -60,7 +60,7 @@ export class AtlasSyncCoordinator {
     this.tabStates.action.dirty = this.dirtyTabs.action;
     this.tabStates.knowledge.dirty = this.dirtyTabs.knowledge;
     this.bus.setAutoSyncEnabled(this.prefs.autoSyncEnabled);
-    this.bus.setOffline(this.prefs.manualOffline);
+    this.bus.setOffline(!this.reachability.getStatus().online);
 
     this.timers = new CoordinatorTimerManager({
       now: this.now,
@@ -156,14 +156,29 @@ export class AtlasSyncCoordinator {
   }
 
   setManualOffline(offline: boolean): void {
-    this.prefs = saveSmartSyncPrefs({ ...this.prefs, manualOffline: offline }, this.storage);
-    this.bus.setOffline(this.prefs.manualOffline);
-    if (offline) this.timers.clearAll();
-    else {
+    this.prefs = saveSmartSyncPrefs({ ...this.prefs, manualOffline: false }, this.storage);
+    const actualOffline = !this.reachability.getStatus().online;
+    this.bus.setOffline(actualOffline);
+    if (!offline && !actualOffline) {
       this.timers.schedulePoll();
       void this.flushDirtyTabs("reconnect");
     }
     this.emitTelemetry();
+  }
+
+  async refreshReachability(force = true): Promise<boolean> {
+    const status = await this.reachability.refresh({ probe: true, force });
+    this.bus.setOffline(!status.online);
+    this.emitTelemetry();
+    return status.online;
+  }
+
+  noteNetworkSuccess(): void {
+    this.reachability.noteNetworkSuccess();
+  }
+
+  noteNetworkFailure(): void {
+    this.reachability.noteNetworkFailure();
   }
 
   resetAuthCircuit(tab?: SyncTabId): void {

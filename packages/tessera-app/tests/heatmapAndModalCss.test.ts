@@ -150,3 +150,84 @@ test("Item 5: atlas.css .atlas-modal-host keeps fixed visible portal layout with
     `Found later rules that could override .atlas-modal-host: ${laterConflictingRules.join(", ")}`
   );
 });
+
+test("Android hit-area ::after targets have tag-agnostic position: relative and consistent button radii", () => {
+  const touchRoot = readCss("packages/tessera-app/src/styles/app/android-ui/touch-top-chrome.css");
+  const androidRoot = readCss("packages/tessera-app/src/styles/app/android-ui.css");
+
+  let hasTagAgnosticHitAreaPos = false;
+  touchRoot.walkRules((rule) => {
+    const setsRel = rule.nodes.some((n) => n.type === "decl" && n.prop === "position" && n.value.trim() === "relative");
+    if (!setsRel) return;
+    if (rule.selectors.some((s) => s.includes(".pill-btn") && s.includes(".icon-btn") && !/\bbutton:/.test(s.split(".pill-btn")[0] ?? ""))) {
+      hasTagAgnosticHitAreaPos = true;
+    }
+  });
+  assert.equal(
+    hasTagAgnosticHitAreaPos,
+    true,
+    "touch-top-chrome.css must apply position: relative to tag-agnostic .pill-btn/.icon-btn hit-area targets"
+  );
+
+  const forbiddenPillTargets = [".primary-btn", ".pill-btn", ".icon-btn", ".select-pill", ".status-select", ".key-badge"];
+  androidRoot.walkRules((rule) => {
+    const sets999 = rule.nodes.some((n) => n.type === "decl" && n.prop === "border-radius" && n.value.trim() === "999px");
+    if (!sets999) return;
+    for (const sel of rule.selectors) {
+      for (const cls of forbiddenPillTargets) {
+        assert.equal(
+          sel.includes(cls),
+          false,
+          `android-ui.css must not force border-radius: 999px on ${cls} (matched selector: "${sel}")`
+        );
+      }
+    }
+  });
+});
+
+test("Loreweft .lw-modal-card constrains grid column width to minmax(0, 1fr)", () => {
+  const modalRoot = readCss("packages/loreweft-app/src/styles/themes/modals-canvas-motion.css");
+  let foundGridCols = "";
+  modalRoot.walkRules((rule) => {
+    if (!rule.selectors.includes(".lw-modal-card")) return;
+    rule.walkDecls("grid-template-columns", (d) => {
+      foundGridCols = d.value.trim();
+    });
+  });
+  assert.equal(foundGridCols, "minmax(0, 1fr)", ".lw-modal-card must define grid-template-columns: minmax(0, 1fr)");
+});
+
+test("FocusControlSheet portal host avoids position:fixed stacking trap and .focus-popover-close keeps absolute positioning", () => {
+  const panesRoot = readCss("apps/web/src/styles/atlas/panes.css");
+  const touchRoot = readCss("packages/tessera-app/src/styles/app/android-ui/touch-top-chrome.css");
+
+  let focusHostPosition = "";
+  panesRoot.walkRules((rule) => {
+    if (rule.selectors.some((s) => s.includes(".atlas-focus-portal-host"))) {
+      rule.walkDecls("position", (d) => {
+        focusHostPosition = d.value.trim();
+      });
+    }
+  });
+  assert.notEqual(
+    focusHostPosition,
+    "fixed",
+    ".atlas-focus-portal-host must not use position: fixed (traps portaled sheets/bubbles in a Blink stacking context)"
+  );
+
+  let excludesFocusPopoverClose = true;
+  touchRoot.walkRules((rule) => {
+    const setsRel = rule.nodes.some((n) => n.type === "decl" && n.prop === "position" && n.value.trim() === "relative");
+    if (!setsRel) return;
+    for (const sel of rule.selectors) {
+      if ((sel.includes(".icon-btn") || sel.includes("button:")) && !sel.includes(":not(.focus-popover-close)")) {
+        excludesFocusPopoverClose = false;
+      }
+    }
+  });
+  assert.equal(
+    excludesFocusPopoverClose,
+    true,
+    "touch-top-chrome.css position: relative rules must exclude .focus-popover-close"
+  );
+});

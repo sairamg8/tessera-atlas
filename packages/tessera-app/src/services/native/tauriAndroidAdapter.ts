@@ -212,10 +212,11 @@ function getTauriAndroidPlugin(): TesseraNativeCapacitorPlugin | null {
       return { ok: true };
     },
     openLocalMediaFile: async (opts) => {
-      if (compat?.openLocalFileWithMime) {
-        compat.openLocalFileWithMime(opts.localPath, opts.mimeType || "application/octet-stream");
-      } else {
-        compat?.openLocalFile?.(opts.localPath);
+      const opened = compat?.openLocalFileWithMime
+        ? compat.openLocalFileWithMime(opts.localPath, opts.mimeType || "application/octet-stream")
+        : compat?.openLocalFile?.(opts.localPath);
+      if (opened === false) {
+        throw new Error("No installed app can open this file type.");
       }
     },
     addListener: (eventName, listenerFunc) => {
@@ -263,4 +264,32 @@ export function isAndroidNative(): boolean {
 
 export function isDesktopNative(): boolean {
   return Boolean(getTauriInvoke()) && !isAndroidNative();
+}
+
+export interface PendingNativeFocusAction {
+  action: string;
+  atMs?: number;
+}
+
+export function consumePendingAndroidFocusActions(): PendingNativeFocusAction[] {
+  const raw = getTauriAndroidRaw();
+  if (!raw) return [];
+  try {
+    const json = raw.consumePendingFocusActionsJson?.();
+    if (json) {
+      const parsed = JSON.parse(json) as Array<{ action?: unknown; atMs?: unknown }>;
+      if (Array.isArray(parsed)) {
+        return parsed
+          .filter((item) => typeof item?.action === "string" && item.action.length > 0)
+          .map((item) => ({
+            action: String(item.action),
+            ...(typeof item.atMs === "number" && Number.isFinite(item.atMs) ? { atMs: item.atMs } : {}),
+          }));
+      }
+    }
+  } catch {
+    // Fall back to single legacy action getter
+  }
+  const single = raw.consumePendingFocusAction?.();
+  return single ? [{ action: single }] : [];
 }

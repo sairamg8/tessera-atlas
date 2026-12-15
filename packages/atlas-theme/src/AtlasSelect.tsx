@@ -70,7 +70,7 @@ export function AtlasSelect<T extends string = string>({
     if (!el || typeof window === "undefined") return;
     const rect = el.getBoundingClientRect();
     const vw = window.innerWidth;
-    const vh = window.innerHeight;
+    const vh = Math.min(window.visualViewport?.height ?? window.innerHeight, window.innerHeight);
     const spaceBelow = vh - rect.bottom - 12;
     const spaceAbove = rect.top - 12;
     const openUp = spaceBelow < 180 && spaceAbove > spaceBelow;
@@ -83,7 +83,7 @@ export function AtlasSelect<T extends string = string>({
       next.top = rect.bottom + 6;
     }
     if (align === "right") {
-      next.right = Math.max(8, vw - rect.right);
+      next.right = Math.min(Math.max(8, vw - rect.right), Math.max(8, vw - minWidth - 8));
     } else {
       next.left = Math.max(8, Math.min(rect.left, vw - minWidth - 8));
     }
@@ -156,6 +156,12 @@ export function AtlasSelect<T extends string = string>({
         document.body
       : null;
 
+  const scopeClass = triggerRef.current?.closest(".atlas-scope-tessera")
+    ? "atlas-scope-tessera"
+    : triggerRef.current?.closest(".atlas-scope-loreweft")
+    ? "atlas-scope-loreweft"
+    : "";
+
   const menuEl =
     open && coords && portalHost
       ? createPortal(
@@ -164,7 +170,7 @@ export function AtlasSelect<T extends string = string>({
             id={listId}
             role="listbox"
             aria-label={ariaLabel}
-            className={`atlas-select-menu ${menuClassName}`.trim()}
+            className={`atlas-select-menu ${scopeClass} ${menuClassName}`.trim()}
             style={{
               position: "fixed",
               top: coords.top !== undefined ? `${coords.top}px` : undefined,

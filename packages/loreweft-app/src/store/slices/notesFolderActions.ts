@@ -102,7 +102,10 @@ export function createNotesFolderActions(
         const nextCollections = s.savedCollections.map((c) =>
           c.filterFolder ? { ...c, filterFolder: remap(c.filterFolder) } : c
         );
-        scheduleDiskCollectionsSave(s.diskVaultPath, nextCollections);
+        scheduleDiskCollectionsSave(s.diskVaultPath, nextCollections, {
+          workspaceId: s.activeWorkspaceId,
+          immediate: true,
+        });
         return {
           folders: expandFolderAncestors(s.folders.map(remap)),
           notes: s.notes.map((n) => {
@@ -177,7 +180,10 @@ export function createNotesFolderActions(
         const nextCollections = s.savedCollections.map((c) =>
           c.filterFolder && inFolder(c.filterFolder) ? { ...c, filterFolder: undefined } : c
         );
-        scheduleDiskCollectionsSave(s.diskVaultPath, nextCollections);
+        scheduleDiskCollectionsSave(s.diskVaultPath, nextCollections, {
+          workspaceId: s.activeWorkspaceId,
+          immediate: true,
+        });
         return {
           folders: expandFolderAncestors([
             ...s.folders.filter((f) => (target === "Inbox" ? f === "Inbox" : !inFolder(f))),
@@ -213,25 +219,31 @@ export function createNotesFolderActions(
       };
       set((s) => {
         const next = [cp, ...s.checkpoints].slice(0, 50);
-        scheduleDiskCheckpointsSave(s.diskVaultPath, next);
+        scheduleDiskCheckpointsSave(s.diskVaultPath, next, {
+          workspaceId: s.activeWorkspaceId,
+          immediate: true,
+        });
         return { checkpoints: next };
       });
-      persistActiveWorkspaceSnapshot(get());
+      persistActiveWorkspaceSnapshot(get(), true);
     },
 
     restoreCheckpoint: (checkpointId) => {
       const cp = get().checkpoints.find((c) => c.id === checkpointId);
       if (!cp) return;
-      get().updateNote(cp.noteId, { title: cp.title, body: cp.body });
+      get().updateNote(cp.noteId, { title: cp.title, body: cp.body }, { immediate: true });
     },
 
     deleteCheckpoint: (checkpointId) => {
       set((s) => {
         const next = s.checkpoints.filter((c) => c.id !== checkpointId);
-        scheduleDiskCheckpointsSave(s.diskVaultPath, next);
+        scheduleDiskCheckpointsSave(s.diskVaultPath, next, {
+          workspaceId: s.activeWorkspaceId,
+          immediate: true,
+        });
         return { checkpoints: next };
       });
-      persistActiveWorkspaceSnapshot(get());
+      persistActiveWorkspaceSnapshot(get(), true);
     },
   };
 }

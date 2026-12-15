@@ -27,7 +27,7 @@
   font-size: var(--text-micro);
   font-variant-numeric: tabular-nums;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--btn-radius-sm, 7px);
 }
 
 .app-root.is-android-ui .vitality-pill,
@@ -43,13 +43,7 @@
   font-size: var(--text-meta);
   font-variant-numeric: tabular-nums;
   font-weight: 650;
-  border-radius: 999px;
-}
-
-.app-root.is-android-ui .focus-btn.running {
-  background: var(--accent-primary);
-  border-color: var(--accent-primary);
-  color: var(--on-accent);
+  border-radius: var(--btn-radius, 9px);
 }
 
 .app-root.is-android-ui .status-select[data-s="inprogress"] {
@@ -69,7 +63,7 @@
 .app-root.is-android-ui .select-pill {
   height: 34px;
   min-height: 34px;
-  border-radius: 999px;
+  border-radius: var(--btn-radius, 9px);
   font-size: var(--text-meta);
 }
 
@@ -92,7 +86,7 @@
   padding: 0 13px;
   font-size: var(--text-meta);
   font-weight: 650;
-  border-radius: 999px;
+  border-radius: var(--btn-radius, 9px);
 }
 
 .app-root.is-android-ui .mobile-quick-add {
@@ -117,7 +111,7 @@
   padding: 0 24px 0 10px;
   line-height: 34px;
   font-size: var(--text-meta);
-  border-radius: 999px;
+  border-radius: var(--btn-radius, 9px);
   max-width: 112px;
   text-overflow: ellipsis;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
@@ -142,7 +136,7 @@
   padding: 0 14px;
   font-size: var(--text-meta);
   font-weight: 700;
-  border-radius: 999px;
+  border-radius: var(--btn-radius, 9px);
   flex-shrink: 0;
 }
 
@@ -165,7 +159,13 @@
 
 .app-root.is-android-ui .zen-sheet-content {
   min-height: 0;
-  padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(32px + env(safe-area-inset-bottom, 0px));
+}
+
+.app-root.is-android-ui .tab-del-x {
+  min-width: 36px;
+  min-height: 36px;
+  font-size: 13px;
 }
 
 .app-root.is-android-ui .zen-section-toggle {
@@ -278,6 +278,6 @@
 }
 
 .app-root.is-android-ui .kanban-col {
-  border-radius: 18px;
+  border-radius: var(--card-radius, 14px);
   max-height: max(260px, calc(100dvh - 280px));
 }

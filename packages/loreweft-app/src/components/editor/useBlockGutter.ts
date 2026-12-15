@@ -11,7 +11,7 @@ export function useBlockGutter(
 
   const handleMouseMove = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
-      if (!editor || !editorWrapRef.current || blockMenuOpen) return;
+      if (!editor || editor.isDestroyed || !editorWrapRef.current || blockMenuOpen) return;
       const pmDom = editor.view.dom;
       const wrapRect = editorWrapRef.current.getBoundingClientRect();
       const children = Array.from(pmDom.children) as HTMLElement[];

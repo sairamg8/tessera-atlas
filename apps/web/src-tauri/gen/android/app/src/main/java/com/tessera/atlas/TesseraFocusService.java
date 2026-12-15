@@ -12,6 +12,8 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.SystemClock;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 public class TesseraFocusService extends Service {
     public static final int ALARM_PENDING_INTENT_RC = 4103;
@@ -82,6 +84,7 @@ public class TesseraFocusService extends Service {
 
     private static volatile boolean timerActive = false;
     static volatile boolean mainActivityAlive = false;
+    static volatile boolean mainActivityResumed = false;
     static volatile boolean alarmRinging = false;
     private static volatile AlarmKind activeAlarmKind = AlarmKind.NONE;
     private static volatile long completionAlarmEndsAtElapsedMs = 0L;
@@ -289,8 +292,10 @@ public class TesseraFocusService extends Service {
             alarmScheduler().cancelBreakAlarm();
             if (activeAlarmKind == AlarmKind.BREAK) {
                 stopAlarmSound();
+                activeAlarmKind = AlarmKind.NONE;
             }
             if (!timerActive) {
+                stopForegroundCompat();
                 stopSelf(startId);
                 return START_NOT_STICKY;
             }
@@ -300,10 +305,12 @@ public class TesseraFocusService extends Service {
         if (ACTION_BREAK_FIRED.equals(action)) {
             boolean startedFg = intent.getBooleanExtra(EXTRA_STARTED_AS_FOREGROUND, false);
             String breakLabel = intent.getStringExtra(EXTRA_TITLE);
+            String safeBreakLabel = (breakLabel == null || breakLabel.trim().isEmpty()) ? "Recharge Break" : breakLabel;
             int breakVol = FocusAlarmAudio.clampVolumePercent(
                 intent.getIntExtra(EXTRA_ALARM_VOLUME, currentAlarmVolume)
             );
             String breakPreset = intent.getStringExtra(EXTRA_ALARM_PRESET);
+            String breakBody = safeBreakLabel + " finished — ready for your next focus block";
             if (startedFg) {
                 if (timerActive) {
                     Notification ongoing = buildOngoingNotification(
@@ -311,22 +318,18 @@ public class TesseraFocusService extends Service {
                     );
                     startForegroundCompat(ongoing);
                 } else {
-                    Notification stub = buildOngoingNotification(false, "Recharge Break", System.currentTimeMillis(), 0, false);
-                    startForegroundCompat(stub);
-                    stopForegroundCompat();
+                    Notification breakFg = notifications().buildBreakAlertNotification("Break Complete", breakBody);
+                    startForegroundCompat(breakFg);
                 }
             }
-            notifications().showSimpleAlertNotification(
-                "Break Complete",
-                ((breakLabel == null || breakLabel.trim().isEmpty()) ? "Recharge Break" : breakLabel)
-                    + " finished — ready for your next focus block"
-            );
+            notifications().showSimpleAlertNotification("Break Complete", breakBody);
             activeAlarmKind = AlarmKind.BREAK;
             audio().startContinuousAlarm(8, breakVol, breakPreset, false, true, () -> {
                 if (activeAlarmKind == AlarmKind.BREAK) {
                     activeAlarmKind = AlarmKind.NONE;
                 }
                 if (!timerActive) {
+                    stopForegroundCompat();
                     stopSelf(startId);
                 }
             });
@@ -378,13 +381,17 @@ public class TesseraFocusService extends Service {
         if (ACTION_NOTIFICATION_CONTROL.equals(action)) {
             boolean startedFg = intent.getBooleanExtra(EXTRA_STARTED_AS_FOREGROUND, false);
             String controlAction = intent.getStringExtra(EXTRA_CONTROL_ACTION);
+            boolean wasForeground = timerActive;
+            if (!timerActive) {
+                restoreTimerState(null, 30, DEFAULT_ALARM_VOLUME, "chime", false);
+            }
             if (alarmRinging) {
                 stopAlarmSound();
                 sendAlarmDismissedBroadcast();
             }
             notifications().cancelAlertNotifications();
             if (controlAction != null && !controlAction.isEmpty()) {
-                if (mainActivityAlive) {
+                if (mainActivityResumed) {
                     Intent act = new Intent(ACTION_NATIVE_FOCUS_ACTION);
                     act.setPackage(getPackageName());
                     act.putExtra(EXTRA_CONTROL_ACTION, controlAction);
@@ -394,18 +401,20 @@ public class TesseraFocusService extends Service {
                         return START_NOT_STICKY;
                     }
                 } else {
-                    getSharedPreferences(TIMER_STATE_PREFS, MODE_PRIVATE)
-                        .edit()
-                        .putString("pending_native_control_action", controlAction)
-                        .apply();
                     long nowMs = System.currentTimeMillis();
+                    appendPendingNativeControlAction(controlAction, nowMs);
                     if ("complete".equals(controlAction)) {
                         timerActive = false;
                         clearPersistedTimerState();
                         cancelCompletionAlarm();
                         alarmScheduler().cancelOvertimeNudge();
                         hideBubble();
-                        finishStubForegroundAndStop(startId, true);
+                        if (wasForeground) {
+                            stopForegroundCompat();
+                            stopSelf(startId);
+                        } else {
+                            finishStubForegroundAndStop(startId, startedFg);
+                        }
                         return START_NOT_STICKY;
                     } else if ("continue_ot".equals(controlAction) && timerActive) {
                         currentRunning = true;
@@ -683,6 +692,25 @@ public class TesseraFocusService extends Service {
             cancelCompletionNotification();
         }
         sendAlarmDismissedBroadcast();
+    }
+
+    private void appendPendingNativeControlAction(String controlAction, long atMs) {
+        SharedPreferences prefs = getSharedPreferences(TIMER_STATE_PREFS, MODE_PRIVATE);
+        JSONArray queue;
+        try {
+            String raw = prefs.getString("pending_native_control_actions", null);
+            queue = (raw != null && !raw.isEmpty()) ? new JSONArray(raw) : new JSONArray();
+        } catch (Exception ignored) {
+            queue = new JSONArray();
+        }
+        try {
+            queue.put(new JSONObject().put("action", controlAction).put("atMs", atMs));
+        } catch (Exception ignored) {
+        }
+        prefs.edit()
+            .putString("pending_native_control_action", controlAction)
+            .putString("pending_native_control_actions", queue.toString())
+            .commit();
     }
 
     private void persistTimerState() {

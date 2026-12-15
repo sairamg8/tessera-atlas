@@ -97,6 +97,7 @@ export function useFocusPlatform(
   }, [toneSettings.customDataUrl]);
 
   useEffect(() => {
+    if (!storageHydrated) return;
     const alarmDurationSec = toneSettings.alarmDurationSec ?? 30;
     const alarmVolume = toneSettings.alarmVolume ?? 85;
     const alarmPreset = toneSettings.preset ?? "chime";
@@ -143,6 +144,7 @@ export function useFocusPlatform(
       dismissDesktopFocusAlarm();
     }
   }, [
+    storageHydrated,
     activeFocus?.itemId,
     activeFocus?.running,
     activeFocus?.isOvertime,

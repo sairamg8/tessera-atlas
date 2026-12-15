@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { registerLoreweftBackHandler } from "../../lib/backStack";
 import { formatLocalDate } from "../../lib/dailyTasks";
 import type { VaultNote } from "../../types/vault";
 import type {
@@ -51,27 +52,34 @@ export function useSidebarDialogs({
       else if (noteMenu) setNoteMenu(null);
       else if (folderDialog) setFolderDialog(null);
     };
-    const onBack = (e: Event) => {
-      if (confirmTrash) {
-        setConfirmTrash(null);
-        e.preventDefault();
-      } else if (noteMenu) {
-        setNoteMenu(null);
-        e.preventDefault();
-      } else if (folderDialog) {
-        setFolderDialog(null);
-        e.preventDefault();
-      }
-    };
     if (isPaneActive) {
       window.addEventListener("keydown", onKeyDown);
     }
-    window.addEventListener("loreweft:back", onBack);
+    const offModalBack = confirmTrash || folderDialog
+      ? registerLoreweftBackHandler(() => {
+          if (confirmTrash) {
+            setConfirmTrash(null);
+            return true;
+          }
+          if (folderDialog) {
+            setFolderDialog(null);
+            return true;
+          }
+          return false;
+        }, 30)
+      : undefined;
+    const offMenuBack = noteMenu
+      ? registerLoreweftBackHandler(() => {
+          setNoteMenu(null);
+          return true;
+        }, 20)
+      : undefined;
     return () => {
       if (isPaneActive) {
         window.removeEventListener("keydown", onKeyDown);
       }
-      window.removeEventListener("loreweft:back", onBack);
+      offModalBack?.();
+      offMenuBack?.();
     };
   }, [isPaneActive, confirmTrash, noteMenu, folderDialog]);
 

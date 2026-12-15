@@ -85,6 +85,9 @@ export async function getDefaultVaultPath(): Promise<string> {
 }
 
 export async function pickVaultFolder(title = "Select Loreweft Workspace Folder"): Promise<string | null> {
+  if (isAndroidTauriRuntime()) {
+    return null;
+  }
   const selected = await open({
     directory: true,
     multiple: false,

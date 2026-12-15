@@ -101,6 +101,12 @@ final class FocusBubbleController {
             PixelFormat.TRANSLUCENT
         );
         bubbleParams.gravity = Gravity.TOP | Gravity.START;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            bubbleParams.setFitInsetsTypes(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            bubbleParams.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_NEVER;
+        }
         android.content.SharedPreferences prefs = owner.getSharedPreferences(TesseraFocusService.BUBBLE_PREFS, Context.MODE_PRIVATE);
         bubbleParams.x = prefs.getInt("bubble_x", dp(16));
         bubbleParams.y = prefs.getInt("bubble_y", dp(96));
@@ -241,7 +247,7 @@ final class FocusBubbleController {
         int availHeight = ctx.getResources().getDisplayMetrics().heightPixels;
         if (windowManager != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             try {
-                WindowMetrics metrics = windowManager.getMaximumWindowMetrics();
+                WindowMetrics metrics = windowManager.getCurrentWindowMetrics();
                 Rect bounds = metrics.getBounds();
                 Insets insets = metrics.getWindowInsets().getInsetsIgnoringVisibility(
                     WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()

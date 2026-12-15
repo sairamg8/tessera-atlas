@@ -8,10 +8,18 @@
     padding: 0;
   }
   .lw-modal-card {
+    width: 100%;
     max-width: 100%;
     border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+    border-left: none;
+    border-right: none;
+    border-bottom: none;
+    background-clip: padding-box;
     padding: 0 16px calc(20px + env(safe-area-inset-bottom, 0px));
     max-height: 90dvh;
+  }
+  .lw-settings-modal-card {
+    max-width: 100%;
   }
   .lw-sheet-handle {
     display: block;
@@ -27,6 +35,7 @@
     top: 0;
     z-index: 3;
     background: var(--bg-elevated);
+    margin: 0;
     padding: 6px 0 8px;
     border-bottom: 1px solid var(--border-subtle);
   }
@@ -35,16 +44,16 @@
     height: 36px;
     min-width: 36px;
     min-height: 36px;
-    border-radius: 9px;
+    border-radius: var(--btn-radius, 9px);
   }
   .lw-primary-btn {
     min-height: 38px;
-    border-radius: 10px;
+    border-radius: var(--btn-radius, 9px);
   }
   .lw-btn-grid-2 .icon-btn,
   .lw-modal-card .lw-sync-card button {
     min-height: 42px;
-    border-radius: 9px;
+    border-radius: var(--btn-radius, 9px);
   }
   .lw-btn-grid-2 .icon-btn {
     min-height: 42px;
@@ -65,11 +74,18 @@
     min-width: 34px;
     min-height: 34px;
   }
-  .topbar .icon-btn::after,
-  .canvas-top-pill .icon-btn::after {
+  .topbar-search-kbd {
+    display: none;
+  }
+  .topbar .icon-btn::after {
     content: "";
     position: absolute;
     inset: -4px;
+  }
+  .canvas-top-pill .icon-btn::after {
+    content: "";
+    position: absolute;
+    inset: -4px -1px;
   }
   .affine-bubble-btn {
     min-width: 38px;
@@ -99,19 +115,44 @@
   .lw-folder-actions button,
   .lw-note-actions button,
   .lw-folder-more,
-  .lw-note-more {
+  .lw-note-more,
+  .lw-sidebar-header-btn {
     min-width: 44px;
     min-height: 44px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
   }
+  .lw-collection-chip-btn,
+  .lw-collection-save-btn {
+    position: relative;
+    min-height: 38px;
+  }
+  .lw-collection-chip-btn::after,
+  .lw-collection-save-btn::after {
+    content: "";
+    position: absolute;
+    inset: -3px -2px;
+  }
+  .lw-collection-chip-action {
+    position: relative;
+    min-width: 38px;
+    min-height: 38px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .lw-collection-chip-action::after {
+    content: "";
+    position: absolute;
+    inset: -3px;
+  }
 }
 
 @media (max-width: 640px) {
   .canvas-top-pill {
     padding: 4px 6px;
-    gap: 2px;
+    gap: 4px;
     max-width: 100%;
   }
   .canvas-top-pill select,

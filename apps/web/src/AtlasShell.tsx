@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Activity, CheckSquare, BookOpen, Cloud, CloudOff, Menu, RefreshCw, Search, Settings } from "lucide-react";
 import {
   atlasBus,
+  atlasSyncCoordinator,
   type SyncLogEntry,
   type SyncSourceProgress,
   type TesseraSyncStatus
@@ -64,6 +65,15 @@ export function AtlasShell() {
   const [tesseraSyncStatus, setTesseraSyncStatus] = useState<TesseraSyncStatus | null>(() =>
     atlasBus.getTesseraSyncStatus()
   );
+  const [isOffline, setIsOffline] = useState<boolean>(
+    () => !atlasSyncCoordinator.getTelemetry().reachability.online
+  );
+
+  useEffect(() => {
+    return atlasSyncCoordinator.subscribe((snap) => {
+      setIsOffline(!snap.reachability.online);
+    });
+  }, []);
 
   const notify = useCallback((msg: string) => {
     setToast(msg);
@@ -97,13 +107,16 @@ export function AtlasShell() {
     window.setTimeout(() => window.dispatchEvent(new Event("resize")), 40);
     if (
       atlasBus.isAutoSyncEnabled() &&
+      atlasSyncCoordinator.getTelemetry().reachability.online &&
       !loreSync.offline &&
       (loreSync.googleConnected || loreToken.trim().length > 10 || tesseraSyncStatus?.connected)
     ) {
       if (safeNext === "knowledge" || safeNext === "split") {
+        atlasSyncCoordinator.notifyTabActivated("knowledge");
         void syncWithGoogleDrive("resume");
       }
       if (safeNext === "action" || safeNext === "split") {
+        atlasSyncCoordinator.notifyTabActivated("action");
         void atlasBus.syncTessera({ silent: true });
       }
     }
@@ -297,7 +310,44 @@ export function AtlasShell() {
           handleLoreweftBack: () => atlasBus.handleLoreweftBack()
         }
       );
+
+    const syncPredictiveBackState = () => {
+      const w = window as unknown as {
+        LoreweftAndroid?: { setCanHandleBack?: (canHandle: boolean) => void };
+        __atlasTesseraCanBack?: boolean;
+        __atlasLoreweftCanBack?: boolean;
+      };
+      if (!w.LoreweftAndroid?.setCanHandleBack) return;
+      const domOverlays = Boolean(
+        document.querySelector(
+          ".atlas-focus-portal-host :is(.conflict-resolver-backdrop, .app-dialog-backdrop, .focus-complete-backdrop, .android-sheet-backdrop, .focus-popover-backdrop), .popover-menu, .wb-drawer-backdrop"
+        )
+      );
+      const paneCanBack =
+        mode === "action"
+          ? Boolean(w.__atlasTesseraCanBack)
+          : mode === "knowledge"
+          ? Boolean(w.__atlasLoreweftCanBack)
+          : Boolean(w.__atlasTesseraCanBack || w.__atlasLoreweftCanBack);
+      const canHandle = Boolean(
+        focusActivityOpen ||
+          syncCliOpen ||
+          syncModalOpen ||
+          globalSettingsOpen ||
+          paletteOpen ||
+          domOverlays ||
+          paneCanBack
+      );
+      w.LoreweftAndroid.setCanHandleBack(canHandle);
+    };
+
+    syncPredictiveBackState();
+    const onClickSync = () => window.requestAnimationFrame(syncPredictiveBackState);
+    window.addEventListener("atlas:back-state-changed", syncPredictiveBackState);
+    document.addEventListener("click", onClickSync, true);
     return () => {
+      window.removeEventListener("atlas:back-state-changed", syncPredictiveBackState);
+      document.removeEventListener("click", onClickSync, true);
       delete window.__atlasHandleBack;
     };
   }, [mode, activeSplitPane, paletteOpen, globalSettingsOpen, syncModalOpen, syncCliOpen, focusActivityOpen]);
@@ -305,7 +355,6 @@ export function AtlasShell() {
   const isConnected = Boolean(
     loreSync.googleConnected || loreToken.trim().length > 10 || tesseraSyncStatus?.connected
   );
-  const isOffline = loreSync.offline;
   const isSyncing = manualSyncing || loreSync.status === "syncing" || Boolean(tesseraSyncStatus?.syncing);
   const hasError =
     loreSync.status === "error" ||
@@ -324,11 +373,17 @@ export function AtlasShell() {
     : "is-disconnected";
 
   const runUnifiedSync = useCallback(async () => {
-    if (isOffline) {
+    let currentlyOffline = isOffline;
+    if (currentlyOffline) {
+      const onlineNow = await atlasSyncCoordinator.refreshReachability(true);
+      currentlyOffline = !onlineNow;
+      setIsOffline(currentlyOffline);
+    }
+    if (currentlyOffline) {
       atlasBus.appendSyncLog({
         source: "atlas",
         level: "warn",
-        message: "Offline mode is enabled — disable Offline mode in Sync Options to sync."
+        message: "No internet connection — changes are queued locally and will sync automatically when back online."
       });
       return;
     }
@@ -394,14 +449,8 @@ export function AtlasShell() {
       return;
     }
     setSyncCliOpen(true);
-    if (!isOffline && !isSyncing) {
+    if (!isSyncing) {
       void runUnifiedSync();
-    } else if (isOffline) {
-      atlasBus.appendSyncLog({
-        source: "atlas",
-        level: "warn",
-        message: "Offline mode is enabled — disable Offline mode in Sync Options to sync."
-      });
     }
   };
 

@@ -157,9 +157,16 @@ export class ReachabilityMonitor {
   }
 
   async refresh(opts: { probe?: boolean; force?: boolean } = {}): Promise<ReachabilityStatus> {
+    const g = typeof window !== "undefined" ? (window as unknown as ExtendedAtlasGlobals) : null;
+    const nativeCached = g?.__atlasNetworkStatus;
     const androidOnline = readAndroidNetworkOnline();
     const browserOnline = typeof navigator !== "undefined" ? navigator.onLine !== false : true;
-    const baseOnline = androidOnline !== null ? androidOnline : browserOnline;
+    const baseOnline =
+      nativeCached !== undefined
+        ? Boolean(nativeCached.online) && nativeCached.validated !== false
+        : androidOnline !== null
+        ? androidOnline
+        : browserOnline;
     if (!baseOnline) {
       this.consecutiveProbeFails = Math.max(1, this.consecutiveProbeFails);
       this.applyUpdate({

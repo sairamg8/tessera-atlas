@@ -133,29 +133,42 @@ export function useFocusActions({
       showToast(`Focusing on ${target.key}: ${target.title}`);
       requestWebNotificationPermissionOnce();
       if (isAndroidNative()) {
-        let alreadyPrompted = false;
+        let notifPrompted = false;
+        let overlayPrompted = false;
         try {
-          alreadyPrompted = localStorage.getItem("tessera_android_perm_prompted_v1") === "1";
-          if (!alreadyPrompted) localStorage.setItem("tessera_android_perm_prompted_v1", "1");
+          notifPrompted = localStorage.getItem("tessera_android_notif_perm_prompted_v1") === "1";
+          overlayPrompted = localStorage.getItem("tessera_android_overlay_perm_prompted_v1") === "1";
         } catch {
-          alreadyPrompted = true;
+          notifPrompted = true;
+          overlayPrompted = true;
         }
-        if (!alreadyPrompted) {
-          void checkAndroidNotificationPermission().then((notificationsGranted) => {
-            if (!notificationsGranted) {
+        void checkAndroidNotificationPermission().then((notificationsGranted) => {
+          if (!notificationsGranted) {
+            if (!notifPrompted) {
+              try {
+                localStorage.setItem("tessera_android_notif_perm_prompted_v1", "1");
+              } catch {
+                // Ignore storage write errors
+              }
               showToast("Allow Focus Notifications to receive timer completion alerts");
               void requestAndroidNotificationPermission();
-              return;
             }
-            if (!isAndroidFloatingBubbleEnabled()) return;
-            void checkAndroidOverlayPermission().then((overlayGranted) => {
-              if (!overlayGranted) {
-                showToast("Enable 'Display over other apps' for the floating timer bubble");
-                void requestAndroidOverlayPermission();
+            return;
+          }
+          if (!isAndroidFloatingBubbleEnabled()) return;
+          if (overlayPrompted) return;
+          void checkAndroidOverlayPermission().then((overlayGranted) => {
+            if (!overlayGranted) {
+              try {
+                localStorage.setItem("tessera_android_overlay_perm_prompted_v1", "1");
+              } catch {
+                // Ignore storage write errors
               }
-            });
+              showToast("Enable 'Display over other apps' for the floating timer bubble");
+              void requestAndroidOverlayPermission();
+            }
           });
-        }
+        });
       }
     },
     [snapshot.items, snapshotRef, askDialog, applyItemUpdateWithWip, showToast, singleWipMode, deviceId]

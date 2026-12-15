@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { atlasBus } from "@atlas/shared";
+import { registerLoreweftBackHandler } from "../../lib/backStack";
 import type { EncryptedEnvelope } from "../../lib/gdriveSync";
 import {
   copyTextWithNativeFallback,
@@ -96,15 +97,14 @@ export function useSyncModalController(open: boolean, onClose: () => void) {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
     };
-    const onBack = (e: Event) => {
-      e.preventDefault();
-      onClose();
-    };
     window.addEventListener("keydown", onKey);
-    window.addEventListener("loreweft:back", onBack);
+    const offBack = registerLoreweftBackHandler(() => {
+      onClose();
+      return true;
+    }, 30);
     return () => {
       window.removeEventListener("keydown", onKey);
-      window.removeEventListener("loreweft:back", onBack);
+      offBack();
     };
   }, [open, onClose]);
 

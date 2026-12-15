@@ -61,7 +61,7 @@ export async function executePushToGoogleDrive(
   const startResetAt = startState.resetAt ?? 0;
   const { workspaces, vaultPassphrase, sync } = startState;
   if (sync.offline) {
-    return { ok: false, message: "Cannot push while in Offline mode." };
+    return { ok: false, message: "No internet connection — changes are saved locally and will sync automatically when back online." };
   }
   const cleanPass = vaultPassphrase.trim();
   if (cleanPass.length > 0 && cleanPass.length < 6) {

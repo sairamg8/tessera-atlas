@@ -190,10 +190,29 @@ export async function importDiskAttachmentFile(
   attachmentsDir: string,
   sourcePath: string
 ): Promise<VaultAttachment> {
+  if (sourcePath.startsWith("content://")) {
+    const bridge = getAndroidBridge();
+    const stagedRaw = bridge?.copyContentUriToCacheJson?.(sourcePath);
+    if (!stagedRaw) {
+      throw new Error("Unable to read selected Android file (content:// URI staging failed).");
+    }
+    const staged = JSON.parse(stagedRaw) as { path: string; fileName?: string };
+    try {
+      return await invoke<VaultAttachment>("vault_import_attachment_file", {
+        vaultPath,
+        attachmentsDir,
+        sourcePath: staged.path,
+        fileName: staged.fileName ?? null,
+      });
+    } finally {
+      bridge?.deleteCachedImportFile?.(staged.path);
+    }
+  }
   return invoke<VaultAttachment>("vault_import_attachment_file", {
     vaultPath,
     attachmentsDir,
     sourcePath,
+    fileName: null,
   });
 }
 

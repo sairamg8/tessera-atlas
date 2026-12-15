@@ -1,5 +1,5 @@
 
-import { useEffect, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { AtlasSelect } from "@atlas/theme/AtlasSelect";
 import type { BoardTab, TaskPriority, TaskStatus, TesseraItem, VitalityState, WhiteboardDoc } from "@tessera/core";
 import { buildStatusOptions, formatDueDateLabel, isItemOverdue, shiftLocalIsoDate } from "@tessera/core";
@@ -17,7 +17,7 @@ interface ZenSheetFieldsProps {
   setCustomMinMode: Dispatch<SetStateAction<boolean>>;
   linkedBoards: WhiteboardDoc[];
   boardTabs?: BoardTab[];
-  titleInputRef: RefObject<HTMLInputElement | null>;
+  titleInputRef: RefObject<HTMLTextAreaElement | null>;
   patchDraft: (patch: Partial<TesseraItem>) => void;
   onCommitForWhiteboard: () => Promise<TesseraItem | null>;
   onOpenLinkedWhiteboard: (item: TesseraItem) => void;
@@ -31,6 +31,7 @@ export function ZenSheetFields({
   const todayIso = useLocalDayKey();
   const [dateError, setDateError] = useState<string | null>(null);
   const [dateDraft, setDateDraft] = useState<string>(draft.dueDate ?? "");
+  const isComposingRef = useRef(false);
   const statusOptions = buildStatusOptions(boardTabs);
   const hasCurrentStatus = statusOptions.some((s) => s.key === draft.status);
   const tomorrowIso = shiftLocalIsoDate(todayIso, 1);
@@ -42,6 +43,14 @@ export function ZenSheetFields({
     setDateError(null);
     setDateDraft(draft.dueDate ?? "");
   }, [draft.id, draft.dueDate]);
+
+  useLayoutEffect(() => {
+    if (isComposingRef.current) return;
+    const el = titleInputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [draft.id, draft.title, titleInputRef]);
 
   const applyDueDate = (nextDate: string | null) => {
     if (nextDate && enforceFutureMin && nextDate < todayIso) {
@@ -60,16 +69,55 @@ export function ZenSheetFields({
 
   return (
     <>
-        <input
+        <textarea
           ref={titleInputRef}
-          type="text"
+          rows={1}
           className="zen-title-input"
           value={draft.title}
           placeholder="Task title"
-          onChange={(e) => {
-            patchDraft({ title: e.target.value });
+          onCompositionStart={() => {
+            isComposingRef.current = true;
           }}
-          style={{ border: "none", background: "transparent", outline: "none", fontFamily: "var(--font-display)", fontSize: "var(--text-headline)", fontWeight: 600 }}
+          onCompositionEnd={(e) => {
+            isComposingRef.current = false;
+            const raw = e.currentTarget.value;
+            const cleaned = /[\r\n]/.test(raw) ? raw.replace(/[\r\n]+/g, " ") : raw;
+            if (cleaned !== draft.title) {
+              patchDraft({ title: cleaned });
+            }
+            const el = titleInputRef.current;
+            if (el) {
+              el.style.height = "auto";
+              el.style.height = `${el.scrollHeight}px`;
+            }
+          }}
+          onChange={(e) => {
+            const raw = e.target.value;
+            const composing = isComposingRef.current || Boolean((e.nativeEvent as InputEvent | undefined)?.isComposing);
+            if (composing) {
+              patchDraft({ title: raw });
+              return;
+            }
+            patchDraft({ title: /[\r\n]/.test(raw) ? raw.replace(/[\r\n]+/g, " ") : raw });
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.nativeEvent.isComposing && !isComposingRef.current) {
+              e.preventDefault();
+              e.currentTarget.blur();
+            }
+          }}
+          style={{
+            border: "none",
+            background: "transparent",
+            outline: "none",
+            fontFamily: "var(--font-display)",
+            fontSize: "var(--text-headline)",
+            fontWeight: 600,
+            lineHeight: 1.25,
+            width: "100%",
+            resize: "none",
+            overflow: "hidden"
+          }}
         />
         {/* Body / Checklist */}
         {draft.type === "checklist" ? (

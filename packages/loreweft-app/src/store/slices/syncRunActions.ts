@@ -27,7 +27,7 @@ export function createSyncRunActions(
     syncWithGoogleDrive: async (reason = "auto") => {
       const start = get();
       if (start.sync.offline) {
-        return { ok: false, message: "Offline mode is enabled.", skipped: true };
+        return { ok: false, message: "No internet connection — changes are saved locally and will sync automatically when back online.", skipped: true };
       }
       const connected =
         start.sync.googleConnected || start.gdriveAccessToken.trim().length > 10;
@@ -68,7 +68,7 @@ export function createSyncRunActions(
       return runSerializedSync(mode, get, async () => {
         const cur = get();
         if (cur.sync.offline) {
-          return { ok: false, message: "Offline mode is enabled.", skipped: true };
+          return { ok: false, message: "No internet connection — changes are saved locally and will sync automatically when back online.", skipped: true };
         }
         const wsId = cur.activeWorkspaceId;
         const wsName = cur.workspaces.find((w) => w.id === wsId)?.name ?? wsId;

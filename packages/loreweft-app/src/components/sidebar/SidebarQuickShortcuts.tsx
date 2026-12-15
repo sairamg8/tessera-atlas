@@ -37,12 +37,12 @@ export function SidebarQuickShortcuts({
         }`;
 
   return (
-    <div style={{ padding: "8px", borderBottom: "1px solid var(--border-subtle)", display: "grid", gap: 2 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+    <div style={{ padding: "8px", borderBottom: "1px solid var(--border-subtle)", display: "grid", gap: 2, minWidth: 0 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 4, minWidth: 0 }}>
         <button
           type="button"
           className="icon-btn"
-          style={{ justifyContent: "space-between", flex: 1, fontSize: "var(--text-meta)", minWidth: 0 }}
+          style={{ justifyContent: "space-between", flex: "1 1 0", fontSize: "var(--text-meta)", minWidth: 0, overflow: "hidden" }}
           aria-label="Open Today's Daily Note"
           title={dailyTooltip}
           onClick={onOpenDailyNote}
@@ -70,20 +70,31 @@ export function SidebarQuickShortcuts({
         <button
           type="button"
           className="icon-btn"
-          style={{ padding: "0 8px", gap: 4, flexShrink: 0, fontSize: "var(--text-meta)", color: "var(--text-secondary)" }}
+          style={{
+            padding: "0 8px",
+            gap: 4,
+            flex: "0 1 auto",
+            minWidth: 0,
+            maxWidth: "48%",
+            overflow: "hidden",
+            fontSize: "var(--text-meta)",
+            color: "var(--text-secondary)",
+          }}
           aria-label="Plan Tomorrow's Daily Note"
           title="Plan Tomorrow's Daily Note"
           onClick={onOpenTomorrowNote}
         >
           <CalendarPlus size={14} style={{ flexShrink: 0 }} />
-          <span>Tomorrow</span>
+          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
+            Tomorrow
+          </span>
         </button>
       </div>
 
       <button
         type="button"
         className={`icon-btn ${activeMode === "canvas" ? "active" : ""}`}
-        style={{ justifyContent: "flex-start", width: "100%", fontSize: "var(--text-meta)", minWidth: 0 }}
+        style={{ justifyContent: "flex-start", width: "100%", fontSize: "var(--text-meta)", minWidth: 0, overflow: "hidden" }}
         title={`Open ${activeBoardName}`}
         onClick={onOpenCanvas}
       >
@@ -95,22 +106,28 @@ export function SidebarQuickShortcuts({
       <button
         type="button"
         className={`icon-btn ${activeMode === "collections" ? "active" : ""}`}
-        style={{ justifyContent: "flex-start", width: "100%", fontSize: "var(--text-meta)" }}
+        style={{ justifyContent: "flex-start", width: "100%", fontSize: "var(--text-meta)", minWidth: 0, overflow: "hidden" }}
         onClick={onOpenCollections}
       >
-        <GitFork size={14} /> Collections
+        <GitFork size={14} style={{ flexShrink: 0 }} />
+        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
+          Collections
+        </span>
       </button>
       <button
         type="button"
         className={`icon-btn ${activeMode === "attachments" ? "active" : ""}`}
-        style={{ justifyContent: "space-between", width: "100%", fontSize: "var(--text-meta)" }}
+        style={{ justifyContent: "space-between", width: "100%", fontSize: "var(--text-meta)", minWidth: 0, overflow: "hidden" }}
         onClick={onOpenAttachments}
       >
-        <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <Paperclip size={14} /> Files &amp; Media
+        <span style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+          <Paperclip size={14} style={{ flexShrink: 0 }} />
+          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
+            Files &amp; Media
+          </span>
         </span>
         {attachmentCount > 0 && (
-          <span style={{ fontSize: "var(--text-micro)", color: "var(--text-muted)", fontFamily: "var(--font-mono)" }}>
+          <span style={{ fontSize: "var(--text-micro)", color: "var(--text-muted)", fontFamily: "var(--font-mono)", flexShrink: 0 }}>
             {attachmentCount}
           </span>
         )}

@@ -52,6 +52,7 @@ export function MobileEditorBar({
         onClick={() => {
           triggerAndroidHaptic("tick");
           editor.chain().focus().insertContent("[[").run();
+          if (editor.isDestroyed) return;
           const pos = editor.state.selection.from;
           const coords = editor.view.coordsAtPos(pos);
           onOpenWikilinkMenu(pos, { top: coords.bottom, left: coords.left });

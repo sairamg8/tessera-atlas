@@ -248,6 +248,10 @@
   }
 }
 
+.lw-collection-save-btn {
+  height: 28px;
+}
+
 @media (max-width: 768px) {
   .data-table {
     display: block;

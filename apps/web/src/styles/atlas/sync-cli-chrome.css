@@ -2,7 +2,7 @@
 
 .atlas-cli-backdrop {
   position: fixed;
-  inset: 0;
+  inset: -1px;
   z-index: var(--z-popover, 11000);
   background: rgba(5, 8, 16, 0.58);
   backdrop-filter: blur(4px);
@@ -20,6 +20,7 @@
   border-radius: 16px;
   overflow: hidden;
   background: var(--atlas-palette-bg, #ffffff);
+  background-clip: padding-box;
   color: var(--atlas-palette-fg, #0f172a);
   border: 1px solid var(--atlas-palette-border, rgba(15, 23, 42, 0.14));
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);

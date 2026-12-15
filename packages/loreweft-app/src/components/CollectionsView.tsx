@@ -13,6 +13,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { registerLoreweftBackHandler } from "../lib/backStack";
 import { extractWikilinks } from "../lib/markdown";
 import { useLoreweftPaneActive } from "../lib/paneActiveContext";
 import { getLoreweftPortalTarget } from "../lib/portalHost";
@@ -88,20 +89,25 @@ export function CollectionsView() {
         setRenamingColId(null);
       }
     };
-    const onBack = (e: Event) => {
-      e.preventDefault();
-      setConfirmDeleteCol(null);
-      setRenamingColId(null);
-    };
     if (isPaneActive) {
       window.addEventListener("keydown", onKey);
     }
-    window.addEventListener("loreweft:back", onBack);
+    const offBack = registerLoreweftBackHandler(() => {
+      if (confirmDeleteCol) {
+        setConfirmDeleteCol(null);
+        return true;
+      }
+      if (renamingColId) {
+        setRenamingColId(null);
+        return true;
+      }
+      return false;
+    }, 30);
     return () => {
       if (isPaneActive) {
         window.removeEventListener("keydown", onKey);
       }
-      window.removeEventListener("loreweft:back", onBack);
+      offBack();
     };
   }, [isPaneActive, confirmDeleteCol, renamingColId]);
 
@@ -193,7 +199,7 @@ export function CollectionsView() {
 
   return (
     <div className="collections-shell">
-      <div style={{ maxWidth: 1020, margin: "0 auto", display: "grid", gap: 18 }}>
+      <div style={{ maxWidth: 1020, margin: "0 auto", display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 18 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
           <div>
             <h2 style={{ margin: 0, fontSize: "var(--text-headline)", fontWeight: 650, letterSpacing: "-0.02em" }}>
@@ -203,12 +209,15 @@ export function CollectionsView() {
               Live SQL-style view over YAML frontmatter. Mutating status updates the underlying note directly.
             </p>
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", width: "100%" }}>
             <div
               style={{
                 display: "flex",
                 alignItems: "center",
                 gap: 6,
+                flex: "1 1 210px",
+                maxWidth: "100%",
+                minWidth: 0,
                 padding: "4px 10px",
                 borderRadius: 8,
                 border: "1px solid var(--border-subtle)",
@@ -216,12 +225,12 @@ export function CollectionsView() {
                 fontSize: "var(--text-meta)",
               }}
             >
-              <Search size={13} style={{ color: "var(--text-muted)" }} />
+              <Search size={13} style={{ color: "var(--text-muted)", flexShrink: 0 }} />
               <input
                 value={filter}
                 onChange={(e) => setFilter(e.target.value)}
                 placeholder="Filter notes or #tags..."
-                style={{ border: "none", background: "transparent", outline: "none", width: 150 }}
+                style={{ border: "none", background: "transparent", outline: "none", flex: 1, minWidth: 0, width: "100%" }}
               />
             </div>
 
@@ -309,6 +318,7 @@ export function CollectionsView() {
                   </form>
                 ) : (
                   <button
+                    className="lw-collection-chip-btn"
                     onClick={() => {
                       setActiveColId(col.id);
                       setFilter(col.filterQuery ?? "");
@@ -327,23 +337,25 @@ export function CollectionsView() {
                 )}
                 {!isRenaming && active && (
                   <button
+                    className="lw-collection-chip-action"
                     onClick={() => {
                       setRenamingColId(col.id);
                       setRenameDraft(col.name);
                     }}
                     title="Rename saved collection"
-                    style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer", padding: 0, display: "inline-flex" }}
+                    style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer", padding: 0, display: "inline-flex", alignItems: "center", justifyContent: "center" }}
                   >
-                    <Pencil size={10} />
+                    <Pencil size={12} />
                   </button>
                 )}
                 {savedCollections.length > 1 && (
                   <button
+                    className="lw-collection-chip-action"
                     onClick={() => setConfirmDeleteCol(col)}
                     title="Remove saved collection"
-                    style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer", padding: 0, display: "inline-flex" }}
+                    style={{ background: "none", border: "none", color: "var(--text-muted)", cursor: "pointer", padding: 0, display: "inline-flex", alignItems: "center", justifyContent: "center" }}
                   >
-                    <X size={11} />
+                    <X size={12} />
                   </button>
                 )}
               </div>
@@ -361,9 +373,9 @@ export function CollectionsView() {
             ]}
           />
           <button
-            className="icon-btn bordered"
+            className="icon-btn bordered lw-collection-save-btn"
             onClick={saveCurrentFilterAsCollection}
-            style={{ height: 28, fontSize: "var(--text-meta)" }}
+            style={{ fontSize: "var(--text-meta)" }}
             title="Save current filter as a Dynamic Collection"
           >
             <Plus size={12} /> Save View

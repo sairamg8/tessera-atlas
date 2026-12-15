@@ -21,13 +21,15 @@ export function createCanvasHistoryActions(
 
     commitCanvasSave: () => {
       const s = get();
-      scheduleDiskBoardsSave(s.diskVaultPath, s.canvasBoards, s.activeCanvasBoardId);
+      scheduleDiskBoardsSave(s.diskVaultPath, s.canvasBoards, s.activeCanvasBoardId, {
+        workspaceId: s.activeWorkspaceId,
+      });
       persistActiveWorkspaceSnapshot(s);
       get().markDirty();
     },
 
     undoCanvas: () => {
-      const { canvasHistoryPast, canvasNodes, canvasEdges, activeCanvasBoardId, diskVaultPath } = get();
+      const { canvasHistoryPast, canvasNodes, canvasEdges, activeCanvasBoardId, diskVaultPath, activeWorkspaceId } = get();
       if (canvasHistoryPast.length === 0) return;
       const previous = canvasHistoryPast[canvasHistoryPast.length - 1];
       set((s) => {
@@ -41,7 +43,9 @@ export function createCanvasHistoryActions(
               }
             : b
         );
-        scheduleDiskBoardsSave(diskVaultPath, nextBoards, activeCanvasBoardId);
+        scheduleDiskBoardsSave(diskVaultPath, nextBoards, activeCanvasBoardId, {
+          workspaceId: activeWorkspaceId,
+        });
         return {
           canvasNodes: previous.nodes,
           canvasEdges: previous.edges,
@@ -58,7 +62,7 @@ export function createCanvasHistoryActions(
     },
 
     redoCanvas: () => {
-      const { canvasHistoryFuture, canvasNodes, canvasEdges, activeCanvasBoardId, diskVaultPath } = get();
+      const { canvasHistoryFuture, canvasNodes, canvasEdges, activeCanvasBoardId, diskVaultPath, activeWorkspaceId } = get();
       if (canvasHistoryFuture.length === 0) return;
       const next = canvasHistoryFuture[0];
       set((s) => {
@@ -72,7 +76,9 @@ export function createCanvasHistoryActions(
               }
             : b
         );
-        scheduleDiskBoardsSave(diskVaultPath, nextBoards, activeCanvasBoardId);
+        scheduleDiskBoardsSave(diskVaultPath, nextBoards, activeCanvasBoardId, {
+          workspaceId: activeWorkspaceId,
+        });
         return {
           canvasNodes: next.nodes,
           canvasEdges: next.edges,
@@ -126,7 +132,9 @@ export function createCanvasHistoryActions(
               }
             : b
         );
-        scheduleDiskBoardsSave(s.diskVaultPath, nextBoards, s.activeCanvasBoardId);
+        scheduleDiskBoardsSave(s.diskVaultPath, nextBoards, s.activeCanvasBoardId, {
+          workspaceId: s.activeWorkspaceId,
+        });
         return {
           canvasNodes: nextNodes,
           canvasBoards: nextBoards,
@@ -151,7 +159,9 @@ export function createCanvasHistoryActions(
             : b
         );
         if (persistNow) {
-          scheduleDiskBoardsSave(s.diskVaultPath, nextBoards, s.activeCanvasBoardId);
+          scheduleDiskBoardsSave(s.diskVaultPath, nextBoards, s.activeCanvasBoardId, {
+            workspaceId: s.activeWorkspaceId,
+          });
         }
         return {
           canvasNodes: nextNodes,
@@ -177,7 +187,9 @@ export function createCanvasHistoryActions(
               }
             : b
         );
-        scheduleDiskBoardsSave(s.diskVaultPath, nextBoards, s.activeCanvasBoardId);
+        scheduleDiskBoardsSave(s.diskVaultPath, nextBoards, s.activeCanvasBoardId, {
+          workspaceId: s.activeWorkspaceId,
+        });
         return {
           canvasEdges: nextEdges,
           canvasBoards: nextBoards,

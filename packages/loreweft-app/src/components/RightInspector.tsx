@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowUpRight, BookmarkPlus, History, Info, Link2, ListTree, RotateCcw, Trash2 } from "lucide-react";
+import { ArrowUpRight, BookmarkPlus, History, Info, Link2, ListTree, RotateCcw, Trash2, X } from "lucide-react";
 import { extractHeadings, extractWikilinks, formatRelativeTime } from "../lib/markdown";
 import { useVaultStore } from "../store/useVaultStore";
 
@@ -97,6 +97,15 @@ export function RightInspector() {
             <span>{label}</span>
           </button>
         ))}
+        <button
+          type="button"
+          className="icon-btn inspector-close-btn"
+          onClick={() => setInspectorOpen(false)}
+          aria-label="Close Page Inspector"
+          title="Close Inspector"
+        >
+          <X size={16} />
+        </button>
       </div>
 
       <div

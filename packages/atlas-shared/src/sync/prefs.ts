@@ -38,10 +38,8 @@ export function normalizeSmartSyncPrefs(
       typeof raw?.autoSyncEnabled === "boolean"
         ? raw.autoSyncEnabled
         : DEFAULT_SMART_SYNC_PREFS.autoSyncEnabled,
-    manualOffline:
-      typeof raw?.manualOffline === "boolean"
-        ? raw.manualOffline
-        : DEFAULT_SMART_SYNC_PREFS.manualOffline,
+    // Offline mode is driven automatically by live network reachability.
+    manualOffline: false,
     pollIntervalMs: poll,
     debounceMs: debounce,
   };
@@ -55,14 +53,7 @@ export function loadSmartSyncPrefs(storage?: Storage | null): SmartSyncPreferenc
     if (raw) {
       return normalizeSmartSyncPrefs(JSON.parse(raw) as Partial<SmartSyncPreferences>);
     }
-    // Preserve explicit manual offline setting from legacy stores while defaulting auto-sync ON.
-    let legacyOffline = false;
-    const lwRaw = store.getItem("loreweft-vault-storage");
-    if (lwRaw) {
-      const parsed = JSON.parse(lwRaw) as { state?: { sync?: { offline?: boolean } } };
-      legacyOffline = Boolean(parsed?.state?.sync?.offline);
-    }
-    return normalizeSmartSyncPrefs({ manualOffline: legacyOffline });
+    return { ...DEFAULT_SMART_SYNC_PREFS };
   } catch {
     return { ...DEFAULT_SMART_SYNC_PREFS };
   }

@@ -91,15 +91,17 @@ final class FocusNotificationFactory {
         showAlertNotification(BREAK_NOTIFICATION_ID, 12, title, body);
     }
 
+    Notification buildBreakAlertNotification(String title, String body) {
+        NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        ensureCompletionChannel(nm);
+        return buildAlertNotificationObject(12, title, body);
+    }
+
     void showOvertimeNudgeNotification(String title, String body) {
         showAlertNotification(OVERTIME_NUDGE_NOTIFICATION_ID, 13, title, body);
     }
 
-    private void showAlertNotification(int notifId, int requestCode, String title, String body) {
-        NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
-        if (nm == null) return;
-        ensureCompletionChannel(nm);
-
+    private Notification buildAlertNotificationObject(int requestCode, String title, String body) {
         int piFlags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
             ? PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT
             : PendingIntent.FLAG_UPDATE_CURRENT;
@@ -124,7 +126,14 @@ final class FocusNotificationFactory {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             builder.setPriority(Notification.PRIORITY_HIGH);
         }
-        nm.notify(notifId, builder.build());
+        return builder.build();
+    }
+
+    private void showAlertNotification(int notifId, int requestCode, String title, String body) {
+        NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) return;
+        ensureCompletionChannel(nm);
+        nm.notify(notifId, buildAlertNotificationObject(requestCode, title, body));
     }
 
     void cancelCompletionNotification() {

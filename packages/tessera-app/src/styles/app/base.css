@@ -99,6 +99,7 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
 }
 
 .cmd-btn, .pill-btn, .icon-btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -106,7 +107,7 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
   background: var(--surface-card);
   color: var(--text-secondary);
   padding: 5px 10px;
-  border-radius: 9px;
+  border-radius: var(--btn-radius, 9px);
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
@@ -130,7 +131,7 @@ button, input, select, textarea { font-family: inherit; color: inherit; }
   min-height: 38px;
   padding: 7px 12px;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--btn-radius, 9px);
   background: transparent;
   color: var(--text-secondary);
   font-size: 13px;

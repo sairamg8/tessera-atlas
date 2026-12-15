@@ -301,10 +301,11 @@ export function SyncCliModal({
             <button
               type="button"
               className="atlas-cli-primary-btn is-warn"
-              onClick={onOpenSyncOptions}
+              onClick={onRunSync}
+              disabled={isSyncing}
             >
               <CloudOff size={14} />
-              <span>Offline — Open Options</span>
+              <span>No Internet — Retry</span>
             </button>
           ) : !isConnected ? (
             <button

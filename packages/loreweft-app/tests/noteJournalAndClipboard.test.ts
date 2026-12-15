@@ -6,8 +6,16 @@ import {
   reconcileNotesWithDirtyJournal,
   recordDirtyNote,
 } from "../src/store/dirtyNoteJournal.ts";
+import {
+  clearDirtyExtrasFieldIfNotNewer,
+  reconcileExtrasWithDirtyJournal,
+  recordDirtyBoards,
+  recordDirtyCheckpoints,
+  recordDirtyCollections,
+} from "../src/store/dirtyWorkspaceExtrasJournal.ts";
 import { serializeSliceToPlainText } from "../src/components/editor/clipboardSerializer.ts";
 import { editorJsonToMarkdown } from "../src/lib/editorJsonToMarkdown.ts";
+import { EMPTY_TASK_SENTINEL, preprocessEmptyTaskItems } from "../src/lib/markdownHtmlHelpers.ts";
 import { markdownToEditorHtml } from "../src/lib/markdownToEditorHtml.ts";
 import type { VaultNote } from "../src/types/vault.ts";
 
@@ -132,4 +140,101 @@ test("Markdown round-trip preserves soft line breaks and interior blank paragrap
   const html = markdownToEditorHtml("Line one\nLine two\n\n<br>\n\nAfter gap");
   assert.ok(html.includes("<br>"));
   assert.ok(html.includes("<p></p>"));
+});
+
+test("empty and trailing GFM checkboxes emit checkbox inputs while ignoring fenced code blocks", () => {
+  const src = "- [x] \n- [x]\n- [ ] \n- [X] Done\n\n```\n- [ ] code\n```\n\n> [!note] Callout\n> - [x]";
+  const pre = preprocessEmptyTaskItems(src);
+  assert.ok(pre.includes(`- [x] ${EMPTY_TASK_SENTINEL}`));
+  assert.ok(pre.includes("```\n- [ ] code\n```"));
+
+  const html = markdownToEditorHtml(src);
+  assert.equal(html.includes(EMPTY_TASK_SENTINEL), false);
+  const checkboxCount = html.match(/type="checkbox"/g)?.length ?? 0;
+  assert.equal(checkboxCount, 5);
+  assert.ok(html.includes("<code>- [ ] code"));
+});
+
+test("dirtyWorkspaceExtrasJournal recovers newer boards/collections/checkpoints and ignores pre-reset entries", () => {
+  const storage = makeMemoryStorage();
+  const baseBoard = {
+    id: "b1",
+    name: "Main",
+    nodes: [],
+    edges: [],
+    createdAt: 1000,
+    updatedAt: 1000,
+  };
+  const baseCol = {
+    id: "c1",
+    name: "Saved",
+    rules: [],
+    sort: "updated_desc" as const,
+    view: "table" as const,
+    visibleColumns: [],
+    groupBy: null,
+    createdAt: 1000,
+    updatedAt: 1000,
+  };
+  const baseCp = {
+    id: "cp1",
+    noteId: "n1",
+    label: "Snapshot",
+    body: "Body",
+    createdAt: 2500,
+  };
+
+  recordDirtyBoards("ws1", [{ ...baseBoard, name: "Latest Board", updatedAt: 2500 }], "b1", 2500, storage);
+  recordDirtyCollections("ws1", [{ ...baseCol, name: "Latest Col", updatedAt: 2500 }], 2500, storage);
+  recordDirtyCheckpoints("ws1", [baseCp], 2500, storage);
+
+  const recovered = reconcileExtrasWithDirtyJournal(
+    "ws1",
+    {
+      boards: [{ ...baseBoard, updatedAt: 1500 }],
+      activeBoardId: "b1",
+      collections: [{ ...baseCol, updatedAt: 1500 }],
+      checkpoints: [],
+    },
+    null,
+    storage
+  );
+  assert.equal(recovered.recoveredBoards, true);
+  assert.equal(recovered.recoveredCollections, true);
+  assert.equal(recovered.recoveredCheckpoints, true);
+  assert.equal(recovered.boards[0].name, "Latest Board");
+  assert.equal(recovered.collections[0].name, "Latest Col");
+  assert.equal(recovered.checkpoints.length, 1);
+
+  // Older clear must not erase newer journal entry
+  clearDirtyExtrasFieldIfNotNewer("ws1", "boards", 2000, storage);
+  const afterStaleClear = reconcileExtrasWithDirtyJournal(
+    "ws1",
+    {
+      boards: [baseBoard],
+      activeBoardId: "b1",
+      collections: [baseCol],
+      checkpoints: [],
+    },
+    null,
+    storage
+  );
+  assert.equal(afterStaleClear.boards[0].name, "Latest Board");
+
+  // Pre-reset entries must be ignored
+  const afterReset = reconcileExtrasWithDirtyJournal(
+    "ws1",
+    {
+      boards: [baseBoard],
+      activeBoardId: "b1",
+      collections: [baseCol],
+      checkpoints: [],
+    },
+    3000,
+    storage
+  );
+  assert.equal(afterReset.recoveredBoards, false);
+  assert.equal(afterReset.recoveredCollections, false);
+  assert.equal(afterReset.recoveredCheckpoints, false);
+  assert.equal(afterReset.boards[0].name, "Main");
 });

@@ -79,8 +79,9 @@ export function SettingsView({
   const rowStyle = SETTINGS_ROW_STYLE;
 
   return (
-    <section className="scroll-view settings-view">
-      <div>
+    <div className="scroll-view settings-scroll-host">
+      <section className="settings-view">
+        <div>
         <h2 style={{ margin: 0, fontFamily: "var(--font-display)", fontSize: "var(--text-headline)", lineHeight: 1.25 }}>
           Action Settings
         </h2>
@@ -251,6 +252,7 @@ export function SettingsView({
           </label>
         </div>
       </div>
-    </section>
+      </section>
+    </div>
   );
 }

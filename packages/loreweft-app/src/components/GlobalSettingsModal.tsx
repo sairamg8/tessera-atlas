@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { atlasBus, type TesseraSyncStatus } from "@atlas/shared";
+import { atlasBus, atlasSyncCoordinator, type TesseraSyncStatus } from "@atlas/shared";
 import { Activity, Cloud, CloudOff, FolderOpen, LogIn, Palette, RefreshCw, Settings, Terminal, X } from "lucide-react";
 import { isAndroidTauriRuntime, isDesktopRuntime } from "../lib/nativeVault";
 import { selectLiveNotes, THEME_OPTIONS, useVaultStore } from "../store/useVaultStore";
@@ -70,7 +70,6 @@ export function GlobalSettingsModal({
     sync,
     gdriveAccessToken,
     setTheme,
-    setOffline,
     revealActiveWorkspaceInOs,
     factoryResetAllWorkspaces,
     syncWithGoogleDrive,
@@ -182,11 +181,21 @@ export function GlobalSettingsModal({
   const [tesseraSyncStatus, setTesseraSyncStatus] = useState<TesseraSyncStatus | null>(() =>
     atlasBus.getTesseraSyncStatus()
   );
+  const [networkOffline, setNetworkOffline] = useState<boolean>(
+    () => !atlasSyncCoordinator.getTelemetry().reachability.online
+  );
 
   useEffect(() => {
-    return atlasBus.on("sync-status-changed", () => {
+    const offSync = atlasBus.on("sync-status-changed", () => {
       setTesseraSyncStatus(atlasBus.getTesseraSyncStatus());
     });
+    const offCoord = atlasSyncCoordinator.subscribe((snap) => {
+      setNetworkOffline(!snap.reachability.online);
+    });
+    return () => {
+      offSync();
+      offCoord();
+    };
   }, []);
 
   useEffect(() => {
@@ -252,11 +261,10 @@ export function GlobalSettingsModal({
   return (
     <div className="lw-modal-backdrop" onClick={onClose}>
       <div
-        className="lw-modal-card"
+        className="lw-modal-card lw-settings-modal-card"
         role="dialog"
         aria-modal="true"
         aria-label="Global Settings"
-        style={{ maxWidth: 500 }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="lw-sheet-handle" aria-hidden="true" />
@@ -320,24 +328,24 @@ export function GlobalSettingsModal({
         <section className="lw-sync-card">
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
             <span style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 600, fontSize: "var(--fs-secondary)" }}>
-              {sync.offline ? <CloudOff size={14} style={{ color: "var(--status-warn)" }} /> : <Cloud size={14} style={{ color: "var(--accent)" }} />}
+              {networkOffline ? <CloudOff size={14} style={{ color: "var(--status-warn)" }} /> : <Cloud size={14} style={{ color: "var(--accent)" }} />}
               Google Drive Sync
             </span>
-            <label style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: "var(--text-micro)", color: "var(--text-secondary)", cursor: "pointer" }}>
-              <input
-                type="checkbox"
-                checked={sync.offline}
-                onChange={(e) => setOffline(e.target.checked)}
-                style={{ accentColor: "var(--status-warn)" }}
-              />
-              Offline mode
-            </label>
+            <span
+              style={{
+                fontSize: "var(--text-micro)",
+                fontWeight: 600,
+                color: networkOffline ? "var(--status-warn)" : "var(--text-muted)",
+              }}
+            >
+              {networkOffline ? "No Internet" : "Auto"}
+            </span>
           </div>
 
           <div style={{ fontSize: "var(--text-meta)", color: "var(--text-secondary)", lineHeight: 1.5 }}>
             Status:{" "}
             <strong style={{ color: "var(--text-primary)" }}>
-              {sync.offline ? "Offline (Queued Locally)" : isConnected ? "Connected to Google Drive" : "Not signed in"}
+              {networkOffline ? "Offline (No Internet — Queued Locally)" : isConnected ? "Connected to Google Drive" : "Not signed in"}
             </strong>
             <br />
             Data: {tesseraSyncStatus?.itemCount ?? 0} tasks/items · {liveNotes.length} notes · {attachments.length} files
@@ -358,7 +366,7 @@ export function GlobalSettingsModal({
             <button
               type="button"
               className="lw-primary-btn"
-              disabled={syncBusy || sync.offline}
+              disabled={syncBusy || networkOffline}
               onClick={() => void handleSyncNow()}
               style={{ width: "100%", minHeight: 42 }}
             >
@@ -368,7 +376,7 @@ export function GlobalSettingsModal({
             <button
               type="button"
               className="lw-primary-btn"
-              disabled={sync.offline}
+              disabled={networkOffline}
               onClick={() => {
                 onClose();
                 onOpenSync();

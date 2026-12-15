@@ -7,6 +7,10 @@
   bottom: calc(var(--android-nav-height) + 12px + env(safe-area-inset-bottom, 0px));
 }
 
+.app-root.is-android-ui.has-active-focus .desk-hud {
+  bottom: calc(var(--android-nav-height) + var(--android-focus-height) + 14px + env(safe-area-inset-bottom, 0px));
+}
+
 .app-root.is-android-ui .desk-hud > div {
   flex-wrap: wrap;
   justify-content: flex-end;
@@ -18,8 +22,8 @@
 }
 
 .app-root.is-android-ui .toast-pill {
-  top: calc(env(safe-area-inset-top, 0px) + 54px);
-  bottom: auto;
+  top: auto;
+  bottom: calc(var(--android-nav-height) + 14px + env(safe-area-inset-bottom, 0px));
   left: 14px;
   right: 14px;
   min-height: 44px;
@@ -30,8 +34,29 @@
   animation: androidFadeIn 200ms var(--ease-default-effects);
 }
 
-.app-root.is-android-ui .toast-pill.is-remote-completion { top: calc(env(safe-area-inset-top, 0px) + 54px); bottom: auto; }
-.app-root.is-android-ui .toast-pill.is-remote-completion.is-stacked { top: calc(env(safe-area-inset-top, 0px) + 104px); bottom: auto; }
+.app-root.is-android-ui.has-active-focus .toast-pill {
+  bottom: calc(var(--android-nav-height) + var(--android-focus-height) + 20px + env(safe-area-inset-bottom, 0px));
+}
+.app-root.is-android-ui:has(.android-fab) .toast-pill {
+  bottom: calc(var(--android-nav-height) + 74px + env(safe-area-inset-bottom, 0px));
+}
+.app-root.is-android-ui .toast-pill.is-remote-completion {
+  top: auto;
+  bottom: calc(var(--android-nav-height) + 14px + env(safe-area-inset-bottom, 0px));
+}
+.app-root.is-android-ui.has-active-focus .toast-pill.is-remote-completion {
+  bottom: calc(var(--android-nav-height) + var(--android-focus-height) + 20px + env(safe-area-inset-bottom, 0px));
+}
+.app-root.is-android-ui .toast-pill.is-remote-completion.is-stacked {
+  top: auto;
+  bottom: calc(var(--android-nav-height) + 66px + env(safe-area-inset-bottom, 0px));
+}
+.app-root.is-android-ui:has(.android-fab) .toast-pill.is-remote-completion.is-stacked {
+  bottom: calc(var(--android-nav-height) + 126px + env(safe-area-inset-bottom, 0px));
+}
+.app-root.is-android-ui.has-active-focus .toast-pill.is-remote-completion.is-stacked {
+  bottom: calc(var(--android-nav-height) + var(--android-focus-height) + 72px + env(safe-area-inset-bottom, 0px));
+}
 .app-root.has-active-focus:not(.is-android-ui) .toast-pill { bottom: 64px; }
 .app-root.has-active-focus:not(.is-android-ui) .toast-pill.is-remote-completion.is-stacked { bottom: 112px; }
 
@@ -142,6 +167,24 @@
 .focus-bubble.is-mobile {
   left: max(12px, env(safe-area-inset-left, 0px));
   bottom: calc(var(--android-nav-height, 58px) + 12px + env(safe-area-inset-bottom, 0px));
+  height: 44px;
+}
+
+.focus-bubble.is-mobile .focus-bubble-trigger {
+  min-height: 38px;
+}
+
+.focus-bubble.is-mobile .focus-bubble-btn {
+  position: relative;
+  min-width: 36px;
+  height: 36px;
+  min-height: 36px;
+}
+
+.focus-bubble.is-mobile .focus-bubble-btn::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
 }
 
 .focus-bubble.is-desktop {
@@ -228,8 +271,22 @@
 }
 
 .android-focus-sheet { position: relative; }
+:is(.app-root.is-android-ui, .atlas-focus-portal.is-android-ui) .focus-popover-close,
 .focus-popover-close { position: absolute; top: 10px; right: 10px; z-index: 2; }
 .android-focus-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; background: var(--crystal); animation: androidPulseDot 1.8s var(--ease-default-effects) infinite; }
 .android-focus-dot.overtime, .android-focus-dot.time-up { background: var(--spark); }
 .android-focus-dot.paused { animation: none; opacity: 0.55; }
-.atlas-ime-open .android-bottom-nav, .atlas-ime-open .app-root.is-android-ui .android-fab, .atlas-ime-open .focus-bubble { display: none; }
+.atlas-ime-open .android-bottom-nav,
+.atlas-ime-open .app-root.is-android-ui .android-fab,
+.atlas-ime-open .focus-bubble,
+.atlas-ime-open .app-root.is-android-ui .desk-hud { display: none; }
+.atlas-ime-open .app-root.is-android-ui .toast-pill,
+.atlas-ime-open .app-root.is-android-ui.has-active-focus .toast-pill,
+.atlas-ime-open .app-root.is-android-ui:has(.android-fab) .toast-pill {
+  top: calc(env(safe-area-inset-top, 0px) + 54px);
+  bottom: auto;
+}
+.atlas-ime-open .app-root.is-android-ui .toast-pill.is-remote-completion.is-stacked {
+  top: calc(env(safe-area-inset-top, 0px) + 106px);
+  bottom: auto;
+}

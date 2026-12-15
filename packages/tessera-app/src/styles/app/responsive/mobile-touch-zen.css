@@ -1,19 +1,26 @@
 /* Phone <=640px & <=390px Touch UI, Safe Area Deduplication, Zen & Focus Pill */
 
 @media (max-width: 640px) {
-  :is(.app-root, .atlas-focus-portal-host) button:not(.river-heatmap-cell):not(.excalidraw *),
-  :is(.app-root, .atlas-focus-portal-host) select:not(.excalidraw *),
-  :is(.app-root, .atlas-focus-portal-host) input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.excalidraw *),
-  :is(.app-root, .atlas-focus-portal-host) [role="button"]:not(.river-heatmap-cell):not(.excalidraw *) {
+  .app-root button:not(.river-heatmap-cell):not(.excalidraw *),
+  .atlas-focus-portal button:not(.river-heatmap-cell):not(.excalidraw *),
+  .app-root select:not(.excalidraw *),
+  .atlas-focus-portal select:not(.excalidraw *),
+  .app-root input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.excalidraw *),
+  .atlas-focus-portal input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.excalidraw *),
+  .app-root [role="button"]:not(.river-heatmap-cell):not(.excalidraw *),
+  .atlas-focus-portal [role="button"]:not(.river-heatmap-cell):not(.excalidraw *) {
     min-height: 44px;
   }
   .app-root .excalidraw button,
   .app-root .excalidraw [role="button"] {
     min-height: 0;
   }
-  :is(.app-root, .atlas-focus-portal-host) input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.excalidraw *),
-  :is(.app-root, .atlas-focus-portal-host) select:not(.excalidraw *),
-  :is(.app-root, .atlas-focus-portal-host) textarea:not(.excalidraw *) {
+  .app-root input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.excalidraw *),
+  .atlas-focus-portal input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.excalidraw *),
+  .app-root select:not(.excalidraw *),
+  .atlas-focus-portal select:not(.excalidraw *),
+  .app-root textarea:not(.excalidraw *),
+  .atlas-focus-portal textarea:not(.excalidraw *) {
     font-size: max(16px, var(--text-body));
   }
 
@@ -87,9 +94,6 @@
     min-width: 0;
     white-space: nowrap;
   }
-  .ws-controls-left > .ws-switcher-wrap:first-child .ws-switch-btn {
-    overflow: hidden;
-  }
   .ws-switch-btn > span:first-child,
   .ws-switch-btn .ws-count,
   .ws-switch-btn svg {
@@ -151,8 +155,10 @@
     bottom: calc(14px + env(safe-area-inset-bottom, 0px));
     text-align: center;
   }
-  .settings-view {
+  .scroll-view.settings-scroll-host {
     padding: 18px 14px calc(88px + env(safe-area-inset-bottom, 0px));
+  }
+  .settings-view {
     gap: 16px;
   }
   .theme-choice { min-height: 44px; padding: 8px 11px; font-size: var(--fs-secondary); }

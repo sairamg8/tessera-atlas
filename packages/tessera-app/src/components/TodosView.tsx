@@ -320,7 +320,7 @@ export function TodosView({
                                   onSelectItem(item.id);
                                 }}
                               >
-                                {item.title}
+                                <span className="todo-title-text">{item.title}</span>
                               </button>
                               <div className="todo-card-meta">
                                 <span className="key-badge">{item.key}</span>

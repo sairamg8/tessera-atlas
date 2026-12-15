@@ -22,6 +22,7 @@ export function detectAndroidUi(): boolean {
   }
   if (typeof window.matchMedia === "function") {
     if (window.matchMedia("(max-width: 768px) and (pointer: coarse)").matches) return true;
+    if (window.matchMedia("(max-height: 500px) and (max-width: 960px) and (pointer: coarse)").matches) return true;
     if (window.matchMedia("(max-width: 640px)").matches) return true;
   }
   return false;
@@ -38,12 +39,15 @@ export function useAndroidUi(hasActiveFocus: boolean, hasZenEditor: boolean, isA
     window.addEventListener("resize", sync);
     const mqNarrow = window.matchMedia?.("(max-width: 640px)");
     const mqCoarse = window.matchMedia?.("(max-width: 768px) and (pointer: coarse)");
+    const mqLandscapeCoarse = window.matchMedia?.("(max-height: 500px) and (max-width: 960px) and (pointer: coarse)");
     mqNarrow?.addEventListener?.("change", sync);
     mqCoarse?.addEventListener?.("change", sync);
+    mqLandscapeCoarse?.addEventListener?.("change", sync);
     return () => {
       window.removeEventListener("resize", sync);
       mqNarrow?.removeEventListener?.("change", sync);
       mqCoarse?.removeEventListener?.("change", sync);
+      mqLandscapeCoarse?.removeEventListener?.("change", sync);
     };
   }, []);
 

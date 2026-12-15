@@ -116,6 +116,19 @@ export function useCanvasPointerInteractions({
   const activeCleanupsRef = useRef<Set<() => void>>(new Set());
   const touchTapRef = useRef<{ id: string; time: number } | null>(null);
   const activeTouchesRef = useRef<Map<number, { x: number; y: number }>>(new Map());
+  const panRef = useRef(pan);
+  panRef.current = pan;
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
+  const canPanOnTouchRef = useRef(isMobileViewer || spacePanning || tool === "pan" || tool === "select");
+  canPanOnTouchRef.current = isMobileViewer || spacePanning || tool === "pan" || tool === "select";
+  const postPinchPanRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    origPanX: number;
+    origPanY: number;
+  } | null>(null);
   const pinchStateRef = useRef<{
     dist: number;
     midX: number;
@@ -147,6 +160,7 @@ export function useCanvasPointerInteractions({
       if (ev.pointerType !== "touch" || !activeTouchesRef.current.has(ev.pointerId)) return;
       activeTouchesRef.current.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
       if (activeTouchesRef.current.size >= 2 && pinchStateRef.current) {
+        postPinchPanRef.current = null;
         const pts = Array.from(activeTouchesRef.current.values());
         const dist = Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
         const midX = (pts[0].x + pts[1].x) / 2;
@@ -162,9 +176,7 @@ export function useCanvasPointerInteractions({
           )
         );
         const ratio = nextZoom / pinchStateRef.current.zoom;
-        userInteractedBoardRef.current = true;
-        setZoom(nextZoom);
-        setPan({
+        const nextPan = {
           x:
             midX -
             originLeft -
@@ -173,14 +185,57 @@ export function useCanvasPointerInteractions({
             midY -
             originTop -
             (pinchStateRef.current.midY - originTop - pinchStateRef.current.panY) * ratio,
-        });
+        };
+        userInteractedBoardRef.current = true;
+        zoomRef.current = nextZoom;
+        panRef.current = nextPan;
+        setZoom(nextZoom);
+        setPan(nextPan);
+      } else if (activeTouchesRef.current.size === 1 && postPinchPanRef.current?.pointerId === ev.pointerId) {
+        const pp = postPinchPanRef.current;
+        const nextPan = {
+          x: pp.origPanX + (ev.clientX - pp.startX),
+          y: pp.origPanY + (ev.clientY - pp.startY),
+        };
+        userInteractedBoardRef.current = true;
+        panRef.current = nextPan;
+        setPan(nextPan);
       }
     };
     const onTouchTrackEnd = (ev: PointerEvent) => {
       if (ev.pointerType !== "touch") return;
       activeTouchesRef.current.delete(ev.pointerId);
-      if (activeTouchesRef.current.size < 2) {
+      const wasPinching = Boolean(pinchStateRef.current);
+      if (activeTouchesRef.current.size >= 2 && wasPinching) {
+        const pts = Array.from(activeTouchesRef.current.values());
+        pinchStateRef.current = {
+          dist: Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y)),
+          midX: (pts[0].x + pts[1].x) / 2,
+          midY: (pts[0].y + pts[1].y) / 2,
+          zoom: zoomRef.current,
+          panX: panRef.current.x,
+          panY: panRef.current.y,
+        };
+        postPinchPanRef.current = null;
+      } else if (activeTouchesRef.current.size === 1 && wasPinching) {
         pinchStateRef.current = null;
+        if (canPanOnTouchRef.current) {
+          const [[remId, remPt]] = Array.from(activeTouchesRef.current.entries());
+          postPinchPanRef.current = {
+            pointerId: remId,
+            startX: remPt.x,
+            startY: remPt.y,
+            origPanX: panRef.current.x,
+            origPanY: panRef.current.y,
+          };
+        } else {
+          postPinchPanRef.current = null;
+        }
+      } else {
+        pinchStateRef.current = null;
+        if (postPinchPanRef.current?.pointerId === ev.pointerId || activeTouchesRef.current.size === 0) {
+          postPinchPanRef.current = null;
+        }
       }
     };
     window.addEventListener("pointermove", onTouchTrackMove);
@@ -212,7 +267,8 @@ export function useCanvasPointerInteractions({
 
     if (e.pointerType === "touch") {
       activeTouchesRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (activeTouchesRef.current.size === 2) {
+      if (activeTouchesRef.current.size >= 2) {
+        postPinchPanRef.current = null;
         clearActivePointerOps();
         setDraftBox(null);
         setDraftStroke([]);
@@ -223,9 +279,9 @@ export function useCanvasPointerInteractions({
           dist: Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y)),
           midX: (pts[0].x + pts[1].x) / 2,
           midY: (pts[0].y + pts[1].y) / 2,
-          zoom,
-          panX: pan.x,
-          panY: pan.y,
+          zoom: zoomRef.current,
+          panX: panRef.current.x,
+          panY: panRef.current.y,
         };
         return;
       }
@@ -586,7 +642,14 @@ export function useCanvasPointerInteractions({
     );
     const others = canvasNodes.filter((n) => !dragIds.has(n.id));
     let moved = false;
+    let committed = false;
     let finishOp = () => {};
+    const commitOnce = () => {
+      if (!committed && moved) {
+        committed = true;
+        commitCanvasSave();
+      }
+    };
 
     const onMove = (ev: PointerEvent) => {
       if (ev.pointerId !== startPointerId || pinchStateRef.current) return;
@@ -631,14 +694,16 @@ export function useCanvasPointerInteractions({
 
     const up = (ev: PointerEvent) => {
       if (ev.pointerId !== startPointerId) return;
+      commitOnce();
       finishOp();
       setSnapGuides([]);
-      if (moved) commitCanvasSave();
     };
     finishOp = registerPointerOp(() => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
+      setSnapGuides([]);
+      commitOnce();
     });
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", up);
@@ -656,10 +721,19 @@ export function useCanvasPointerInteractions({
     const startY = e.clientY;
     const orig = { x: node.x, y: node.y, w: node.w, h: node.h };
     const ratio = orig.w / Math.max(1, orig.h);
+    let resized = false;
+    let committed = false;
     let finishOp = () => {};
+    const commitOnce = () => {
+      if (!committed && resized) {
+        committed = true;
+        commitCanvasSave();
+      }
+    };
 
     const onMove = (ev: PointerEvent) => {
       if (ev.pointerId !== startPointerId) return;
+      resized = true;
       const dx = (ev.clientX - startX) / zoom;
       const dy = (ev.clientY - startY) / zoom;
       let { x, y, w, h } = orig;
@@ -695,13 +769,14 @@ export function useCanvasPointerInteractions({
     };
     const up = (ev: PointerEvent) => {
       if (ev.pointerId !== startPointerId) return;
+      commitOnce();
       finishOp();
-      commitCanvasSave();
     };
     finishOp = registerPointerOp(() => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
+      commitOnce();
     });
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", up);
@@ -716,9 +791,18 @@ export function useCanvasPointerInteractions({
     pushCanvasHistory();
     const startPointerId = e.pointerId;
     const center = { x: node.x + node.w / 2, y: node.y + node.h / 2 };
+    let rotated = false;
+    let committed = false;
     let finishOp = () => {};
+    const commitOnce = () => {
+      if (!committed && rotated) {
+        committed = true;
+        commitCanvasSave();
+      }
+    };
     const onMove = (ev: PointerEvent) => {
       if (ev.pointerId !== startPointerId) return;
+      rotated = true;
       const w = screenToWorld(ev.clientX, ev.clientY);
       let deg = (Math.atan2(w.y - center.y, w.x - center.x) * 180) / Math.PI + 90;
       if (ev.shiftKey) deg = Math.round(deg / 15) * 15;
@@ -731,13 +815,14 @@ export function useCanvasPointerInteractions({
     };
     const up = (ev: PointerEvent) => {
       if (ev.pointerId !== startPointerId) return;
+      commitOnce();
       finishOp();
-      commitCanvasSave();
     };
     finishOp = registerPointerOp(() => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
+      commitOnce();
     });
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", up);

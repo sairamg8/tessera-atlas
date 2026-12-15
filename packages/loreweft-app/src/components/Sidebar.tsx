@@ -370,33 +370,21 @@ export function Sidebar() {
               )}
               <button
                 type="button"
+                className="icon-btn lw-sidebar-header-btn"
                 onClick={() => openCreateFolderDialog("")}
                 title="New Folder"
-                style={{
-                  background: "none",
-                  border: "none",
-                  color: "var(--text-muted)",
-                  cursor: "pointer",
-                  padding: 2,
-                  display: "inline-flex",
-                }}
+                aria-label="New Folder"
               >
-                <FolderPlus size={13} />
+                <FolderPlus size={14} />
               </button>
               <button
                 type="button"
+                className="icon-btn lw-sidebar-header-btn"
                 onClick={() => setExpandedFolders({})}
                 title="Collapse all folders"
-                style={{
-                  background: "none",
-                  border: "none",
-                  color: "var(--text-muted)",
-                  cursor: "pointer",
-                  padding: 2,
-                  display: "inline-flex",
-                }}
+                aria-label="Collapse all folders"
               >
-                <FolderMinus size={12.5} />
+                <FolderMinus size={13.5} />
               </button>
             </span>
           </div>

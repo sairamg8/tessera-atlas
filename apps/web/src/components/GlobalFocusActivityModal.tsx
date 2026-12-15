@@ -3,6 +3,7 @@ import { Activity, X } from "lucide-react";
 import { atlasBus } from "@atlas/shared";
 import type { TesseraSnapshot } from "@tessera/core";
 import { FocusHeatmapCard } from "@tessera/module/components/FocusHeatmapCard";
+import { detectAndroidUi } from "@tessera/module/hooks/useAndroidUi";
 
 interface GlobalFocusActivityModalProps {
   open: boolean;
@@ -52,6 +53,8 @@ export function GlobalFocusActivityModal({
 
   if (!open) return null;
 
+  const androidUi = detectAndroidUi();
+
   return (
     <div className="lw-modal-backdrop" onClick={onClose}>
       <div
@@ -73,16 +76,18 @@ export function GlobalFocusActivityModal({
           </button>
         </div>
 
-        <div className="atlas-scope-tessera" style={{ height: "auto", minHeight: 0, overflow: "visible", background: "transparent" }}>
-          <FocusHeatmapCard
-            sessions={sessions}
-            liveItemIds={liveItemIds}
-            showTasksBelowNote={false}
-            onSelectItem={(itemId) => {
-              onClose();
-              onSelectTask(itemId);
-            }}
-          />
+        <div className="atlas-scope-tessera" style={{ width: "100%", maxWidth: "100%", minWidth: 0, height: "auto", minHeight: 0, overflow: "visible", background: "transparent" }}>
+          <div className={androidUi ? "app-root is-android-ui" : "app-root"} style={{ height: "auto", minHeight: 0, overflow: "visible", background: "transparent" }}>
+            <FocusHeatmapCard
+              sessions={sessions}
+              liveItemIds={liveItemIds}
+              showTasksBelowNote={false}
+              onSelectItem={(itemId) => {
+                onClose();
+                onSelectTask(itemId);
+              }}
+            />
+          </div>
         </div>
       </div>
     </div>

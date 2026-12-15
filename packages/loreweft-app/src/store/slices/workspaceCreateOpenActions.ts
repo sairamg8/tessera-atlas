@@ -100,6 +100,12 @@ export function createWorkspaceCreateOpenActions(
       if (!isDesktopRuntime()) {
         return { ok: false, message: "Local folder vaults require the Loreweft Desktop app." };
       }
+      if (!explicitPath && isAndroidTauriRuntime()) {
+        return {
+          ok: false,
+          message: "External folder picking is not supported on Android. Create a new local workspace instead.",
+        };
+      }
       try {
         const chosen =
           explicitPath ?? (await pickVaultFolder("Open Existing Markdown Folder / Obsidian Vault"));

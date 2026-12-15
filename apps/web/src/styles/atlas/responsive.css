@@ -30,13 +30,15 @@
     display: none;
   }
   .atlas-mode-group {
+    height: 34px;
+    padding: 2px;
     min-width: 0;
     flex-shrink: 1;
   }
   .atlas-mode-btn {
     position: relative;
-    height: 32px;
-    min-height: 32px;
+    height: 28px;
+    min-height: 28px;
     padding: 0 11px;
     min-width: 0;
   }
@@ -54,14 +56,24 @@
     max-width: calc(100vw - 24px);
     text-align: center;
   }
+  .atlas-shell:has(.focus-bubble, .android-fab) .atlas-toast {
+    bottom: calc(130px + env(safe-area-inset-bottom, 0px));
+  }
+  .atlas-ime-open .atlas-toast {
+    bottom: 14px;
+  }
 }
 
 @media (pointer: coarse) and (max-width: 768px) {
-  .atlas-mode-btn::after,
+  .atlas-mode-btn::after {
+    content: "";
+    position: absolute;
+    inset: -8px -1px;
+  }
   .atlas-action-btn::after {
     content: "";
     position: absolute;
-    inset: -6px -4px;
+    inset: -6px -2px;
   }
 }
 
@@ -112,8 +124,23 @@
   .atlas-bar {
     min-height: calc(40px + env(safe-area-inset-top, 0px));
   }
+  .atlas-mobile-wiki-menu,
+  .atlas-mobile-search-btn {
+    display: inline-flex;
+  }
+  .atlas-brand.is-hidden-mobile-wiki,
+  .atlas-kbd {
+    display: none;
+  }
   .atlas-bar-left,
   .atlas-bar-right {
     gap: 4px;
+  }
+  .atlas-toast {
+    top: auto;
+    bottom: calc(58px + env(safe-area-inset-bottom, 0px));
+  }
+  .atlas-ime-open .atlas-toast {
+    bottom: 12px;
   }
 }

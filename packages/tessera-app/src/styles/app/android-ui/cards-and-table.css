@@ -5,10 +5,6 @@
   min-width: 0;
 }
 
-.app-root.is-android-ui .ws-controls-left > .ws-switcher-wrap:first-child .ws-switch-btn {
-  overflow: hidden;
-}
-
 .app-root.is-android-ui .ws-switch-btn > span:first-child,
 .app-root.is-android-ui .ws-switch-btn .ws-count,
 .app-root.is-android-ui .ws-switch-btn svg {
@@ -73,11 +69,11 @@
   padding-bottom: calc(var(--android-nav-height) + var(--android-focus-height) + 96px + env(safe-area-inset-bottom, 0px));
 }
 
-.app-root.is-android-ui .settings-view {
+.app-root.is-android-ui .scroll-view.settings-scroll-host {
   padding: 14px 14px calc(var(--android-nav-height) + 32px + env(safe-area-inset-bottom, 0px));
 }
 
-.app-root.is-android-ui.has-active-focus .settings-view {
+.app-root.is-android-ui.has-active-focus .scroll-view.settings-scroll-host {
   padding-bottom: calc(var(--android-nav-height) + var(--android-focus-height) + 42px + env(safe-area-inset-bottom, 0px));
 }
 
@@ -175,7 +171,7 @@
   height: 32px;
   min-height: 32px;
   font-size: var(--text-meta);
-  border-radius: 999px;
+  border-radius: var(--btn-radius, 9px);
   background-color: var(--surface-card);
   border: 1px solid var(--border-subtle);
 }
@@ -231,3 +227,59 @@
   justify-content: center;
 }
 .app-root.is-android-ui .pagination-rows-meta { display: none; }
+
+.app-root.is-android-ui .todos-prio-chip,
+.app-root.is-android-ui .todos-date-chip {
+  position: relative;
+  min-height: 36px;
+  height: 36px;
+  padding: 0 11px;
+  font-size: 13px;
+  border-radius: var(--btn-radius, 9px);
+}
+.app-root.is-android-ui .todos-prio-chip::after,
+.app-root.is-android-ui .todos-date-chip::after,
+.app-root.is-android-ui .todos-date-picker-wrap::after {
+  content: "";
+  position: absolute;
+  inset: -4px -2px;
+}
+.app-root.is-android-ui .todos-date-picker-wrap {
+  position: relative;
+  min-height: 36px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: var(--btn-radius, 9px);
+}
+.app-root.is-android-ui .todos-date-input {
+  min-height: 34px;
+  height: 34px;
+  font-size: 14px;
+  padding: 0;
+}
+.app-root.is-android-ui .todos-ws-select {
+  min-height: 36px;
+  height: 36px;
+  font-size: 13px;
+  border-radius: var(--btn-radius, 9px);
+}
+.app-root.is-android-ui .todo-title-btn {
+  position: relative;
+  padding: 6px 0;
+  min-height: 36px;
+}
+.app-root.is-android-ui .todo-title-btn::after {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+.app-root.is-android-ui .todo-prio-pill {
+  position: relative;
+  min-height: 24px;
+  padding: 2px 9px;
+}
+.app-root.is-android-ui .todo-prio-pill::after {
+  content: "";
+  position: absolute;
+  inset: -10px -8px;
+}

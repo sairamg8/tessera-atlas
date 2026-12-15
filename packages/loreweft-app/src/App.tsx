@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { atlasBus } from "@atlas/shared";
+import { atlasBus, atlasSyncCoordinator } from "@atlas/shared";
 import { applyAtlasTheme, ATLAS_THEME_STORAGE_KEY, normalizeAtlasTheme } from "@atlas/theme";
 import { FileText, GitFork, LayoutGrid, Network, Paperclip } from "lucide-react";
 import { AttachmentsView } from "./components/AttachmentsView";
@@ -11,6 +11,7 @@ import { PageEditor } from "./components/PageEditor";
 import { RightInspector } from "./components/RightInspector";
 import { Sidebar } from "./components/Sidebar";
 import { TopBar } from "./components/TopBar";
+import { dispatchLoreweftBack, hasLoreweftBackHandlers } from "./lib/backStack";
 import {
   getAndroidClampedFontScale,
   getDesktopGoogleAccessToken,
@@ -138,6 +139,35 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
     };
   }, []);
 
+  // Automatically follow live internet reachability for Knowledge sync state
+  useEffect(() => {
+    let prevOffline = !atlasSyncCoordinator.getTelemetry().reachability.online;
+    const syncOfflineFromReachability = (offline: boolean) => {
+      atlasBus.setOffline(offline);
+      useVaultStore.setState((s) => {
+        const nextStatus = offline
+          ? "offline"
+          : s.sync.googleConnected
+          ? s.sync.pendingDeltas > 0
+            ? "local"
+            : "synced"
+          : "local";
+        if (s.sync.offline === offline && s.sync.status === nextStatus) return s;
+        return { sync: { ...s.sync, offline, status: nextStatus } };
+      });
+    };
+    syncOfflineFromReachability(prevOffline);
+    return atlasSyncCoordinator.subscribe((telemetry) => {
+      const nextOffline = !telemetry.reachability.online;
+      if (nextOffline === prevOffline) return;
+      prevOffline = nextOffline;
+      syncOfflineFromReachability(nextOffline);
+      if (!nextOffline) {
+        void useVaultStore.getState().syncWithGoogleDrive("online");
+      }
+    });
+  }, []);
+
   useEffect(() => {
     atlasBus.setLoreweftSyncStatus({
       connected: Boolean(syncState.googleConnected || gdriveAccessToken.trim().length > 10),
@@ -178,11 +208,8 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
     });
   }, []);
 
-  // Automatic Google Drive sync & push lifecycle hooks (online, resume, background flush, 60s poll)
+  // Automatic Google Drive sync & push lifecycle hooks (resume, background flush, 60s poll)
   useEffect(() => {
-    const onOnline = () => {
-      void useVaultStore.getState().syncWithGoogleDrive("online");
-    };
     const onVisibility = () => {
       if (document.visibilityState === "hidden") {
         useVaultStore.getState().flushAutoSyncNow();
@@ -196,10 +223,8 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
       }
     }, 60_000);
 
-    window.addEventListener("online", onOnline);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
-      window.removeEventListener("online", onOnline);
       document.removeEventListener("visibilitychange", onVisibility);
       window.clearInterval(intervalId);
     };
@@ -308,12 +333,28 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
   // Android Predictive Back Stack:
   // Foreground app modals -> active view/editor popovers -> mobile drawer -> secondary tab -> moveTaskToBack
   useEffect(() => {
+    if (typeof window !== "undefined") {
+      const isNarrowViewport = window.innerWidth <= 900;
+      const canHandle = Boolean(
+        paletteOpen ||
+          hasLoreweftBackHandlers() ||
+          (isNarrowViewport && (sidebarOpen || inspectorOpen)) ||
+          activeMode !== "page"
+      );
+      (window as unknown as { __atlasLoreweftCanBack?: boolean }).__atlasLoreweftCanBack = canHandle;
+      window.dispatchEvent(new Event("atlas:back-state-changed"));
+    }
+  }, [paletteOpen, sidebarOpen, inspectorOpen, activeMode]);
+
+  useEffect(() => {
     return atlasBus.registerLoreweftActions({
       handleBack: () => {
         if (paletteOpen) {
           setPaletteOpen(false);
           return true;
         }
+
+        if (dispatchLoreweftBack()) return true;
 
         const backEvt = new CustomEvent("loreweft:back", { cancelable: true });
         window.dispatchEvent(backEvt);
@@ -507,6 +548,10 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
       );
       if (action === "escape") {
         setPaletteOpen(false);
+        if (isNarrow) {
+          setInspectorOpen(false);
+          setSidebarOpen(false);
+        }
       } else if (action === "toggle_palette") {
         e.preventDefault();
         setPaletteOpen((v) => !v);

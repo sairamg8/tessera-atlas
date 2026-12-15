@@ -77,14 +77,14 @@ export function CommandPaletteModal({
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-card" style={{ width: "min(540px, 100%)", padding: 0, overflow: "hidden" }} onClick={(e) => e.stopPropagation()}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "12px 14px", borderBottom: "1px solid var(--border-subtle)" }}>
-          <Search size={16} color="var(--text-muted)" />
+      <div className="modal-card cmd-palette-card" onClick={(e) => e.stopPropagation()}>
+        <div className="cmd-palette-header">
+          <Search size={16} color="var(--text-muted)" style={{ flexShrink: 0 }} />
           <input
             autoFocus
             type="text"
+            className="cmd-palette-input"
             placeholder="Jump to note, switch view, or open Whiteboard…"
-            style={{ flex: 1, border: "none", background: "transparent", outline: "none" }}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
@@ -96,35 +96,33 @@ export function CommandPaletteModal({
           />
           <span className="key-badge">ESC</span>
         </div>
-        <div style={{ maxHeight: 320, overflowY: "auto", padding: 6, display: "flex", flexDirection: "column", gap: 2 }}>
+        <div className="cmd-palette-list">
           {matchedItems.map((it) => (
             <button
               key={it.id}
               type="button"
-              className="pill-btn"
-              style={{ justifyContent: "space-between", border: "none", width: "100%", padding: "8px 10px" }}
+              className="cmd-palette-row"
               onClick={() => {
                 onSelectItem(it);
                 onClose();
               }}
             >
-              <span><strong>{it.key}</strong> · {it.title}</span>
-              <span style={{ fontSize: "var(--text-micro)", color: "var(--text-muted)" }}>{it.status} · {it.vitality}</span>
+              <span className="cmd-palette-title"><strong>{it.key}</strong> · {it.title}</span>
+              <span className="cmd-palette-sub">{it.status} · {it.vitality}</span>
             </button>
           ))}
           {matchedActions.map((act) => (
             <button
               key={act.label}
               type="button"
-              className="pill-btn"
-              style={{ justifyContent: "space-between", border: "none", width: "100%", padding: "8px 10px" }}
+              className="cmd-palette-row"
               onClick={() => {
                 act.run();
                 onClose();
               }}
             >
-              <span>{act.label}</span>
-              <span style={{ fontSize: "var(--text-micro)", color: "var(--text-muted)" }}>{act.sub}</span>
+              <span className="cmd-palette-title">{act.label}</span>
+              <span className="cmd-palette-sub">{act.sub}</span>
             </button>
           ))}
         </div>

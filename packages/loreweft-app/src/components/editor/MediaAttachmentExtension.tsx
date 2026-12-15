@@ -17,6 +17,7 @@ import {
   resolveAssetUrl,
   resolveAssetUrlSync,
 } from "../../lib/assetResolver";
+import { registerLoreweftBackHandler } from "../../lib/backStack";
 import { isAndroidTauriRuntime } from "../../lib/nativeVault";
 import { getLoreweftPortalTarget } from "../../lib/portalHost";
 import { useVaultStore } from "../../store/useVaultStore";
@@ -68,15 +69,14 @@ function MediaAttachmentView({ node, updateAttributes, deleteNode, selected }: N
         setLightboxOpen(false);
       }
     };
-    const onBack = (e: Event) => {
-      e.preventDefault();
-      setLightboxOpen(false);
-    };
     window.addEventListener("keydown", onKeyDown, true);
-    window.addEventListener("loreweft:back", onBack);
+    const offBack = registerLoreweftBackHandler(() => {
+      setLightboxOpen(false);
+      return true;
+    }, 30);
     return () => {
       window.removeEventListener("keydown", onKeyDown, true);
-      window.removeEventListener("loreweft:back", onBack);
+      offBack();
     };
   }, [lightboxOpen]);
 

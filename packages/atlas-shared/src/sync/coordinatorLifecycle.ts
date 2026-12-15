@@ -33,21 +33,23 @@ export function attachCoordinatorBindings(
 ): Array<() => void> {
   const unbind: Array<() => void> = [
     host.reachability.subscribe((status) => {
-      host.emitTelemetry();
-      if (status.online) {
+      host.bus.setOffline(!status.online);
+      if (!status.online) {
+        host.clearAllTimers();
+      } else {
         host.schedulePoll();
         host.flushDirtyTabs("reconnect");
       }
+      host.emitTelemetry();
     }),
     host.bus.on("offline-changed", ({ offline }) => {
+      if (offline) return;
       const cur = host.getPrefs();
-      if (cur.manualOffline === offline) return;
-      host.setPrefs(saveSmartSyncPrefs({ ...cur, manualOffline: offline }, host.storage));
-      if (offline) host.clearAllTimers();
-      else {
-        host.schedulePoll();
-        host.flushDirtyTabs("reconnect");
+      if (cur.manualOffline) {
+        host.setPrefs(saveSmartSyncPrefs({ ...cur, manualOffline: false }, host.storage));
       }
+      host.schedulePoll();
+      host.flushDirtyTabs("reconnect");
       host.emitTelemetry();
     }),
     host.bus.on("auto-sync-changed", ({ enabled }) => {

@@ -1,5 +1,6 @@
 import type { RefObject } from "react";
 import { CloudDownload, CloudUpload, Download, Lock, Upload } from "lucide-react";
+import { isAndroidTauriRuntime } from "../../lib/nativeVault";
 
 interface SyncEncryptionAndBackupSectionProps {
   showManualTokenInput: boolean;
@@ -174,7 +175,7 @@ export function SyncEncryptionAndBackupSection({
           <input
             ref={fileInputRef}
             type="file"
-            accept=".enc,.json"
+            accept={isAndroidTauriRuntime() ? "*/*" : ".enc,.json,application/json,application/octet-stream"}
             style={{ display: "none" }}
             onChange={onImportFile}
           />

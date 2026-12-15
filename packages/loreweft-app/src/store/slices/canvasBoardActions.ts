@@ -20,7 +20,10 @@ export function createCanvasBoardActions(
       };
       set((s) => {
         const nextBoards = [...s.canvasBoards, board];
-        scheduleDiskBoardsSave(s.diskVaultPath, nextBoards, id);
+        scheduleDiskBoardsSave(s.diskVaultPath, nextBoards, id, {
+          workspaceId: s.activeWorkspaceId,
+          immediate: true,
+        });
         return {
           canvasBoards: nextBoards,
           activeCanvasBoardId: id,
@@ -30,7 +33,7 @@ export function createCanvasBoardActions(
           canvasHistoryFuture: [],
         };
       });
-      persistActiveWorkspaceSnapshot(get());
+      persistActiveWorkspaceSnapshot(get(), true);
       get().markDirty();
       return id;
     },
@@ -59,10 +62,13 @@ export function createCanvasBoardActions(
               }
             : b
         );
-        scheduleDiskBoardsSave(s.diskVaultPath, nextBoards, s.activeCanvasBoardId);
+        scheduleDiskBoardsSave(s.diskVaultPath, nextBoards, s.activeCanvasBoardId, {
+          workspaceId: s.activeWorkspaceId,
+          immediate: true,
+        });
         return { canvasBoards: nextBoards };
       });
-      persistActiveWorkspaceSnapshot(get());
+      persistActiveWorkspaceSnapshot(get(), true);
       get().markDirty();
     },
 
@@ -74,7 +80,10 @@ export function createCanvasBoardActions(
       set((s) => {
         const nextId = s.activeCanvasBoardId === boardId ? nextActive.id : s.activeCanvasBoardId;
         const activeBoard = remaining.find((b) => b.id === nextId) ?? nextActive;
-        scheduleDiskBoardsSave(s.diskVaultPath, remaining, nextId);
+        scheduleDiskBoardsSave(s.diskVaultPath, remaining, nextId, {
+          workspaceId: s.activeWorkspaceId,
+          immediate: true,
+        });
         return {
           canvasBoards: remaining,
           activeCanvasBoardId: nextId,
@@ -84,7 +93,7 @@ export function createCanvasBoardActions(
           canvasHistoryFuture: [],
         };
       });
-      persistActiveWorkspaceSnapshot(get());
+      persistActiveWorkspaceSnapshot(get(), true);
       get().markDirty();
     },
   };

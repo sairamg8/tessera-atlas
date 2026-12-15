@@ -2,11 +2,13 @@ interface AndroidNativeBridge {
   setSystemBarTheme?: (isLight: boolean, bgHex: string) => void;
   openExternalUrl?: (url: string) => void;
   openLocalFile?: (absPath: string) => boolean;
-  mirrorAutoBackup?: (fileName: String, content: String) => boolean;
+  mirrorAutoBackup?: (fileName: string, content: string) => boolean;
   copyText?: (text: string) => void;
   getClampedFontScale?: () => number;
   hapticTick?: (kind: "tick" | "confirm" | "context") => void;
   moveToBack?: () => void;
+  copyContentUriToCacheJson?: (uriStr: string) => string | null;
+  deleteCachedImportFile?: (absPath: string) => boolean;
 }
 
 export function getAndroidBridge(): AndroidNativeBridge | null {

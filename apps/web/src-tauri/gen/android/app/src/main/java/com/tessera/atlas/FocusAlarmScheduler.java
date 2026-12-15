@@ -11,6 +11,7 @@ final class FocusAlarmScheduler {
     private static final int ALARM_PENDING_INTENT_RC = TesseraFocusService.ALARM_PENDING_INTENT_RC;
     private static final int BREAK_ALARM_RC = TesseraFocusService.BREAK_ALARM_PENDING_INTENT_RC;
     private static final int OVERTIME_NUDGE_RC = TesseraFocusService.OVERTIME_NUDGE_PENDING_INTENT_RC;
+    private static final int ALARM_SHOW_ACTIVITY_RC = 4107;
 
     private final TesseraFocusService service;
     private final Handler handler;
@@ -57,11 +58,31 @@ final class FocusAlarmScheduler {
         return PendingIntent.getBroadcast(ctx, rc, intent, flags);
     }
 
-    private void scheduleExactAt(AlarmManager am, long triggerAtMs, PendingIntent pi) {
+    private PendingIntent buildShowActivityPendingIntent() {
+        Intent showIntent = new Intent(service, MainActivity.class);
+        showIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        int flags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+            ? PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT
+            : PendingIntent.FLAG_UPDATE_CURRENT;
+        return PendingIntent.getActivity(service, ALARM_SHOW_ACTIVITY_RC, showIntent, flags);
+    }
+
+    private void scheduleExactAt(AlarmManager am, long triggerAtMs, PendingIntent pi, boolean useAlarmClock) {
         if (am == null) return;
         try {
             boolean canExact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms();
             if (canExact) {
+                if (useAlarmClock && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                    try {
+                        AlarmManager.AlarmClockInfo info = new AlarmManager.AlarmClockInfo(
+                            triggerAtMs,
+                            buildShowActivityPendingIntent()
+                        );
+                        am.setAlarmClock(info, pi);
+                        return;
+                    } catch (SecurityException ignoredAlarmClock) {
+                    }
+                }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                     am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi);
                 } else {
@@ -83,7 +104,7 @@ final class FocusAlarmScheduler {
         AlarmManager am = (AlarmManager) service.getSystemService(Context.ALARM_SERVICE);
         if (am != null) {
             PendingIntent pi = buildAlarmPendingIntent(title, alarmSec, alarmVolume, preset);
-            scheduleExactAt(am, endsAtMs, pi);
+            scheduleExactAt(am, endsAtMs, pi, true);
         }
 
         if (completionRunnable != null) {
@@ -138,7 +159,7 @@ final class FocusAlarmScheduler {
                 alarmVolume,
                 preset
             );
-            scheduleExactAt(am, endsAtMs, pi);
+            scheduleExactAt(am, endsAtMs, pi, true);
         }
     }
 
@@ -160,7 +181,7 @@ final class FocusAlarmScheduler {
                 alarmVolume,
                 preset
             );
-            scheduleExactAt(am, triggerAtMs, pi);
+            scheduleExactAt(am, triggerAtMs, pi, false);
         }
     }
 

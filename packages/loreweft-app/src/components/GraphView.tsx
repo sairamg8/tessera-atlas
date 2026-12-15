@@ -259,7 +259,7 @@ export function GraphView() {
       // Ignore synthetic events
     }
 
-    if (activePointersRef.current.size === 2) {
+    if (activePointersRef.current.size >= 2) {
       const pts = Array.from(activePointersRef.current.values());
       const dist = Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
       const midX = (pts[0].x + pts[1].x) / 2;
@@ -351,7 +351,29 @@ export function GraphView() {
 
   const releasePointer = (e: React.PointerEvent<HTMLCanvasElement>, cancelled = false) => {
     activePointersRef.current.delete(e.pointerId);
-    if (activePointersRef.current.size < 2) {
+    const wasPinching = Boolean(pinchRef.current);
+    if (activePointersRef.current.size >= 2 && wasPinching) {
+      const pts = Array.from(activePointersRef.current.values());
+      pinchRef.current = {
+        dist: Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y)),
+        midX: (pts[0].x + pts[1].x) / 2,
+        midY: (pts[0].y + pts[1].y) / 2,
+        scale: viewRef.current.scale,
+        tx: viewRef.current.tx,
+        ty: viewRef.current.ty,
+      };
+    } else if (activePointersRef.current.size === 1 && wasPinching) {
+      pinchRef.current = null;
+      const [[remId, remPt]] = Array.from(activePointersRef.current.entries());
+      draggingRef.current = {
+        kind: "pan",
+        pointerId: remId,
+        startX: remPt.x,
+        startY: remPt.y,
+        startTx: viewRef.current.tx,
+        startTy: viewRef.current.ty,
+      };
+    } else if (activePointersRef.current.size < 2) {
       pinchRef.current = null;
     }
     try {

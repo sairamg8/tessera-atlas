@@ -61,8 +61,8 @@ export function parseBoardsFromDisk(
       if (Array.isArray(parsed) && parsed.length > 0) {
         return dedupeCanvasBoards(parsed);
       }
-    } catch {
-      // Fallback
+    } catch (err) {
+      console.error("[parseBoardsFromDisk] boards.json is corrupt; falling back", err);
     }
   }
   if (legacyCanvasJson) {
@@ -90,9 +90,9 @@ export function parseCollectionsFromDisk(collectionsJson: string | null): SavedC
   if (collectionsJson) {
     try {
       const parsed = JSON.parse(collectionsJson) as SavedCollection[];
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-    } catch {
-      // Fallback
+      if (Array.isArray(parsed)) return parsed; // an empty list is a valid user state
+    } catch (err) {
+      console.error("[parseCollectionsFromDisk] collections.json is corrupt; using defaults", err);
     }
   }
   return makeDefaultCollections();

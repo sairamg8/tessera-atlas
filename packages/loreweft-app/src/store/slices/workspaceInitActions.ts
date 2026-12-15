@@ -1,4 +1,4 @@
-import { atlasBus } from "@atlas/shared";
+import { atlasBus, atlasSyncCoordinator } from "@atlas/shared";
 import { idbListWorkspaceRecords, idbPutWorkspace, idbPutWorkspaceRecord } from "../../lib/indexedDbStorage.ts";
 import { getDefaultVaultPath, getDesktopGoogleOAuthStatus, isDesktopRuntime, listDesktopWorkspaces, upsertDesktopWorkspace } from "../../lib/nativeVault.ts";
 import type { NoteCheckpoint, VaultNote, WorkspaceRecord } from "../../types/vault.ts";
@@ -54,8 +54,22 @@ export function createWorkspaceInitActions(
         } catch {
           // Ignore OAuth probe errors
         }
-        set({ workspacesReady: true });
-        atlasBus.setOffline(get().sync.offline);
+        const initialOfflineDesktop = !atlasSyncCoordinator.getTelemetry().reachability.online;
+        set((s) => ({
+          workspacesReady: true,
+          sync: {
+            ...s.sync,
+            offline: initialOfflineDesktop,
+            status: initialOfflineDesktop
+              ? "offline"
+              : s.sync.googleConnected
+              ? s.sync.pendingDeltas > 0
+                ? "local"
+                : "synced"
+              : "local",
+          },
+        }));
+        atlasBus.setOffline(initialOfflineDesktop);
         if (connected && canAutoSync(get())) {
           const initWsId = get().activeWorkspaceId;
           const initGen = getWorkspaceGen();
@@ -152,8 +166,22 @@ export function createWorkspaceInitActions(
           // Ignore static preview / offline web OAuth probe errors
         }
       }
-      set({ workspacesReady: true });
-      atlasBus.setOffline(get().sync.offline);
+      const initialOfflineWeb = !atlasSyncCoordinator.getTelemetry().reachability.online;
+      set((s) => ({
+        workspacesReady: true,
+        sync: {
+          ...s.sync,
+          offline: initialOfflineWeb,
+          status: initialOfflineWeb
+            ? "offline"
+            : s.sync.googleConnected
+            ? s.sync.pendingDeltas > 0
+              ? "local"
+              : "synced"
+            : "local",
+        },
+      }));
+      atlasBus.setOffline(initialOfflineWeb);
       if (webConnected && canAutoSync(get())) {
         const initWsId = get().activeWorkspaceId;
         const initGen = getWorkspaceGen();

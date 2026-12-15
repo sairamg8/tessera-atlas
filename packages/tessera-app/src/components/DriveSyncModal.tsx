@@ -151,7 +151,7 @@ export function DriveSyncModal({
             </div>
             <input
               type="file"
-              accept=".json,application/json"
+              accept={androidNative ? "*/*" : ".json,application/json"}
               style={{ fontSize: "var(--text-micro)" }}
               onChange={(e) => {
                 const file = e.target.files?.[0];

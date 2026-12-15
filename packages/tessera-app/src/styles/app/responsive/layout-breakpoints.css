@@ -127,6 +127,9 @@
 }
 
 @media (pointer: coarse) {
+  .cmd-btn kbd {
+    display: none;
+  }
   .connector-port {
     opacity: 0.78;
     width: 18px;

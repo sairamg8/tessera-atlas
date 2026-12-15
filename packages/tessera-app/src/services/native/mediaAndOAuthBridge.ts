@@ -33,16 +33,17 @@ export async function clearLocalOAuthConfig(): Promise<LocalOAuthStatus> {
 
 export async function exportBackupFile(filename: string, content: string): Promise<string | null> {
   const androidCompat = getLoreweftAndroidCompat();
+  if (androidCompat?.exportTextFile) {
+    const ok = androidCompat.exportTextFile(filename, content);
+    if (!ok) {
+      throw new Error("Unable to launch Android Share Sheet for backup export.");
+    }
+    return filename;
+  }
   const invoke = getTauriInvoke();
   if (invoke) {
     const res = await invoke<{ ok: boolean; location: string }>("save_backup_file", { filename, content });
-    if (androidCompat?.exportTextFile) {
-      androidCompat.exportTextFile(filename, content);
-    }
     return res?.location ?? filename;
-  }
-  if (androidCompat?.exportTextFile?.(filename, content)) {
-    return filename;
   }
   const plugin = getCapacitorNativePlugin();
   if (plugin?.saveBackupFile) {

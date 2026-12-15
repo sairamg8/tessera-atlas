@@ -64,7 +64,7 @@ export async function executeRemoveSyncPassphrase(
 ): Promise<{ ok: boolean; message: string }> {
   const start = get();
   if (start.sync.offline) {
-    return { ok: false, message: "Cannot remove password while in Offline mode." };
+    return { ok: false, message: "No internet connection — changes are saved locally and will sync automatically when back online." };
   }
   const currentPass = start.vaultPassphrase.trim();
   if (currentPass.length < 6) {

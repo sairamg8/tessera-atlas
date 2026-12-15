@@ -14,11 +14,15 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Color
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.os.SystemClock
+import android.provider.OpenableColumns
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
@@ -36,8 +40,11 @@ import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
+import java.util.UUID
 
 class MainActivity : TauriActivity() {
   private val prefsName = "loreweft_ui_prefs"
@@ -51,6 +58,13 @@ class MainActivity : TauriActivity() {
   private var currentBgColor: Int = Color.parseColor("#0A0D14")
   private var suppressVolumeKeyUpUntilMs: Long = 0L
   private var focusEventReceiver: BroadcastReceiver? = null
+  private var networkCallback: ConnectivityManager.NetworkCallback? = null
+  @Volatile
+  private var lastNetworkStatusJson: String? = null
+  private var lastAppliedImeVisible: Boolean? = null
+  private var latestImeVisible: Boolean = false
+  private var lastFlushElapsedMs: Long = 0L
+  private lateinit var backPressedCallback: OnBackPressedCallback
 
   companion object {
     @Volatile
@@ -100,7 +114,6 @@ class MainActivity : TauriActivity() {
 
     val content = findViewById<View>(android.R.id.content)
     if (content != null) {
-      var lastImeVisible: Boolean? = null
       ViewCompat.setOnApplyWindowInsetsListener(content) { v, windowInsets ->
         val bars = windowInsets.getInsets(
           WindowInsetsCompat.Type.systemBars()
@@ -109,10 +122,11 @@ class MainActivity : TauriActivity() {
         )
         v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
         val imeVisible = windowInsets.isVisible(WindowInsetsCompat.Type.ime())
-        if (lastImeVisible != imeVisible) {
-          lastImeVisible = imeVisible
-          val wv = attachedWebView ?: findWebView(v)
-          wv?.post {
+        latestImeVisible = imeVisible
+        val wv = attachedWebView ?: findWebView(v)
+        if (wv != null && lastAppliedImeVisible != imeVisible) {
+          lastAppliedImeVisible = imeVisible
+          wv.post {
             wv.evaluateJavascript(
               "document.documentElement.classList.toggle('atlas-ime-open', $imeVisible);",
               null
@@ -133,8 +147,9 @@ class MainActivity : TauriActivity() {
     }
 
     registerFocusEventReceiver()
+    registerConnectivityCallback()
 
-    onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+    backPressedCallback = object : OnBackPressedCallback(false) {
       override fun handleOnBackPressed() {
         val wv = attachedWebView ?: content?.let { findWebView(it) }
         if (wv == null) {
@@ -147,7 +162,8 @@ class MainActivity : TauriActivity() {
           }
         }
       }
-    })
+    }
+    onBackPressedDispatcher.addCallback(this, backPressedCallback)
 
     content?.post { attachJsBridge(content) }
     handleNotificationLaunchIntent(intent)
@@ -219,31 +235,40 @@ class MainActivity : TauriActivity() {
   }
 
   override fun onPause() {
+    TesseraFocusService.mainActivityResumed = false
     flushPendingWebWrites()
     super.onPause()
   }
 
   override fun onResume() {
     super.onResume()
+    TesseraFocusService.mainActivityResumed = true
     suppressNextBubbleOnStop = false
+    emitNetworkStatusToWebView(force = true)
+    attachedWebView?.post {
+      attachedWebView?.evaluateJavascript(
+        "window.__tesseraCheckPendingFocusActions && window.__tesseraCheckPendingFocusActions();",
+        null
+      )
+    }
     dispatchWindowFocusEvent()
   }
 
   override fun onStop() {
     super.onStop()
-    flushPendingWebWrites()
     val shouldSuppress = suppressNextBubbleOnStop
     val activeOrPersisted = TesseraFocusService.hasActiveOrPersistedTimer(this)
     val bubbleEnabled = TesseraFocusService.isFloatingBubbleEnabled(this)
+    val canDrawOverlays = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)
     android.util.Log.d(
       "TesseraMainActivity",
-      "onStop: suppress=$shouldSuppress activeOrPersisted=$activeOrPersisted bubbleEnabled=$bubbleEnabled"
+      "onStop: suppress=$shouldSuppress activeOrPersisted=$activeOrPersisted bubbleEnabled=$bubbleEnabled canDrawOverlays=$canDrawOverlays"
     )
     if (shouldSuppress) {
       suppressNextBubbleOnStop = false
       return
     }
-    if (FocusServiceLogic.shouldShowBubbleOnStop(
+    if (canDrawOverlays && FocusServiceLogic.shouldShowBubbleOnStop(
         false,
         activeOrPersisted,
         bubbleEnabled
@@ -270,7 +295,9 @@ class MainActivity : TauriActivity() {
   }
 
   override fun onDestroy() {
+    TesseraFocusService.mainActivityResumed = false
     TesseraFocusService.mainActivityAlive = false
+    unregisterConnectivityCallback()
     focusEventReceiver?.let {
       try {
         unregisterReceiver(it)
@@ -379,6 +406,9 @@ class MainActivity : TauriActivity() {
   }
 
   private fun flushPendingWebWrites() {
+    val nowElapsed = SystemClock.elapsedRealtime()
+    if (nowElapsed - lastFlushElapsedMs < 1500L) return
+    lastFlushElapsedMs = nowElapsed
     val script =
       "window.__loreweftFlushPendingWrites && window.__loreweftFlushPendingWrites(); window.__tesseraFlushPendingWrites && window.__tesseraFlushPendingWrites();"
     val wv = attachedWebView ?: return
@@ -388,6 +418,94 @@ class MainActivity : TauriActivity() {
       wv.post {
         wv.evaluateJavascript(script, null)
       }
+    }
+  }
+
+  private fun computeNetworkStatusJson(): JSONObject {
+    val status = JSONObject()
+    try {
+      val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+      val active = cm?.activeNetwork
+      val caps = if (active != null) cm.getNetworkCapabilities(active) else null
+      val online = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+      val validated = if (caps != null) {
+        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+      } else {
+        false
+      }
+      val metered = caps == null || !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+      val transport: Any = when {
+        !online || caps == null -> JSONObject.NULL
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "cellular"
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "ethernet"
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> "vpn"
+        else -> "other"
+      }
+      status.put("online", online)
+      status.put("validated", validated)
+      status.put("metered", metered)
+      status.put("transport", transport)
+    } catch (_: SecurityException) {
+      status.put("online", true)
+      status.put("validated", true)
+      status.put("metered", false)
+      status.put("transport", JSONObject.NULL)
+    } catch (_: Exception) {
+      status.put("online", false)
+      status.put("validated", false)
+      status.put("metered", true)
+      status.put("transport", JSONObject.NULL)
+    }
+    return status
+  }
+
+  private fun emitNetworkStatusToWebView(force: Boolean = false) {
+    val json = computeNetworkStatusJson().toString()
+    if (!force && json == lastNetworkStatusJson) return
+    lastNetworkStatusJson = json
+    val wv = attachedWebView ?: return
+    val script =
+      "(function(d){window.__atlasNetworkStatus=d;if(typeof window.__atlasOnConnectivity==='function'){window.__atlasOnConnectivity(d);}window.dispatchEvent(new CustomEvent('atlas:network-change',{detail:d}));})($json);"
+    wv.post {
+      wv.evaluateJavascript(script, null)
+    }
+  }
+
+  private fun registerConnectivityCallback() {
+    val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+    val cb = object : ConnectivityManager.NetworkCallback() {
+      override fun onAvailable(network: Network) {
+        emitNetworkStatusToWebView()
+      }
+
+      override fun onLost(network: Network) {
+        emitNetworkStatusToWebView()
+      }
+
+      override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+        emitNetworkStatusToWebView()
+      }
+
+      override fun onUnavailable() {
+        emitNetworkStatusToWebView()
+      }
+    }
+    try {
+      cm.registerDefaultNetworkCallback(cb)
+      networkCallback = cb
+    } catch (err: Exception) {
+      android.util.Log.w("TesseraMainActivity", "registerDefaultNetworkCallback failed", err)
+    }
+  }
+
+  private fun unregisterConnectivityCallback() {
+    val cb = networkCallback ?: return
+    networkCallback = null
+    try {
+      val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+      cm?.unregisterNetworkCallback(cb)
+    } catch (_: Exception) {
     }
   }
 
@@ -404,6 +522,15 @@ class MainActivity : TauriActivity() {
     webView.settings.textZoom = 100
     webView.addJavascriptInterface(AndroidBridge(), "LoreweftAndroid")
     webView.addJavascriptInterface(TesseraAndroidBridge(), "TesseraAndroid")
+    lastAppliedImeVisible = latestImeVisible
+    val imeNow = latestImeVisible
+    webView.post {
+      webView.evaluateJavascript(
+        "document.documentElement.classList.toggle('atlas-ime-open', $imeNow);",
+        null
+      )
+    }
+    emitNetworkStatusToWebView(force = true)
   }
 
   private fun attachJsBridge(root: View) {
@@ -534,11 +661,15 @@ class MainActivity : TauriActivity() {
           setDataAndType(uri, mime)
           addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         }
+        if (intent.resolveActivity(packageManager) == null) {
+          return false
+        }
         runOnUiThread {
           try {
             suppressNextBubble()
             startActivity(Intent.createChooser(intent, shareableFile.name))
           } catch (err: Exception) {
+            suppressNextBubbleOnStop = false
             android.util.Log.e("LoreweftAndroid", "Failed to open local file: $absPath", err)
           }
         }
@@ -637,6 +768,73 @@ class MainActivity : TauriActivity() {
         moveTaskToBack(true)
       }
     }
+
+    @JavascriptInterface
+    fun isNetworkOnline(): Boolean {
+      val obj = computeNetworkStatusJson()
+      return obj.optBoolean("online", false) && obj.optBoolean("validated", false)
+    }
+
+    @JavascriptInterface
+    fun setCanHandleBack(canHandle: Boolean) {
+      runOnUiThread {
+        if (::backPressedCallback.isInitialized) {
+          backPressedCallback.isEnabled = canHandle
+        }
+      }
+    }
+
+    @JavascriptInterface
+    fun copyContentUriToCacheJson(uriStr: String): String? {
+      if (!uriStr.startsWith("content://")) return null
+      return try {
+        val uri = Uri.parse(uriStr)
+        val mime = contentResolver.getType(uri) ?: "application/octet-stream"
+        var displayName: String? = null
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+          if (cursor.moveToFirst()) {
+            val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+            if (idx >= 0) displayName = cursor.getString(idx)
+          }
+        }
+        val rawName = displayName?.trim()?.takeIf { it.isNotEmpty() } ?: run {
+          val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mime)
+          if (!ext.isNullOrBlank()) "attachment.$ext" else "attachment.bin"
+        }
+        val safeName = rawName.replace(Regex("[^a-zA-Z0-9._\\- ]"), "_")
+        val importsDir = File(cacheDir, "imports").apply { mkdirs() }
+        val tempFile = File(importsDir, "${UUID.randomUUID()}_$safeName")
+        contentResolver.openInputStream(uri)?.use { input ->
+          FileOutputStream(tempFile).use { output ->
+            input.copyTo(output)
+          }
+        } ?: return null
+        JSONObject()
+          .put("path", tempFile.absolutePath)
+          .put("fileName", safeName)
+          .put("mimeType", mime)
+          .toString()
+      } catch (err: Exception) {
+        android.util.Log.e("LoreweftAndroid", "copyContentUriToCacheJson failed: $uriStr", err)
+        null
+      }
+    }
+
+    @JavascriptInterface
+    fun deleteCachedImportFile(absPath: String): Boolean {
+      return try {
+        val importsCanon = File(cacheDir, "imports").canonicalPath
+        val target = File(absPath)
+        val targetCanon = target.canonicalPath
+        if (targetCanon.startsWith(importsCanon + File.separator) && target.exists()) {
+          target.delete()
+        } else {
+          false
+        }
+      } catch (_: Exception) {
+        false
+      }
+    }
   }
 
   inner class TesseraAndroidBridge {
@@ -655,6 +853,24 @@ class MainActivity : TauriActivity() {
         prefs.edit().remove("pending_native_control_action").apply()
       }
       return action
+    }
+
+    @JavascriptInterface
+    fun consumePendingFocusActionsJson(): String? {
+      val prefs = getSharedPreferences(TesseraFocusService.TIMER_STATE_PREFS, Context.MODE_PRIVATE)
+      val rawList = prefs.getString("pending_native_control_actions", null)
+      val legacyAction = prefs.getString("pending_native_control_action", null)
+      if (rawList.isNullOrEmpty() && legacyAction.isNullOrEmpty()) {
+        return null
+      }
+      prefs.edit()
+        .remove("pending_native_control_actions")
+        .remove("pending_native_control_action")
+        .apply()
+      if (!rawList.isNullOrEmpty()) {
+        return rawList
+      }
+      return JSONArray().put(JSONObject().put("action", legacyAction)).toString()
     }
 
     @JavascriptInterface

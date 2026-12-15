@@ -160,10 +160,11 @@
 
 .todos-prio-chip,
 .todos-date-chip {
+  position: relative;
   border: 1px solid var(--border-subtle);
   background: var(--surface-1);
   color: var(--text-secondary);
-  border-radius: 999px;
+  border-radius: var(--btn-radius, 9px);
   font-size: 11px;
   font-weight: 700;
   padding: 3px 9px;
@@ -188,7 +189,7 @@
   align-items: center;
   gap: 4px;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--btn-radius, 9px);
   border: 1px solid var(--border-subtle);
   background: var(--surface-1);
   color: var(--text-secondary);
@@ -200,7 +201,7 @@
   background: transparent;
   color: var(--text-primary);
   font-size: 11px;
-  min-height: 24px !important;
+  min-height: 24px;
   outline: none;
 }
 
@@ -208,7 +209,7 @@
   border: 1px solid var(--border-subtle);
   background: var(--surface-1);
   color: var(--text-secondary);
-  border-radius: 999px;
+  border-radius: var(--btn-radius, 9px);
   padding: 3px 8px;
   font-size: 11px;
   font-weight: 600;
@@ -358,7 +359,7 @@
   border: none;
   background: transparent;
   padding: 0;
-  min-height: 0 !important;
+  min-height: 0;
   color: var(--text-primary);
   font-size: 13.5px;
   font-weight: 550;
@@ -366,6 +367,8 @@
   text-align: left;
   cursor: pointer;
   overflow-wrap: anywhere;
+}
+.todo-title-text {
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -385,7 +388,7 @@
   color: var(--prio-color, var(--active));
   border-radius: 999px;
   padding: 1px 7px;
-  min-height: 20px !important;
+  min-height: 20px;
   font-size: 10.5px;
   font-weight: 800;
   cursor: pointer;

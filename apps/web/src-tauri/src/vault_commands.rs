@@ -1,5 +1,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::UNIX_EPOCH;
 
 use base64::Engine as _;
@@ -219,12 +220,16 @@ pub(crate) fn vault_delete_folder(
         .map_err(|e| format!("Failed to delete folder: {:?}", e))
 }
 
+/// Serializes note saves so concurrent writes cannot allocate the same filename (TOCTOU).
+static NOTE_SAVE_LOCK: Mutex<()> = Mutex::new(());
+
 #[tauri::command]
 pub(crate) fn vault_save_note(
     vault_path: String,
     previous_rel_path: Option<String>,
     note: SaveNotePayload,
 ) -> Result<String, String> {
+    let _guard = NOTE_SAVE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let vault = Vault::open(&vault_path).map_err(|e| format!("Failed to open vault: {:?}", e))?;
     let clean_folder = sanitize_folder(&note.folder);
     let clean_stem = sanitize_path_segment(&note.title);
@@ -373,16 +378,27 @@ pub(crate) fn vault_import_attachment_file(
     vault_path: String,
     attachments_dir: String,
     source_path: String,
+    file_name: Option<String>,
 ) -> Result<AttachmentDto, String> {
+    if source_path.starts_with("content://") {
+        return Err(
+            "Cannot read Android content:// URI directly; stage via ContentResolver first"
+                .to_string(),
+        );
+    }
     let vault = Vault::open(&vault_path).map_err(|e| format!("Failed to open vault: {:?}", e))?;
     let src = PathBuf::from(&source_path);
-    let file_name = src
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("attachment")
-        .to_string();
+    let resolved_name = file_name
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| {
+            src.file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("attachment")
+                .to_string()
+        });
     let bytes = fs::read(&src).map_err(|e| format!("Failed to read source file: {}", e))?;
-    let meta = save_attachment(&vault, &attachments_dir, &file_name, &bytes)
+    let meta = save_attachment(&vault, &attachments_dir, &resolved_name, &bytes)
         .map_err(|e| format!("Failed to save attachment: {:?}", e))?;
     Ok(AttachmentDto::from(meta))
 }

@@ -59,7 +59,7 @@
   gap: 4px;
   min-height: 48px;
   padding: 14px;
-  border-radius: 20px;
+  border-radius: var(--card-radius, 14px);
   border: 1px solid var(--border-subtle);
   background: var(--surface-2);
   color: var(--text-primary);
@@ -100,7 +100,7 @@
   gap: 6px;
   min-height: 48px;
   padding: 6px 10px;
-  border-radius: 999px;
+  border-radius: var(--btn-radius, 9px);
   border: 1px solid var(--border-subtle);
   background: var(--surface-2);
   color: var(--text-primary);
@@ -166,7 +166,7 @@
 .android-focus-action-btn {
   min-height: 48px;
   justify-content: center;
-  border-radius: 999px;
+  border-radius: var(--btn-radius, 9px);
   font-size: var(--text-subtitle);
   font-weight: 700;
 }
@@ -180,25 +180,25 @@
   flex: 1;
   min-height: 48px;
   justify-content: center;
-  border-radius: 999px;
+  border-radius: var(--btn-radius, 9px);
   font-size: var(--text-subtitle);
 }
 
 .android-focus-stop-btn {
   min-height: 48px;
   padding: 0 18px;
-  border-radius: 999px;
+  border-radius: var(--btn-radius, 9px);
   font-size: var(--text-subtitle);
   justify-content: center;
 }
 
-:is(.app-root.is-android-ui, .atlas-focus-portal-host .is-android-ui) .modal-backdrop {
+:is(.app-root.is-android-ui, .atlas-focus-portal.is-android-ui) .modal-backdrop {
   align-items: flex-end;
   padding: 16px 0 0;
   animation: androidFadeIn 200ms var(--ease-default-effects);
 }
 
-:is(.app-root.is-android-ui, .atlas-focus-portal-host .is-android-ui) .modal-card {
+:is(.app-root.is-android-ui, .atlas-focus-portal.is-android-ui) .modal-card {
   width: 100%;
   max-width: 560px;
   max-height: calc(100dvh - 36px - env(safe-area-inset-top, 0px));
@@ -237,4 +237,15 @@
   min-height: 48px;
   border-radius: 12px;
   padding: 10px 12px;
+}
+
+.app-root.is-android-ui .modal-card.cmd-palette-card {
+  padding: 0;
+  gap: 0;
+}
+.app-root.is-android-ui .cmd-palette-list {
+  padding: 6px 8px calc(18px + env(safe-area-inset-bottom, 0px));
+}
+@media (pointer: coarse) {
+  .cmd-palette-header .key-badge { display: none; }
 }

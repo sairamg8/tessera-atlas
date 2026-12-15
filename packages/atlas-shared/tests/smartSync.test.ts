@@ -30,7 +30,7 @@ function createMemoryStorage(): Storage {
   };
 }
 
-test("SmartSync defaults autoSyncEnabled=true, persists manualOffline, and preserves legacy offline flag", () => {
+test("SmartSync defaults autoSyncEnabled=true, keeps manualOffline=false automatically, and reflects reachability on bus", () => {
   const storage = createMemoryStorage();
   const initial = loadSmartSyncPrefs(storage);
   assert.equal(initial.autoSyncEnabled, true);
@@ -41,8 +41,23 @@ test("SmartSync defaults autoSyncEnabled=true, persists manualOffline, and prese
     JSON.stringify({ state: { sync: { offline: true }, autoSyncEnabled: false } })
   );
   const migrated = loadSmartSyncPrefs(storage);
-  assert.equal(migrated.manualOffline, true);
+  assert.equal(migrated.manualOffline, false);
   assert.equal(migrated.autoSyncEnabled, true);
+
+  const bus = createAtlasBus();
+  const reach = new ReachabilityMonitor({ probeFn: async () => true });
+  reach.handleNativeSignal({ online: false, validated: false });
+  const coord = new AtlasSyncCoordinator({
+    bus,
+    reachability: reach,
+    storage,
+    bindLifecycle: false,
+  });
+  assert.equal(bus.isOffline(), true);
+  reach.handleNativeSignal({ online: true, validated: true });
+  assert.equal(bus.isOffline(), false);
+  coord.destroy();
+  reach.destroy();
 });
 
 test("resolveAtlasDriveFolderId deduplicates concurrent Action & Knowledge lookups", async () => {
@@ -208,4 +223,22 @@ test("AtlasSyncCoordinator.syncNow drains queued targets without self-deadlock",
 
   coord.destroy();
   reach.destroy();
+});
+
+test("ReachabilityMonitor.refresh treats unvalidated Android __atlasNetworkStatus as offline", async () => {
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  (globalThis as { window?: unknown }).window = {
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    __atlasNetworkStatus: { online: true, validated: false, metered: false, transport: "wifi" },
+  };
+  try {
+    const reach = new ReachabilityMonitor({ probeFn: async () => true });
+    assert.equal(reach.getStatus().online, false);
+    const refreshed = await reach.refresh({ probe: false });
+    assert.equal(refreshed.online, false);
+    reach.destroy();
+  } finally {
+    (globalThis as { window?: unknown }).window = prevWindow;
+  }
 });

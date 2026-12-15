@@ -31,9 +31,13 @@ import {
   noteDiskPathMap,
   noteWriteChains,
   persistActiveWorkspaceSnapshot,
+  scheduleDiskBoardsSave,
+  scheduleDiskCheckpointsSave,
+  scheduleDiskCollectionsSave,
   scheduleDiskNoteSave,
 } from "../vaultPersistence.ts";
 import { reconcileNotesWithDirtyJournal } from "../dirtyNoteJournal.ts";
+import { reconcileExtrasWithDirtyJournal } from "../dirtyWorkspaceExtrasJournal.ts";
 import type { VaultGet, VaultSet, VaultStore } from "../vaultTypes.ts";
 import { canAutoSync, cancelAutoPushTimer, clearAutoPushQueued } from "./syncHelpers.ts";
 
@@ -90,18 +94,37 @@ export function createSwitchWorkspaceAction(
         );
         const effectivePendingDeltas = (mergedRecord.pendingDeltas ?? 0) + recoveredNotes.length;
 
-        const boards = dedupeCanvasBoards(parseBoardsFromDisk(snap.boardsJson, snap.canvasJson));
-        const activeBoard = boards[0];
-        const collections = parseCollectionsFromDisk(snap.collectionsJson);
-        let checkpoints: NoteCheckpoint[] = [];
+        const rawBoards = dedupeCanvasBoards(parseBoardsFromDisk(snap.boardsJson, snap.canvasJson));
+        const rawCollections = parseCollectionsFromDisk(snap.collectionsJson);
+        let rawCheckpoints: NoteCheckpoint[] = [];
         if (snap.checkpointsJson) {
           try {
             const parsedCp = JSON.parse(snap.checkpointsJson) as NoteCheckpoint[];
-            if (Array.isArray(parsedCp)) checkpoints = parsedCp;
+            if (Array.isArray(parsedCp)) rawCheckpoints = parsedCp;
           } catch {
             // ignore malformed checkpoints
           }
         }
+        const extrasRec = reconcileExtrasWithDirtyJournal(
+          mergedRecord.id,
+          {
+            boards: rawBoards,
+            activeBoardId: rawBoards[0]?.id ?? "board_main",
+            collections: rawCollections,
+            checkpoints: rawCheckpoints,
+          },
+          mergedRecord.resetAt ?? null
+        );
+        const boards = dedupeCanvasBoards(extrasRec.boards);
+        const activeBoard =
+          boards.find((b) => b.id === extrasRec.activeBoardId) ?? boards[0];
+        const collections = extrasRec.collections;
+        const checkpoints = extrasRec.checkpoints;
+        const recoveredExtrasCount =
+          (extrasRec.recoveredBoards ? 1 : 0) +
+          (extrasRec.recoveredCollections ? 1 : 0) +
+          (extrasRec.recoveredCheckpoints ? 1 : 0);
+        const totalPendingDeltas = effectivePendingDeltas + recoveredExtrasCount;
 
         await saveDiskWorkspaceMeta(target.path, mergedRecord).catch(() => {});
         if (isSuperseded()) {
@@ -112,7 +135,11 @@ export function createSwitchWorkspaceAction(
           return { ok: false, message: "Workspace switch superseded." };
         }
 
-        const firstLive = selectLiveNotes(loadedNotes)[0];
+        const liveLoaded = selectLiveNotes(loadedNotes);
+        const rememberedId = get().lastActiveNoteByWorkspace?.[mergedRecord.id];
+        const firstLive =
+          (rememberedId ? liveLoaded.find((n) => n.id === rememberedId) : undefined) ??
+          [...liveLoaded].sort((a, b) => b.updatedAt - a.updatedAt)[0];
 
         set((s) => ({
           workspaces: updatedReg,
@@ -126,6 +153,14 @@ export function createSwitchWorkspaceAction(
             ...loadedNotes.map((n) => n.folder),
           ]),
           activeNoteId: firstLive?.id ?? "",
+          ...(firstLive?.id
+            ? {
+                lastActiveNoteByWorkspace: {
+                  ...(s.lastActiveNoteByWorkspace ?? {}),
+                  [mergedRecord.id]: firstLive.id,
+                },
+              }
+            : {}),
           checkpoints,
           attachments: snap.attachments,
           canvasBoards: boards,
@@ -138,9 +173,9 @@ export function createSwitchWorkspaceAction(
           activeTagFilter: null,
           sync: {
             ...s.sync,
-            pendingDeltas: effectivePendingDeltas,
+            pendingDeltas: totalPendingDeltas,
             lastSyncedAt: mergedRecord.lastSyncedAt ?? null,
-            status: s.sync.offline ? "offline" : effectivePendingDeltas > 0 ? "local" : s.sync.googleConnected ? "synced" : "local",
+            status: s.sync.offline ? "offline" : totalPendingDeltas > 0 ? "local" : s.sync.googleConnected ? "synced" : "local",
             passphraseRequired: false,
             lastError: undefined,
           },
@@ -148,9 +183,27 @@ export function createSwitchWorkspaceAction(
 
         if (recoveredNotes.length > 0) {
           for (const rec of recoveredNotes) {
-            scheduleDiskNoteSave(target.path, rec, { workspaceId: mergedRecord.id });
+            scheduleDiskNoteSave(target.path, rec, { workspaceId: mergedRecord.id, immediate: true });
           }
-          persistActiveWorkspaceSnapshot(get());
+          persistActiveWorkspaceSnapshot(get(), true);
+        }
+        if (extrasRec.recoveredBoards) {
+          scheduleDiskBoardsSave(target.path, boards, activeBoard.id, {
+            workspaceId: mergedRecord.id,
+            immediate: true,
+          });
+        }
+        if (extrasRec.recoveredCollections) {
+          scheduleDiskCollectionsSave(target.path, collections, {
+            workspaceId: mergedRecord.id,
+            immediate: true,
+          });
+        }
+        if (extrasRec.recoveredCheckpoints) {
+          scheduleDiskCheckpointsSave(target.path, checkpoints, {
+            workspaceId: mergedRecord.id,
+            immediate: true,
+          });
         }
 
         if (canAutoSync(get())) {
@@ -199,20 +252,43 @@ export function createSwitchWorkspaceAction(
         mergedResetAt
       );
       const effectivePendingDeltas = mergedPendingDeltas + recoveredNotes.length;
-      const boards = dedupeCanvasBoards(
+      const rawBoards = dedupeCanvasBoards(
         snap && snap.canvasBoards.length > 0
           ? snap.canvasBoards
           : [makeDefaultBoard("board_main")]
       );
-      const activeBoard =
-        boards.find((b) => b.id === snap?.activeCanvasBoardId) ?? boards[0];
-      const collections =
+      const rawActiveBoardId = snap?.activeCanvasBoardId ?? rawBoards[0]?.id ?? "board_main";
+      const rawCollections =
         snap && snap.savedCollections.length > 0
           ? snap.savedCollections
           : makeDefaultCollections();
+      const extrasRec = reconcileExtrasWithDirtyJournal(
+        finalRecord.id,
+        {
+          boards: rawBoards,
+          activeBoardId: rawActiveBoardId,
+          collections: rawCollections,
+          checkpoints: snap?.checkpoints ?? [],
+        },
+        mergedResetAt
+      );
+      const boards = dedupeCanvasBoards(extrasRec.boards);
+      const activeBoard =
+        boards.find((b) => b.id === extrasRec.activeBoardId) ?? boards[0];
+      const collections = extrasRec.collections;
+      const checkpoints = extrasRec.checkpoints;
+      const recoveredExtrasCount =
+        (extrasRec.recoveredBoards ? 1 : 0) +
+        (extrasRec.recoveredCollections ? 1 : 0) +
+        (extrasRec.recoveredCheckpoints ? 1 : 0);
+      const totalPendingDeltas = effectivePendingDeltas + recoveredExtrasCount;
+
+      const liveLoaded = selectLiveNotes(loadedNotes);
+      const rememberedId = get().lastActiveNoteByWorkspace?.[finalRecord.id];
       const firstLive =
-        loadedNotes.find((n) => n.id === snap?.activeNoteId && !n.trashedAt) ??
-        selectLiveNotes(loadedNotes)[0] ??
+        (rememberedId ? liveLoaded.find((n) => n.id === rememberedId) : undefined) ??
+        (snap?.activeNoteId ? liveLoaded.find((n) => n.id === snap.activeNoteId) : undefined) ??
+        [...liveLoaded].sort((a, b) => b.updatedAt - a.updatedAt)[0] ??
         loadedNotes[0];
 
       set((s) => ({
@@ -227,7 +303,15 @@ export function createSwitchWorkspaceAction(
           ...loadedNotes.map((n) => n.folder),
         ]),
         activeNoteId: firstLive?.id ?? "",
-        checkpoints: snap?.checkpoints ?? [],
+        ...(firstLive?.id
+          ? {
+              lastActiveNoteByWorkspace: {
+                ...(s.lastActiveNoteByWorkspace ?? {}),
+                [finalRecord.id]: firstLive.id,
+              },
+            }
+          : {}),
+        checkpoints,
         attachments,
         canvasBoards: boards,
         activeCanvasBoardId: activeBoard.id,
@@ -239,16 +323,16 @@ export function createSwitchWorkspaceAction(
         activeTagFilter: null,
         sync: {
           ...s.sync,
-          pendingDeltas: effectivePendingDeltas,
+          pendingDeltas: totalPendingDeltas,
           lastSyncedAt: mergedLastSyncedAt,
-          status: s.sync.offline ? "offline" : effectivePendingDeltas > 0 ? "local" : s.sync.googleConnected ? "synced" : "local",
+          status: s.sync.offline ? "offline" : totalPendingDeltas > 0 ? "local" : s.sync.googleConnected ? "synced" : "local",
           passphraseRequired: false,
           lastError: undefined,
         },
       }));
 
-      if (recoveredNotes.length > 0) {
-        persistActiveWorkspaceSnapshot(get());
+      if (recoveredNotes.length > 0 || recoveredExtrasCount > 0) {
+        persistActiveWorkspaceSnapshot(get(), true);
       }
 
       if (canAutoSync(get())) {

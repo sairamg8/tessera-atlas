@@ -6,14 +6,13 @@ import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
 import TaskList from "@tiptap/extension-task-list";
 import TaskItem from "@tiptap/extension-task-item";
-import Underline from "@tiptap/extension-underline";
 import Highlight from "@tiptap/extension-highlight";
 import { Table } from "@tiptap/extension-table";
 import TableRow from "@tiptap/extension-table-row";
 import TableCell from "@tiptap/extension-table-cell";
 import TableHeader from "@tiptap/extension-table-header";
-import Link from "@tiptap/extension-link";
 import { Plus } from "lucide-react";
+import { registerLoreweftBackHandler } from "../lib/backStack";
 import { editorJsonToMarkdown, markdownToEditorHtml } from "../lib/editorMarkdown";
 import { triggerAndroidHaptic } from "../lib/nativeVault";
 import { useLoreweftPaneActive } from "../lib/paneActiveContext";
@@ -22,7 +21,8 @@ import {
   isForeignOrHiddenPaneTarget,
   isLoreweftFindShortcut,
 } from "../lib/paneShortcutGuards";
-import { useVaultStore } from "../store/useVaultStore";
+import { normalizeFolderPath, useVaultStore } from "../store/useVaultStore";
+import type { VaultNote } from "../types/vault";
 import { BubbleToolbar } from "./editor/BubbleToolbar";
 import { Callout, type CalloutKind } from "./editor/CalloutExtension";
 import { BlockGutterMenu, EditorContextBars } from "./editor/EditorContextBars";
@@ -46,6 +46,7 @@ export function PageEditor() {
     folders,
     activeNoteId,
     workspaces,
+    workspacesReady,
     activeWorkspaceId,
     updateNote,
     renameNoteAndLinks,
@@ -83,6 +84,10 @@ export function PageEditor() {
   const [titleDraft, setTitleDraft] = useState(note?.title ?? "");
   const [folderDraft, setFolderDraft] = useState(note?.folder ?? "Inbox");
   const [tagsDraft, setTagsDraft] = useState(note ? note.tags.join(", ") : "");
+  const folderDraftRef = useRef(folderDraft);
+  folderDraftRef.current = folderDraft;
+  const tagsDraftRef = useRef(tagsDraft);
+  tagsDraftRef.current = tagsDraft;
   const [findOpen, setFindOpen] = useState(false);
   const [findQuery, setFindQuery] = useState("");
   const [replaceQuery, setReplaceQuery] = useState("");
@@ -107,7 +112,32 @@ export function PageEditor() {
     body: note?.body ?? "",
   });
   const suppressSyncRef = useRef(false);
+  const immediateNextUpdateRef = useRef(false);
+  const prevNoteForDraftsRef = useRef<VaultNote | null>(null);
+  if (prevNoteForDraftsRef.current && note && prevNoteForDraftsRef.current.id === note.id) {
+    prevNoteForDraftsRef.current = note;
+  }
+  const pendingExternalBodyRef = useRef<{ id: string; body: string } | null>(null);
   const wikiTouchRef = useRef<{ target: string; x: number; y: number } | null>(null);
+
+  const commitPendingPropertyDrafts = useCallback(
+    (targetNote?: VaultNote | null) => {
+      const cur = targetNote ?? activeNoteRef.current;
+      if (!cur) return;
+      const nextFolder = normalizeFolderPath(folderDraftRef.current) || "Inbox";
+      const nextTags = tagsDraftRef.current
+        .split(",")
+        .map((t) => t.trim().replace(/^#/, ""))
+        .filter(Boolean);
+      const patch: { folder?: string; tags?: string[] } = {};
+      if (nextFolder !== (cur.folder || "Inbox")) patch.folder = nextFolder;
+      if (nextTags.join("\u0000") !== cur.tags.join("\u0000")) patch.tags = nextTags;
+      if (patch.folder !== undefined || patch.tags !== undefined) {
+        updateNote(cur.id, patch, { immediate: true });
+      }
+    },
+    [updateNote]
+  );
 
   const navigateToWikilink = useCallback(
     (rawTarget: string) => {
@@ -141,15 +171,14 @@ export function PageEditor() {
     extensions: [
       StarterKit.configure({
         heading: { levels: [1, 2, 3, 4, 5, 6] },
+        link: { openOnClick: false },
       }),
       Placeholder.configure({
         placeholder: "Start writing here… Type '/' for commands or '[[' to link a note.",
       }),
       TaskList,
       TaskItem.configure({ nested: true }),
-      Underline,
       Highlight.configure({ multicolor: true }),
-      Link.configure({ openOnClick: false }),
       Table.configure({ resizable: true }),
       TableRow,
       TableHeader,
@@ -221,10 +250,18 @@ export function PageEditor() {
           navigateToWikilink(pending.target);
           return true;
         },
+        change: (_view, event) => {
+          const target = event.target as HTMLElement | null;
+          if (target?.matches?.('input[type="checkbox"]')) {
+            immediateNextUpdateRef.current = true;
+          }
+          return false;
+        },
       },
       handleClick: (_view, _pos, event) => {
         const rawTarget = event.target as HTMLElement | null;
         if (rawTarget?.matches?.('input[type="checkbox"]')) {
+          immediateNextUpdateRef.current = true;
           triggerAndroidHaptic("tick");
         }
         const targetTitle = getWikilinkFromTarget(event.target);
@@ -298,9 +335,11 @@ export function PageEditor() {
       }
 
       const md = editorJsonToMarkdown(ed.getJSON());
+      const immediate = immediateNextUpdateRef.current;
+      immediateNextUpdateRef.current = false;
       lastSyncedRef.current = { id: currentNote.id, body: md };
       if (md !== currentNote.body) {
-        updateNote(currentNote.id, { body: md });
+        updateNote(currentNote.id, { body: md }, immediate ? { immediate: true } : undefined);
       }
     },
   });
@@ -336,6 +375,11 @@ export function PageEditor() {
   blockMenuCloseRef.current = () => setBlockMenuOpen(false);
 
   useEffect(() => {
+    const prev = prevNoteForDraftsRef.current;
+    if (prev && prev.id !== note?.id) {
+      commitPendingPropertyDrafts(prev);
+    }
+    prevNoteForDraftsRef.current = note;
     setTitleDraft(note?.title ?? "");
     setFolderDraft(note?.folder ?? "Inbox");
     setTagsDraft(note ? note.tags.join(", ") : "");
@@ -353,7 +397,29 @@ export function PageEditor() {
       });
       return () => window.cancelAnimationFrame(raf);
     }
-  }, [note?.id, setBlockMenuOpen]);
+  }, [note?.id, setBlockMenuOpen, commitPendingPropertyDrafts]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onFlush = () => commitPendingPropertyDrafts();
+    const onHidden = () => {
+      if (document.visibilityState === "hidden") commitPendingPropertyDrafts();
+    };
+    const w = window as unknown as { __loreweftCommitPendingEdits?: () => void };
+    w.__loreweftCommitPendingEdits = onFlush;
+    document.addEventListener("visibilitychange", onHidden);
+    window.addEventListener("pagehide", onFlush);
+    window.addEventListener("beforeunload", onFlush);
+    return () => {
+      commitPendingPropertyDrafts();
+      if (w.__loreweftCommitPendingEdits === onFlush) {
+        delete w.__loreweftCommitPendingEdits;
+      }
+      document.removeEventListener("visibilitychange", onHidden);
+      window.removeEventListener("pagehide", onFlush);
+      window.removeEventListener("beforeunload", onFlush);
+    };
+  }, [commitPendingPropertyDrafts]);
 
   useEffect(() => {
     if (!note) return;
@@ -368,68 +434,109 @@ export function PageEditor() {
     setTagsDraft(note.tags.join(", "));
   }, [note?.tags.join(", ")]);
 
+  const applyExternalBody = useCallback(
+    (noteId: string, body: string, isNoteSwitch: boolean) => {
+      if (!editor || editor.isDestroyed) return;
+      suppressSyncRef.current = true;
+      try {
+        const html = markdownToEditorHtml(body);
+        const container = document.createElement("div");
+        container.innerHTML = html;
+        const parsedDoc = PmDOMParser.fromSchema(editor.schema).parse(container);
+        if (isNoteSwitch) {
+          const freshState = EditorState.create({
+            schema: editor.schema,
+            doc: parsedDoc,
+            plugins: editor.state.plugins,
+          });
+          editor.view.updateState(freshState);
+        } else {
+          const tr = editor.state.tr
+            .replaceWith(0, editor.state.doc.content.size, parsedDoc.content)
+            .setMeta("addToHistory", false);
+          editor.view.dispatch(tr);
+        }
+        lastSyncedRef.current = { id: noteId, body };
+        setSlashState((s) => ({ ...s, open: false }));
+        setWikiState((s) => ({ ...s, open: false }));
+        setBlockMenuOpen(false);
+      } finally {
+        suppressSyncRef.current = false;
+      }
+    },
+    [editor, setBlockMenuOpen]
+  );
+
   useEffect(() => {
-    if (!editor || !note) return;
+    if (!editor || editor.isDestroyed || !note) return;
     const sameNote = lastSyncedRef.current.id === note.id;
     const sameBody = lastSyncedRef.current.body === note.body;
+    if (!sameNote) {
+      pendingExternalBodyRef.current = null;
+    }
     if (sameNote && !sameBody && editorJsonToMarkdown(editor.getJSON()) === note.body) {
       lastSyncedRef.current = { id: note.id, body: note.body };
       return;
     }
     if (!sameNote || !sameBody) {
-      suppressSyncRef.current = true;
-      const html = markdownToEditorHtml(note.body);
-      const container = document.createElement("div");
-      container.innerHTML = html;
-      const parsedDoc = PmDOMParser.fromSchema(editor.schema).parse(container);
-      if (!sameNote) {
-        const freshState = EditorState.create({
-          schema: editor.schema,
-          doc: parsedDoc,
-          plugins: editor.state.plugins,
-        });
-        editor.view.updateState(freshState);
-      } else {
-        const tr = editor.state.tr
-          .replaceWith(0, editor.state.doc.content.size, parsedDoc.content)
-          .setMeta("addToHistory", false);
-        editor.view.dispatch(tr);
+      if (sameNote && editor.view.composing) {
+        pendingExternalBodyRef.current = { id: note.id, body: note.body };
+        return;
       }
-      suppressSyncRef.current = false;
-      lastSyncedRef.current = { id: note.id, body: note.body };
-      setSlashState((s) => ({ ...s, open: false }));
-      setWikiState((s) => ({ ...s, open: false }));
-      setBlockMenuOpen(false);
+      pendingExternalBodyRef.current = null;
+      applyExternalBody(note.id, note.body, !sameNote);
     }
-  }, [editor, note?.id, note?.body, setBlockMenuOpen]);
+  }, [editor, note?.id, note?.body, applyExternalBody]);
 
   useEffect(() => {
-    const onBack = (e: Event) => {
-      if (slashState.open) {
-        setSlashState((s) => ({ ...s, open: false }));
-        e.preventDefault();
-        return;
+    if (!editor) return;
+    let attachedDom: HTMLElement | null = null;
+    let rafId: number | null = null;
+    const onCompositionEnd = () => {
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        if (editor.isDestroyed || editor.view.composing) return;
+        const pending = pendingExternalBodyRef.current;
+        const cur = activeNoteRef.current;
+        if (!pending || !cur || pending.id !== cur.id) return;
+        pendingExternalBodyRef.current = null;
+        if (editorJsonToMarkdown(editor.getJSON()) !== pending.body) {
+          applyExternalBody(pending.id, pending.body, false);
+        }
+      });
+    };
+    const detach = () => {
+      if (attachedDom) {
+        attachedDom.removeEventListener("compositionend", onCompositionEnd);
+        attachedDom = null;
       }
-      if (wikiState.open) {
-        setWikiState((s) => ({ ...s, open: false }));
-        e.preventDefault();
-        return;
-      }
-      if (iconPickerOpen) {
-        setIconPickerOpen(false);
-        e.preventDefault();
-        return;
-      }
-      if (blockMenuOpen) {
-        setBlockMenuOpen(false);
-        e.preventDefault();
-        return;
-      }
-      if (findOpen) {
-        setFindOpen(false);
-        e.preventDefault();
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+        rafId = null;
       }
     };
+    const attach = () => {
+      detach();
+      if (editor.isDestroyed) return;
+      try {
+        attachedDom = editor.view.dom;
+      } catch {
+        attachedDom = null;
+        return;
+      }
+      attachedDom.addEventListener("compositionend", onCompositionEnd);
+    };
+    attach();
+    editor.on("mount", attach);
+    editor.on("unmount", detach);
+    return () => {
+      editor.off("mount", attach);
+      editor.off("unmount", detach);
+      detach();
+    };
+  }, [editor, applyExternalBody]);
+
+  useEffect(() => {
     const onEsc = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       if (
@@ -445,17 +552,49 @@ export function PageEditor() {
       if (iconPickerOpen) setIconPickerOpen(false);
       if (blockMenuOpen) setBlockMenuOpen(false);
     };
-    window.addEventListener("loreweft:back", onBack);
+    const offPopoverBack = slashState.open || wikiState.open || iconPickerOpen || blockMenuOpen
+      ? registerLoreweftBackHandler(() => {
+          if (slashState.open) {
+            setSlashState((s) => ({ ...s, open: false }));
+            return true;
+          }
+          if (wikiState.open) {
+            setWikiState((s) => ({ ...s, open: false }));
+            return true;
+          }
+          if (iconPickerOpen) {
+            setIconPickerOpen(false);
+            return true;
+          }
+          if (blockMenuOpen) {
+            setBlockMenuOpen(false);
+            return true;
+          }
+          return false;
+        }, 20)
+      : undefined;
+    const offFindBack = findOpen
+      ? registerLoreweftBackHandler(() => {
+          setFindOpen(false);
+          return true;
+        }, 10)
+      : undefined;
+    const offFlushBack = registerLoreweftBackHandler(() => {
+      commitPendingPropertyDrafts();
+      return false;
+    }, 1);
     if (isPaneActive) {
       window.addEventListener("keydown", onEsc);
     }
     return () => {
-      window.removeEventListener("loreweft:back", onBack);
+      offPopoverBack?.();
+      offFindBack?.();
+      offFlushBack();
       if (isPaneActive) {
         window.removeEventListener("keydown", onEsc);
       }
     };
-  }, [isPaneActive, slashState.open, wikiState.open, iconPickerOpen, blockMenuOpen, findOpen, setBlockMenuOpen]);
+  }, [isPaneActive, slashState.open, wikiState.open, iconPickerOpen, blockMenuOpen, findOpen, setBlockMenuOpen, commitPendingPropertyDrafts]);
 
   useEffect(() => {
     if (!isPaneActive) return;
@@ -485,6 +624,14 @@ export function PageEditor() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [isPaneActive, findOpen]);
+
+  if (!note && !workspacesReady) {
+    return (
+      <div style={{ flex: 1, display: "grid", placeItems: "center", padding: 24, color: "var(--text-secondary)" }}>
+        Loading workspace…
+      </div>
+    );
+  }
 
   if (!note) {
     return (
@@ -596,7 +743,10 @@ export function PageEditor() {
           <EditorPropertiesPanel
             note={note}
             expanded={propsExpanded}
-            onToggleExpanded={() => setPropsExpanded((v) => !v)}
+            onToggleExpanded={() => {
+              if (propsExpanded) commitPendingPropertyDrafts();
+              setPropsExpanded((v) => !v);
+            }}
             folderDraft={folderDraft}
             setFolderDraft={setFolderDraft}
             tagsDraft={tagsDraft}
@@ -707,6 +857,7 @@ export function PageEditor() {
               onClose={() => setSlashState((s) => ({ ...s, open: false }))}
               onUploadMedia={(kind) => void triggerMediaUpload(kind)}
               onOpenWikilink={() => {
+                if (editor.isDestroyed) return;
                 const pos = editor.state.selection.from;
                 const coords = editor.view.coordsAtPos(pos);
                 setWikiState({

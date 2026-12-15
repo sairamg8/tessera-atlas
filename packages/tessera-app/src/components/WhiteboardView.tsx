@@ -86,6 +86,19 @@ export function WhiteboardView({
     return () => mq.removeEventListener("change", onChange);
   }, []);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onViewBack = (e: Event) => {
+      if (isMobile && mobileDrawerOpen) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        setMobileDrawerOpen(false);
+      }
+    };
+    window.addEventListener("tessera:view-back", onViewBack);
+    return () => window.removeEventListener("tessera:view-back", onViewBack);
+  }, [isMobile, mobileDrawerOpen]);
+
   const isSidebarHidden = isMobile ? !mobileDrawerOpen : sidebarCollapsed;
 
   const semanticDigest = (
@@ -121,6 +134,36 @@ export function WhiteboardView({
   useEffect(() => {
     return () => flushPendingSave();
   }, [activeBoard?.id]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const getPendingScene = () =>
+      pendingPayloadRef.current ? { ...pendingPayloadRef.current } : null;
+    const w = window as unknown as {
+      __tesseraGetPendingWhiteboardScene?: () => { boardId: string; json: string } | null;
+      __tesseraFlushWhiteboard?: () => void;
+    };
+    w.__tesseraGetPendingWhiteboardScene = getPendingScene;
+    w.__tesseraFlushWhiteboard = flushPendingSave;
+    const onHidden = () => {
+      if (document.visibilityState === "hidden") flushPendingSave();
+    };
+    document.addEventListener("visibilitychange", onHidden);
+    window.addEventListener("pagehide", flushPendingSave);
+    window.addEventListener("beforeunload", flushPendingSave);
+    return () => {
+      flushPendingSave();
+      if (w.__tesseraGetPendingWhiteboardScene === getPendingScene) {
+        delete w.__tesseraGetPendingWhiteboardScene;
+      }
+      if (w.__tesseraFlushWhiteboard === flushPendingSave) {
+        delete w.__tesseraFlushWhiteboard;
+      }
+      document.removeEventListener("visibilitychange", onHidden);
+      window.removeEventListener("pagehide", flushPendingSave);
+      window.removeEventListener("beforeunload", flushPendingSave);
+    };
+  }, []);
 
   const initialData = useMemo(() => {
     if (!activeBoard?.sceneJson) {

@@ -1,4 +1,4 @@
-import { atlasBus } from "@atlas/shared";
+import { atlasBus, atlasSyncCoordinator } from "@atlas/shared";
 import { getDesktopGoogleAccessToken, isDesktopRuntime } from "../../lib/nativeVault.ts";
 import type { SyncState } from "../../types/vault.ts";
 import type { VaultGet, VaultSet } from "../vaultTypes.ts";
@@ -32,7 +32,7 @@ export function canAutoSync(s: {
   if (!(s.sync.googleConnected || s.gdriveAccessToken.trim().length > 10)) return false;
   const passLen = s.vaultPassphrase.trim().length;
   if (passLen > 0 && passLen < 6) return false;
-  if (typeof navigator !== "undefined" && navigator.onLine === false) return false;
+  if (!atlasSyncCoordinator.getTelemetry().reachability.online) return false;
   return true;
 }
 

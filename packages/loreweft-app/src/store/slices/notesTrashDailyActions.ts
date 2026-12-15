@@ -32,14 +32,15 @@ export function createNotesTrashDailyActions(
           return n;
         }),
         activeNoteId: id,
+        lastActiveNoteByWorkspace: { ...(s.lastActiveNoteByWorkspace ?? {}), [s.activeWorkspaceId]: id },
         activeMode: "page",
       }));
       if (restored) {
         const wsId = get().activeWorkspaceId;
         recordDirtyNote(wsId, restored);
-        scheduleDiskNoteSave(get().diskVaultPath, restored, { workspaceId: wsId });
+        scheduleDiskNoteSave(get().diskVaultPath, restored, { workspaceId: wsId, immediate: true });
       }
-      persistActiveWorkspaceSnapshot(get());
+      persistActiveWorkspaceSnapshot(get(), true);
       get().markDirty();
     },
 
@@ -76,11 +77,21 @@ export function createNotesTrashDailyActions(
             nextPostResetTimestamp(s.resetAt, (target.updatedAt ?? 0) + 1)
           ),
         };
-        scheduleDiskCheckpointsSave(s.diskVaultPath, nextCheckpoints);
+        scheduleDiskCheckpointsSave(s.diskVaultPath, nextCheckpoints, {
+          workspaceId: s.activeWorkspaceId,
+          immediate: true,
+        });
+        const nextActiveId = s.activeNoteId === id ? firstLive?.id ?? "" : s.activeNoteId;
+        const nextLastActive = { ...(s.lastActiveNoteByWorkspace ?? {}) };
+        if (s.activeNoteId === id) {
+          if (nextActiveId) nextLastActive[s.activeWorkspaceId] = nextActiveId;
+          else delete nextLastActive[s.activeWorkspaceId];
+        }
         return {
           notes: remaining,
           deletedNotes: nextDeleted,
-          activeNoteId: s.activeNoteId === id ? firstLive?.id ?? "" : s.activeNoteId,
+          activeNoteId: nextActiveId,
+          lastActiveNoteByWorkspace: nextLastActive,
           canvasNodes: activeBoard?.nodes ?? s.canvasNodes,
           canvasEdges: activeBoard?.edges ?? s.canvasEdges,
           canvasBoards: nextBoards,
@@ -91,7 +102,10 @@ export function createNotesTrashDailyActions(
         const rel = noteDiskPathMap.get(id) ?? computeNoteRelPath(target.folder, target.title);
         noteDiskPathMap.delete(id);
         deleteDiskNote(vaultPath, rel).catch(() => {});
-        scheduleDiskBoardsSave(vaultPath, get().canvasBoards, get().activeCanvasBoardId);
+        scheduleDiskBoardsSave(vaultPath, get().canvasBoards, get().activeCanvasBoardId, {
+          workspaceId: get().activeWorkspaceId,
+          immediate: true,
+        });
         const ws = get().workspaces.find((w) => w.id === get().activeWorkspaceId);
         if (ws) {
           void saveDiskWorkspaceMeta(vaultPath, { ...ws, deletedNotes: get().deletedNotes }).catch(
@@ -99,7 +113,7 @@ export function createNotesTrashDailyActions(
           );
         }
       }
-      persistActiveWorkspaceSnapshot(get());
+      persistActiveWorkspaceSnapshot(get(), true);
       get().markDirty();
     },
 
@@ -142,11 +156,21 @@ export function createNotesTrashDailyActions(
         for (const tid of trashedIds) {
           nextDeleted[tid] = Math.max(nextDeleted[tid] ?? 0, effectiveDeletedAt);
         }
-        scheduleDiskCheckpointsSave(s.diskVaultPath, nextCheckpoints);
+        scheduleDiskCheckpointsSave(s.diskVaultPath, nextCheckpoints, {
+          workspaceId: s.activeWorkspaceId,
+          immediate: true,
+        });
+        const nextActiveId = trashedIds.has(s.activeNoteId) ? firstLive?.id ?? "" : s.activeNoteId;
+        const nextLastActive = { ...(s.lastActiveNoteByWorkspace ?? {}) };
+        if (trashedIds.has(s.activeNoteId)) {
+          if (nextActiveId) nextLastActive[s.activeWorkspaceId] = nextActiveId;
+          else delete nextLastActive[s.activeWorkspaceId];
+        }
         return {
           notes: remaining,
           deletedNotes: nextDeleted,
-          activeNoteId: trashedIds.has(s.activeNoteId) ? firstLive?.id ?? "" : s.activeNoteId,
+          activeNoteId: nextActiveId,
+          lastActiveNoteByWorkspace: nextLastActive,
           canvasNodes: activeBoard?.nodes ?? s.canvasNodes,
           canvasEdges: activeBoard?.edges ?? s.canvasEdges,
           canvasBoards: nextBoards,
@@ -160,7 +184,10 @@ export function createNotesTrashDailyActions(
           noteDiskPathMap.delete(t.id);
           await deleteDiskNote(vaultPath, rel).catch(() => {});
         }
-        scheduleDiskBoardsSave(vaultPath, get().canvasBoards, get().activeCanvasBoardId);
+        scheduleDiskBoardsSave(vaultPath, get().canvasBoards, get().activeCanvasBoardId, {
+          workspaceId: get().activeWorkspaceId,
+          immediate: true,
+        });
         const ws = get().workspaces.find((w) => w.id === get().activeWorkspaceId);
         if (ws) {
           await saveDiskWorkspaceMeta(vaultPath, { ...ws, deletedNotes: get().deletedNotes }).catch(
@@ -168,7 +195,7 @@ export function createNotesTrashDailyActions(
           );
         }
       }
-      persistActiveWorkspaceSnapshot(get());
+      persistActiveWorkspaceSnapshot(get(), true);
       get().markDirty();
     },
 
@@ -191,9 +218,13 @@ export function createNotesTrashDailyActions(
       if (existing) {
         if (rollovers.length > 0) {
           const mergedBody = mergeCarryForwardsIntoBody(existing.body, rollovers);
-          get().updateNote(existing.id, { body: mergedBody });
+          get().updateNote(existing.id, { body: mergedBody }, { immediate: true });
         }
-        set({ activeNoteId: existing.id, activeMode: "page" });
+        set((s) => ({
+          activeNoteId: existing.id,
+          lastActiveNoteByWorkspace: { ...(s.lastActiveNoteByWorkspace ?? {}), [s.activeWorkspaceId]: existing.id },
+          activeMode: "page",
+        }));
         return;
       }
       const id = get().createNote("Daily", today, true, "in-progress");
@@ -214,7 +245,11 @@ export function createNotesTrashDailyActions(
           n.title.trim() === tomorrow
       );
       if (existing) {
-        set({ activeNoteId: existing.id, activeMode: "page" });
+        set((s) => ({
+          activeNoteId: existing.id,
+          lastActiveNoteByWorkspace: { ...(s.lastActiveNoteByWorkspace ?? {}), [s.activeWorkspaceId]: existing.id },
+          activeMode: "page",
+        }));
         return;
       }
       const id = get().createNote("Daily", tomorrow, true, "backlog");

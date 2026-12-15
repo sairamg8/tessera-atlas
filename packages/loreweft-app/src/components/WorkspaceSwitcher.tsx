@@ -11,6 +11,7 @@ import {
   Settings,
   Trash2,
 } from "lucide-react";
+import { registerLoreweftBackHandler } from "../lib/backStack";
 import { isAndroidTauriRuntime, isDesktopRuntime } from "../lib/nativeVault";
 import { useLoreweftPaneActive } from "../lib/paneActiveContext";
 import {
@@ -76,29 +77,36 @@ export function WorkspaceSwitcher({ onSwitched }: WorkspaceSwitcherProps) {
         setOpen(false);
       }
     };
-    const onBack = (e: Event) => {
-      if (deleteTarget) {
-        setDeleteTarget(null);
-        e.preventDefault();
-      } else if (modalMode !== "none") {
-        setModalMode("none");
-        e.preventDefault();
-      } else if (open) {
-        setOpen(false);
-        e.preventDefault();
-      }
-    };
     document.addEventListener("mousedown", onDocClick);
     if (isPaneActive) {
       window.addEventListener("keydown", onKeyDown);
     }
-    window.addEventListener("loreweft:back", onBack);
+    const offModalBack = deleteTarget || modalMode !== "none"
+      ? registerLoreweftBackHandler(() => {
+          if (deleteTarget) {
+            setDeleteTarget(null);
+            return true;
+          }
+          if (modalMode !== "none") {
+            setModalMode("none");
+            return true;
+          }
+          return false;
+        }, 30)
+      : undefined;
+    const offMenuBack = open
+      ? registerLoreweftBackHandler(() => {
+          setOpen(false);
+          return true;
+        }, 20)
+      : undefined;
     return () => {
       document.removeEventListener("mousedown", onDocClick);
       if (isPaneActive) {
         window.removeEventListener("keydown", onKeyDown);
       }
-      window.removeEventListener("loreweft:back", onBack);
+      offModalBack?.();
+      offMenuBack?.();
     };
   }, [isPaneActive, deleteTarget, modalMode, open]);
 

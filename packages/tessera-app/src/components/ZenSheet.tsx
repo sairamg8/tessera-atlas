@@ -7,6 +7,11 @@ import { ZenSheetDetails } from "./ZenSheetDetails";
 import { runDraftRecovery } from "./runDraftRecovery";
 import { useZenMediaHandlers } from "./zen/useZenMediaHandlers";
 import { canStatusAutoStart, getDefaultAutoStartOnCreate } from "../hooks/itemCreationPolicy";
+import {
+  clearZenDraftJournal,
+  loadZenDraftJournal,
+  saveZenDraftJournal,
+} from "../services/zenDraftJournal";
 
 const parseTagTokens = (raw: string): string[] =>
   raw
@@ -80,7 +85,7 @@ export function ZenSheet({
   const [pendingTetherIds, setPendingTetherIds] = useState<string[]>([]);
   const [autoStartOverride, setAutoStartOverride] = useState<boolean | null>(null);
   const tagInputRef = useRef<HTMLInputElement>(null);
-  const titleInputRef = useRef<HTMLInputElement>(null);
+  const titleInputRef = useRef<HTMLTextAreaElement>(null);
   const lastSaveSignalRef = useRef(saveSignal);
   const lastItemIdRef = useRef<string | null>(null);
   const lastOpenTokenRef = useRef<number | undefined>(openToken);
@@ -95,6 +100,10 @@ export function ZenSheet({
   const effectiveDirty = dirty || hasPendingTag || pendingTetherIds.length > 0;
   const dirtyRef = useRef(effectiveDirty);
   dirtyRef.current = effectiveDirty;
+  const tagInputValueRef = useRef(tagInput);
+  tagInputValueRef.current = tagInput;
+  const isNewDraftRef = useRef(isNewDraft);
+  isNewDraftRef.current = isNewDraft;
   const savingCloseRef = useRef(false);
   const {
     activeMediaSettings,
@@ -120,8 +129,10 @@ export function ZenSheet({
 
   useEffect(() => {
     if (!isOpen) {
+      const prevId = lastItemIdRef.current;
       if (!savingCloseRef.current) cleanupAbortedSessionMedia();
       savingCloseRef.current = false;
+      if (prevId) clearZenDraftJournal(prevId);
       setDraft(null);
       setDirty(false);
       setAttachmentError(null);
@@ -134,8 +145,10 @@ export function ZenSheet({
     }
     if (!item) {
       if (!isNewDraft && dirtyRef.current && draftRef.current) return;
+      const prevId = lastItemIdRef.current;
       if (!savingCloseRef.current) cleanupAbortedSessionMedia();
       savingCloseRef.current = false;
+      if (prevId) clearZenDraftJournal(prevId);
       setDraft(null);
       setDirty(false);
       setPendingTetherIds([]);
@@ -152,23 +165,34 @@ export function ZenSheet({
     if (resetRequired && !savingCloseRef.current) {
       cleanupAbortedSessionMedia();
     }
+    let recoveredJournal: ReturnType<typeof loadZenDraftJournal> = null;
+    if (resetRequired && !isNewDraft) {
+      const journal = loadZenDraftJournal();
+      if (journal && !journal.isNew && journal.itemId === item.id && journal.updatedAt > item.updatedAt) {
+        recoveredJournal = journal;
+      }
+    }
     // Sync external updates (e.g. timer loggedMin or table/board status change) when not actively editing
     if (resetRequired || !dirtyRef.current) {
-      setDraft(structuredClone(item));
+      const nextDraft = recoveredJournal ? structuredClone(recoveredJournal.draft) : structuredClone(item);
+      setDraft(nextDraft);
       baseItemRef.current = structuredClone(item);
-      setCustomMinMode(!DURATION_OPTIONS.includes(item.estimatedMin));
+      setCustomMinMode(!DURATION_OPTIONS.includes(nextDraft.estimatedMin));
     }
     if (resetRequired) {
       savingCloseRef.current = false;
       lastItemIdRef.current = item.id;
-      setDirty(false);
+      setDirty(Boolean(recoveredJournal));
       setAttachmentError(null);
-      setTagInput("");
+      setTagInput(recoveredJournal ? recoveredJournal.tagInput : "");
       setPendingTetherIds([]);
       setAutoStartOverride(null);
       const compactMobile = window.matchMedia?.("(max-width: 640px)").matches ?? false;
-      setShowDetails(!compactMobile && !isNewDraft && ((item.attachments?.length ?? 0) > 0 || item.tags.length > 0));
-      onDirtyChangeRef.current(false);
+      const draftForDetails = recoveredJournal ? recoveredJournal.draft : item;
+      setShowDetails(
+        !compactMobile && !isNewDraft && ((draftForDetails.attachments?.length ?? 0) > 0 || draftForDetails.tags.length > 0)
+      );
+      onDirtyChangeRef.current(Boolean(recoveredJournal));
       if (isNewDraft) {
         window.setTimeout(() => titleInputRef.current?.focus(), 40);
       }
@@ -179,12 +203,56 @@ export function ZenSheet({
     onDirtyChangeRef.current(effectiveDirty);
   }, [effectiveDirty]);
 
+  useEffect(() => {
+    if (!isOpen || !draft || !effectiveDirty) return;
+    saveZenDraftJournal({
+      itemId: draft.id,
+      isNew: isNewDraft,
+      draft: structuredClone(draft),
+      tagInput,
+      updatedAt: Date.now(),
+    });
+  }, [isOpen, draft, tagInput, isNewDraft, effectiveDirty]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const persistDirtyDraft = () => {
+      if (!isOpenRef.current || !dirtyRef.current || !draftRef.current) return;
+      saveZenDraftJournal({
+        itemId: draftRef.current.id,
+        isNew: isNewDraftRef.current,
+        draft: structuredClone(draftRef.current),
+        tagInput: tagInputValueRef.current,
+        updatedAt: Date.now(),
+      });
+    };
+    const onVis = () => {
+      if (document.visibilityState === "hidden") persistDirtyDraft();
+    };
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      persistDirtyDraft();
+      const isTauri = Boolean((window as unknown as { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__);
+      if (!isTauri && isOpenRef.current && dirtyRef.current) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    };
+    document.addEventListener("visibilitychange", onVis);
+    window.addEventListener("pagehide", persistDirtyDraft);
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => {
+      document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("pagehide", persistDirtyDraft);
+      window.removeEventListener("beforeunload", onBeforeUnload);
+    };
+  }, []);
+
   const normalizeDraft = (src: TesseraItem): TesseraItem => {
     const pendingTags = parseTagTokens(tagInput).filter((t) => !src.tags.includes(t));
     return {
       ...src,
       tags: pendingTags.length ? [...src.tags, ...pendingTags] : src.tags,
-      title: src.title.trim() || src.body.trim().slice(0, 48) || "Untitled Note",
+      title: src.title.replace(/[\r\n]+/g, " ").trim() || src.body.trim().slice(0, 48) || "Untitled Note",
       updatedAt: Date.now()
     };
   };
@@ -222,6 +290,8 @@ export function ZenSheet({
       savingCloseRef.current = false;
       return null;
     }
+    clearZenDraftJournal(draft.id);
+    if (saved.id !== draft.id) clearZenDraftJournal(saved.id);
     if (!closeAfter) savingCloseRef.current = false;
     const keptPaths = new Set(
       (saved.attachments ?? []).map((att) => att.localPath).filter((p): p is string => Boolean(p))
@@ -344,7 +414,7 @@ export function ZenSheet({
         onDelete={onDelete}
       />
 
-      <div className="zen-sheet-content" style={{ flex: 1, overflowY: "auto", padding: 15, display: "flex", flexDirection: "column", gap: 13 }}>
+      <div className="zen-sheet-content">
         <ZenSheetFields
           draft={draft}
           isNewDraft={isNewDraft}

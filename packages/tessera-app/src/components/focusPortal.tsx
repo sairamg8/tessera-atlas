@@ -21,7 +21,7 @@ export function FocusPortal({ children, androidUi = false }: FocusPortalProps) {
   if (typeof document === "undefined") return children;
   const target = host ?? document.body;
   const scoped = (
-    <div className={androidUi ? "is-android-ui" : undefined} style={{ display: "contents" }}>
+    <div className={androidUi ? "atlas-focus-portal is-android-ui" : "atlas-focus-portal"} style={{ display: "contents" }}>
       {children}
     </div>
   );

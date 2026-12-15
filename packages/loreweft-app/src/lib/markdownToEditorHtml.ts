@@ -2,9 +2,11 @@ import { marked } from "marked";
 import { getAttachmentKind } from "./assetResolver.ts";
 import {
   ATTACHMENT_EXT_RE,
+  EMPTY_TASK_SENTINEL,
   convertGfmTaskListsDom,
   escapeAttr,
   escapeHtml,
+  preprocessEmptyTaskItems,
   preprocessHighlights,
 } from "./markdownHtmlHelpers.ts";
 
@@ -18,7 +20,9 @@ const SAFE_INLINE_HTML_RE =
  * and standalone attachment links `[label](Assets/file.pdf)`).
  */
 export function markdownToEditorHtml(markdown: string): string {
-  const normalized = preprocessHighlights(markdown.replace(/\r\n/g, "\n"));
+  const normalized = preprocessEmptyTaskItems(
+    preprocessHighlights(markdown.replace(/\r\n/g, "\n"))
+  );
   const lines = normalized.split("\n");
   const processed: string[] = [];
   const injectedBlocks = new Map<string, string>();
@@ -75,11 +79,12 @@ export function markdownToEditorHtml(markdown: string): string {
         const sections: string[] = [];
         if (title) sections.push(`**${title}**`);
         if (bodyLines.length > 0) sections.push(bodyLines.join("\n"));
-        const innerHtml = marked.parse(sections.join("\n\n"), {
+        let innerHtml = marked.parse(preprocessEmptyTaskItems(sections.join("\n\n")), {
           async: false,
           gfm: true,
           renderer: safeRenderer,
         }) as string;
+        innerHtml = innerHtml.replace(new RegExp(` ?${EMPTY_TASK_SENTINEL}`, "g"), "");
         processed.push(stashBlock(`<div data-callout="${escapeAttr(kind)}">${innerHtml}</div>`));
         continue;
       }
@@ -164,6 +169,8 @@ export function markdownToEditorHtml(markdown: string): string {
   for (const [token, blockHtml] of injectedBlocks.entries()) {
     html = html.replace(new RegExp(`<p>\\s*${token}\\s*</p>|${token}`, "g"), blockHtml);
   }
+
+  html = html.replace(new RegExp(` ?${EMPTY_TASK_SENTINEL}`, "g"), "");
 
   return convertGfmTaskListsDom(html);
 }

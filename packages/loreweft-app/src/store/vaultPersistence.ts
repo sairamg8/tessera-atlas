@@ -23,6 +23,13 @@ import type {
 } from "../types/vault.ts";
 import { buildSnapshotFromState } from "./vaultHelpers.ts";
 import { clearDirtyNoteIfNotNewer, clearDirtyWorkspaceJournal } from "./dirtyNoteJournal.ts";
+import {
+  clearDirtyExtrasFieldIfNotNewer,
+  clearDirtyWorkspaceExtrasJournal,
+  recordDirtyBoards,
+  recordDirtyCheckpoints,
+  recordDirtyCollections,
+} from "./dirtyWorkspaceExtrasJournal.ts";
 import type { VaultStore } from "./vaultTypes.ts";
 
 const diskSaveTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -35,6 +42,7 @@ let activeWorkspaceGen = 0;
 export interface DiskSaveContextOpts {
   workspaceId?: string;
   getContext?: () => { activeWorkspaceId: string; diskVaultPath: string | null };
+  immediate?: boolean;
 }
 
 let diskBoardsTimer: ReturnType<typeof setTimeout> | null = null;
@@ -43,6 +51,7 @@ let pendingBoardsSave: {
   boards: CanvasBoard[];
   activeBoardId: string;
   gen: number;
+  journalTs: number;
   opts?: DiskSaveContextOpts;
 } | null = null;
 let diskCollectionsTimer: ReturnType<typeof setTimeout> | null = null;
@@ -50,6 +59,7 @@ let pendingCollectionsSave: {
   vaultPath: string;
   collections: SavedCollection[];
   gen: number;
+  journalTs: number;
   opts?: DiskSaveContextOpts;
 } | null = null;
 let diskCheckpointsTimer: ReturnType<typeof setTimeout> | null = null;
@@ -57,6 +67,7 @@ let pendingCheckpointsSave: {
   vaultPath: string;
   checkpoints: NoteCheckpoint[];
   gen: number;
+  journalTs: number;
   opts?: DiskSaveContextOpts;
 } | null = null;
 let diskAttachmentsMetaTimer: ReturnType<typeof setTimeout> | null = null;
@@ -119,6 +130,52 @@ export function clearPendingIdbSnapshotForWorkspace(workspaceId: string): void {
     pendingWsMetaSave = null;
   }
   clearDirtyWorkspaceJournal(workspaceId, Number.MAX_SAFE_INTEGER);
+  clearDirtyWorkspaceExtrasJournal(workspaceId, Number.MAX_SAFE_INTEGER);
+}
+
+
+const fileWriteChains = new Map<string, Promise<void>>();
+
+function reportSaveError(kind: string, err: unknown): void {
+  console.error(`[vaultPersistence] ${kind} save failed after retries (dirty journal preserved where available):`, err);
+  try {
+    if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+      window.dispatchEvent(new CustomEvent("loreweft:save-error", { detail: { kind, error: String(err) } }));
+    }
+  } catch {
+    // ignore event dispatch errors
+  }
+}
+
+/**
+ * Serializes writes per logical file (oldest first) and retries transient failures,
+ * so an older payload can never land after a newer one and errors are never silent.
+ * Resolves true on success.
+ */
+function serializedWrite(key: string, kind: string, write: () => Promise<unknown>): Promise<boolean> {
+  const prev = fileWriteChains.get(key) ?? Promise.resolve();
+  let ok = false;
+  const next = prev
+    .catch(() => {})
+    .then(async () => {
+      let lastErr: unknown;
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        try {
+          await write();
+          ok = true;
+          return;
+        } catch (err) {
+          lastErr = err;
+          await new Promise((r) => setTimeout(r, 150 * (attempt + 1)));
+        }
+      }
+      reportSaveError(kind, lastErr);
+    });
+  fileWriteChains.set(key, next);
+  void next.finally(() => {
+    if (fileWriteChains.get(key) === next) fileWriteChains.delete(key);
+  });
+  return next.then(() => ok);
 }
 
 function trackInFlight(p: Promise<void>): Promise<void> {
@@ -131,7 +188,9 @@ function trackInFlight(p: Promise<void>): Promise<void> {
 function enqueueDiskNoteWrite(vaultPath: string, note: VaultNote, gen: number, workspaceId?: string): Promise<void> {
   const prevChain = noteWriteChains.get(note.id) ?? Promise.resolve();
   const nextChain = prevChain
-    .catch(() => {})
+    .catch((err) => {
+      reportSaveError("note", err);
+    })
     .then(async () => {
       if (gen !== activeWorkspaceGen) return;
       const prevRel = noteDiskPathMap.get(note.id);
@@ -143,7 +202,9 @@ function enqueueDiskNoteWrite(vaultPath: string, note: VaultNote, gen: number, w
         }
       }
     })
-    .catch(() => {});
+    .catch((err) => {
+      reportSaveError("note", err);
+    });
   const tracked = trackInFlight(nextChain);
   noteWriteChains.set(note.id, tracked);
   return tracked;
@@ -165,9 +226,17 @@ export function scheduleDiskNoteSave(
 ): void {
   if (!vaultPath || !isDesktopRuntime()) return;
   const gen = activeWorkspaceGen;
-  pendingDiskNotes.set(note.id, { vaultPath, note, gen, workspaceId: opts?.workspaceId });
   const existing = diskSaveTimers.get(note.id);
   if (existing) clearTimeout(existing);
+  if (opts?.immediate) {
+    diskSaveTimers.delete(note.id);
+    pendingDiskNotes.delete(note.id);
+    if (isPendingSaveValid(vaultPath, gen, opts)) {
+      void enqueueDiskNoteWrite(vaultPath, note, gen, opts.workspaceId);
+    }
+    return;
+  }
+  pendingDiskNotes.set(note.id, { vaultPath, note, gen, workspaceId: opts?.workspaceId });
   const timer = setTimeout(() => {
     diskSaveTimers.delete(note.id);
     const entry = pendingDiskNotes.get(note.id);
@@ -178,27 +247,64 @@ export function scheduleDiskNoteSave(
   diskSaveTimers.set(note.id, timer);
 }
 
+function runDiskBoardsWrite(pending: NonNullable<typeof pendingBoardsSave>): Promise<void> {
+  const active = pending.boards.find((b) => b.id === pending.activeBoardId) ?? pending.boards[0];
+  return trackInFlight(
+    serializedWrite(`boards:${pending.vaultPath}`, "boards", () =>
+      Promise.all([
+        saveDiskBoards(pending.vaultPath, pending.boards),
+        active ? saveDiskCanvas(pending.vaultPath, active.nodes, active.edges) : Promise.resolve(),
+      ])
+    ).then((ok) => {
+      if (ok && pending.gen === activeWorkspaceGen && pending.opts?.workspaceId) {
+        clearDirtyExtrasFieldIfNotNewer(pending.opts.workspaceId, "boards", pending.journalTs);
+      }
+    })
+  );
+}
+
 export function scheduleDiskBoardsSave(
   vaultPath: string | null,
   boards: CanvasBoard[],
   activeBoardId: string,
   opts?: DiskSaveContextOpts
 ): void {
+  const journalTs = Math.max(Date.now(), ...boards.map((b) => b.updatedAt ?? 0));
+  if (opts?.workspaceId) {
+    recordDirtyBoards(opts.workspaceId, boards, activeBoardId, journalTs);
+  }
   if (!vaultPath || !isDesktopRuntime()) return;
   const gen = activeWorkspaceGen;
-  pendingBoardsSave = { vaultPath, boards, activeBoardId, gen, opts };
   if (diskBoardsTimer) clearTimeout(diskBoardsTimer);
+  const entry = { vaultPath, boards, activeBoardId, gen, journalTs, opts };
+  if (opts?.immediate) {
+    diskBoardsTimer = null;
+    pendingBoardsSave = null;
+    if (isPendingSaveValid(vaultPath, gen, opts)) {
+      void runDiskBoardsWrite(entry);
+    }
+    return;
+  }
+  pendingBoardsSave = entry;
   diskBoardsTimer = setTimeout(() => {
     diskBoardsTimer = null;
     const pending = pendingBoardsSave;
     pendingBoardsSave = null;
     if (!pending || !isPendingSaveValid(pending.vaultPath, pending.gen, pending.opts)) return;
-    const active = pending.boards.find((b) => b.id === pending.activeBoardId) ?? pending.boards[0];
-    void trackInFlight(saveDiskBoards(pending.vaultPath, pending.boards).catch(() => {}));
-    if (active) {
-      void trackInFlight(saveDiskCanvas(pending.vaultPath, active.nodes, active.edges).catch(() => {}));
-    }
+    void runDiskBoardsWrite(pending);
   }, 350);
+}
+
+function runDiskCollectionsWrite(pending: NonNullable<typeof pendingCollectionsSave>): Promise<void> {
+  return trackInFlight(
+    serializedWrite(`collections:${pending.vaultPath}`, "collections", () =>
+      saveDiskCollections(pending.vaultPath, pending.collections)
+    ).then((ok) => {
+      if (ok && pending.gen === activeWorkspaceGen && pending.opts?.workspaceId) {
+        clearDirtyExtrasFieldIfNotNewer(pending.opts.workspaceId, "collections", pending.journalTs);
+      }
+    })
+  );
 }
 
 export function scheduleDiskCollectionsSave(
@@ -206,17 +312,42 @@ export function scheduleDiskCollectionsSave(
   collections: SavedCollection[],
   opts?: DiskSaveContextOpts
 ): void {
+  const journalTs = Math.max(Date.now(), ...collections.map((c) => c.updatedAt ?? 0));
+  if (opts?.workspaceId) {
+    recordDirtyCollections(opts.workspaceId, collections, journalTs);
+  }
   if (!vaultPath || !isDesktopRuntime()) return;
   const gen = activeWorkspaceGen;
-  pendingCollectionsSave = { vaultPath, collections, gen, opts };
   if (diskCollectionsTimer) clearTimeout(diskCollectionsTimer);
+  const entry = { vaultPath, collections, gen, journalTs, opts };
+  if (opts?.immediate) {
+    diskCollectionsTimer = null;
+    pendingCollectionsSave = null;
+    if (isPendingSaveValid(vaultPath, gen, opts)) {
+      void runDiskCollectionsWrite(entry);
+    }
+    return;
+  }
+  pendingCollectionsSave = entry;
   diskCollectionsTimer = setTimeout(() => {
     diskCollectionsTimer = null;
     const pending = pendingCollectionsSave;
     pendingCollectionsSave = null;
     if (!pending || !isPendingSaveValid(pending.vaultPath, pending.gen, pending.opts)) return;
-    void trackInFlight(saveDiskCollections(pending.vaultPath, pending.collections).catch(() => {}));
+    void runDiskCollectionsWrite(pending);
   }, 300);
+}
+
+function runDiskCheckpointsWrite(pending: NonNullable<typeof pendingCheckpointsSave>): Promise<void> {
+  return trackInFlight(
+    serializedWrite(`checkpoints:${pending.vaultPath}`, "checkpoints", () =>
+      saveDiskCheckpoints(pending.vaultPath, pending.checkpoints)
+    ).then((ok) => {
+      if (ok && pending.gen === activeWorkspaceGen && pending.opts?.workspaceId) {
+        clearDirtyExtrasFieldIfNotNewer(pending.opts.workspaceId, "checkpoints", pending.journalTs);
+      }
+    })
+  );
 }
 
 export function scheduleDiskCheckpointsSave(
@@ -224,16 +355,29 @@ export function scheduleDiskCheckpointsSave(
   checkpoints: NoteCheckpoint[],
   opts?: DiskSaveContextOpts
 ): void {
+  const journalTs = Math.max(Date.now(), ...checkpoints.map((c) => c.createdAt ?? 0));
+  if (opts?.workspaceId) {
+    recordDirtyCheckpoints(opts.workspaceId, checkpoints, journalTs);
+  }
   if (!vaultPath || !isDesktopRuntime()) return;
   const gen = activeWorkspaceGen;
-  pendingCheckpointsSave = { vaultPath, checkpoints, gen, opts };
   if (diskCheckpointsTimer) clearTimeout(diskCheckpointsTimer);
+  const entry = { vaultPath, checkpoints, gen, journalTs, opts };
+  if (opts?.immediate) {
+    diskCheckpointsTimer = null;
+    pendingCheckpointsSave = null;
+    if (isPendingSaveValid(vaultPath, gen, opts)) {
+      void runDiskCheckpointsWrite(entry);
+    }
+    return;
+  }
+  pendingCheckpointsSave = entry;
   diskCheckpointsTimer = setTimeout(() => {
     diskCheckpointsTimer = null;
     const pending = pendingCheckpointsSave;
     pendingCheckpointsSave = null;
     if (!pending || !isPendingSaveValid(pending.vaultPath, pending.gen, pending.opts)) return;
-    void trackInFlight(saveDiskCheckpoints(pending.vaultPath, pending.checkpoints).catch(() => {}));
+    void runDiskCheckpointsWrite(pending);
   }, 300);
 }
 
@@ -252,7 +396,9 @@ export function scheduleDiskAttachmentsMetaSave(
     pendingAttachmentsMetaSave = null;
     if (!pending || !isPendingSaveValid(pending.vaultPath, pending.gen, pending.opts)) return;
     void trackInFlight(
-      saveDiskAttachmentsMeta(pending.vaultPath, pending.attachments).catch(() => {})
+      serializedWrite(`attachments:${pending.vaultPath}`, "attachments", () =>
+        saveDiskAttachmentsMeta(pending.vaultPath, pending.attachments)
+      ).then(() => undefined)
     );
   }, 200);
 }
@@ -261,30 +407,47 @@ async function persistIdbSnapshotNow(snapshot: WorkspaceSnapshotData, gen: numbe
   await idbPutWorkspace(snapshot);
   if (gen === activeWorkspaceGen) {
     const maxNoteTs = snapshot.notes.reduce((m, n) => Math.max(m, n.updatedAt), 0);
-    clearDirtyWorkspaceJournal(snapshot.workspaceId, Math.max(snapshot.updatedAt, maxNoteTs));
+    const savedUpTo = Math.max(snapshot.updatedAt, maxNoteTs);
+    clearDirtyWorkspaceJournal(snapshot.workspaceId, savedUpTo);
+    clearDirtyWorkspaceExtrasJournal(snapshot.workspaceId, savedUpTo);
   }
 }
 
-export function scheduleIdbWorkspaceSave(snapshot: WorkspaceSnapshotData): void {
+export function scheduleIdbWorkspaceSave(snapshot: WorkspaceSnapshotData, immediate = false): void {
   const gen = activeWorkspaceGen;
-  pendingIdbSnapshot = { snapshot, gen };
   if (idbSaveTimer) clearTimeout(idbSaveTimer);
+  if (immediate) {
+    idbSaveTimer = null;
+    pendingIdbSnapshot = null;
+    void trackInFlight(
+      persistIdbSnapshotNow(snapshot, gen).catch((err) => {
+        console.error("[scheduleIdbWorkspaceSave] IndexedDB snapshot write failed (dirty journal preserved):", err);
+      })
+    );
+    return;
+  }
+  pendingIdbSnapshot = { snapshot, gen };
   idbSaveTimer = setTimeout(() => {
     idbSaveTimer = null;
     const pending = pendingIdbSnapshot;
     pendingIdbSnapshot = null;
     if (!pending || pending.gen !== activeWorkspaceGen) return;
-    void trackInFlight(persistIdbSnapshotNow(pending.snapshot, pending.gen).catch(() => {}));
+    void trackInFlight(
+      persistIdbSnapshotNow(pending.snapshot, pending.gen).catch((err) => {
+        console.error("[scheduleIdbWorkspaceSave] IndexedDB snapshot write failed (dirty journal preserved):", err);
+      })
+    );
   }, 250);
 }
 
 let latestKnowledgeMirrorPayload: { key: string; json: string } | null = null;
 let lastMirroredKnowledgeKey: string | null = null;
 
-export function persistActiveWorkspaceSnapshot(s: VaultStore): void {
+export function persistActiveWorkspaceSnapshot(s: VaultStore, immediate = false): void {
+  if (!s.workspacesReady) return;
   const activeWs = s.workspaces.find((w) => w.id === s.activeWorkspaceId);
   if (activeWs?.storageKind === "browser-local" || !isDesktopRuntime() || !s.diskVaultPath) {
-    scheduleIdbWorkspaceSave(buildSnapshotFromState(s));
+    scheduleIdbWorkspaceSave(buildSnapshotFromState(s), immediate);
   }
   if (isAndroidTauriRuntime() && s.notes.length > 0) {
     const key = `${s.activeWorkspaceId}:${s.notes.length}:${s.notes.reduce((acc, n) => Math.max(acc, n.updatedAt), 0)}`;
@@ -309,10 +472,9 @@ export function persistActiveWorkspaceSnapshot(s: VaultStore): void {
 
 function writeWorkspaceMetaNow(record: WorkspaceRecord, vaultPath: string | null): Promise<void> {
   if (record.storageKind === "local-folder" && vaultPath && isDesktopRuntime()) {
-    return Promise.all([
-      saveDiskWorkspaceMeta(vaultPath, record).catch(() => {}),
-      upsertDesktopWorkspace(record).catch(() => {}),
-    ]).then(() => undefined);
+    return serializedWrite(`wsmeta:${vaultPath}`, "workspace-meta", () =>
+      Promise.all([saveDiskWorkspaceMeta(vaultPath, record), upsertDesktopWorkspace(record)])
+    ).then(() => undefined);
   }
   return idbPutWorkspaceRecord(record).then(() => undefined);
 }
@@ -354,11 +516,7 @@ export async function flushAllPendingWrites(): Promise<void> {
     const p = pendingBoardsSave;
     pendingBoardsSave = null;
     if (isPendingSaveValid(p.vaultPath, p.gen, p.opts)) {
-      const active = p.boards.find((b) => b.id === p.activeBoardId) ?? p.boards[0];
-      notePromises.push(trackInFlight(saveDiskBoards(p.vaultPath, p.boards).catch(() => {})));
-      if (active) {
-        notePromises.push(trackInFlight(saveDiskCanvas(p.vaultPath, active.nodes, active.edges).catch(() => {})));
-      }
+      notePromises.push(runDiskBoardsWrite(p));
     }
   }
 
@@ -370,7 +528,7 @@ export async function flushAllPendingWrites(): Promise<void> {
     const p = pendingCollectionsSave;
     pendingCollectionsSave = null;
     if (isPendingSaveValid(p.vaultPath, p.gen, p.opts)) {
-      notePromises.push(trackInFlight(saveDiskCollections(p.vaultPath, p.collections).catch(() => {})));
+      notePromises.push(runDiskCollectionsWrite(p));
     }
   }
 
@@ -382,7 +540,7 @@ export async function flushAllPendingWrites(): Promise<void> {
     const p = pendingCheckpointsSave;
     pendingCheckpointsSave = null;
     if (isPendingSaveValid(p.vaultPath, p.gen, p.opts)) {
-      notePromises.push(trackInFlight(saveDiskCheckpoints(p.vaultPath, p.checkpoints).catch(() => {})));
+      notePromises.push(runDiskCheckpointsWrite(p));
     }
   }
 
@@ -395,7 +553,11 @@ export async function flushAllPendingWrites(): Promise<void> {
     pendingAttachmentsMetaSave = null;
     if (isPendingSaveValid(p.vaultPath, p.gen, p.opts)) {
       notePromises.push(
-        trackInFlight(saveDiskAttachmentsMeta(p.vaultPath, p.attachments).catch(() => {}))
+        trackInFlight(
+          serializedWrite(`attachments:${p.vaultPath}`, "attachments", () =>
+            saveDiskAttachmentsMeta(p.vaultPath, p.attachments)
+          ).then(() => undefined)
+        )
       );
     }
   }
@@ -408,7 +570,13 @@ export async function flushAllPendingWrites(): Promise<void> {
     const pending = pendingIdbSnapshot;
     pendingIdbSnapshot = null;
     if (pending.gen === activeWorkspaceGen) {
-      notePromises.push(trackInFlight(persistIdbSnapshotNow(pending.snapshot, pending.gen).catch(() => {})));
+      notePromises.push(
+        trackInFlight(
+          persistIdbSnapshotNow(pending.snapshot, pending.gen).catch((err) => {
+            console.error("[flushAllPendingWrites] IndexedDB snapshot write failed (dirty journal preserved):", err);
+          })
+        )
+      );
     }
   }
 
@@ -440,27 +608,34 @@ export async function flushAllPendingWrites(): Promise<void> {
 
 if (typeof window !== "undefined") {
   const w = window as unknown as {
-    __loreweftFlushPendingWrites?: () => void;
+    __loreweftFlushPendingWrites?: () => Promise<void>;
+    __loreweftCommitPendingEdits?: () => void;
     __loreweftLifecycleBound?: boolean;
   };
-  w.__loreweftFlushPendingWrites = () => {
-    void flushAllPendingWrites();
+  const flushWithCommit = (): Promise<void> => {
+    try {
+      w.__loreweftCommitPendingEdits?.();
+    } catch {
+      // Ignore pending edit commit errors during teardown
+    }
+    return flushAllPendingWrites();
   };
+  w.__loreweftFlushPendingWrites = flushWithCommit;
   if (!w.__loreweftLifecycleBound) {
     w.__loreweftLifecycleBound = true;
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "hidden") {
-        void flushAllPendingWrites();
+        void flushWithCommit();
       }
     });
     window.addEventListener("blur", () => {
-      void flushAllPendingWrites();
+      void flushWithCommit();
     });
     window.addEventListener("pagehide", () => {
-      void flushAllPendingWrites();
+      void flushWithCommit();
     });
     window.addEventListener("beforeunload", () => {
-      void flushAllPendingWrites();
+      void flushWithCommit();
     });
   }
 }

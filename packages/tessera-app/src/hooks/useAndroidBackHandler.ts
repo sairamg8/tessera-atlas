@@ -40,10 +40,56 @@ export function useAndroidBackHandler({
   activeView, onReturnToTodos
 }: AndroidBackDependencies) {
   useEffect(() => {
+    if (typeof window !== "undefined") {
+      const canHandle = Boolean(
+        pendingConflicts.length > 0 ||
+          dialogConfig ||
+          focusCompleteOpen ||
+          focusSheetOpen ||
+          cmdOpen ||
+          boardWizardOpen ||
+          previewAttachment ||
+          tonesOpen ||
+          syncOpen ||
+          moreSheetOpen ||
+          zenTarget ||
+          (activeView && activeView !== "tasks")
+      );
+      (window as unknown as { __atlasTesseraCanBack?: boolean }).__atlasTesseraCanBack = canHandle;
+      window.dispatchEvent(new Event("atlas:back-state-changed"));
+    }
+  }, [
+    dialogConfig,
+    previewAttachment,
+    pendingConflicts.length,
+    boardWizardOpen,
+    tonesOpen,
+    syncOpen,
+    cmdOpen,
+    focusSheetOpen,
+    focusCompleteOpen,
+    moreSheetOpen,
+    zenTarget,
+    activeView
+  ]);
+
+  useEffect(() => {
     return atlasBus.registerTesseraActions({
       handleBack: () => {
+        if (pendingConflicts.length > 0) {
+          setPendingConflicts([]);
+          return true;
+        }
         if (dialogConfig) {
           closeDialog(null);
+          return true;
+        }
+        if (focusCompleteOpen) {
+          onDismissFocusComplete?.();
+          return true;
+        }
+        if (focusSheetOpen) {
+          setFocusSheetOpen(false);
           return true;
         }
         if (cmdOpen) {
@@ -54,10 +100,6 @@ export function useAndroidBackHandler({
           setBoardWizardOpen(false);
           return true;
         }
-        if (focusCompleteOpen) {
-          onDismissFocusComplete?.();
-          return true;
-        }
         if (previewAttachment) {
           setPreviewAttachment(null);
           return true;
@@ -66,16 +108,8 @@ export function useAndroidBackHandler({
           setTonesOpen(false);
           return true;
         }
-        if (pendingConflicts.length > 0) {
-          setPendingConflicts([]);
-          return true;
-        }
         if (syncOpen) {
           setSyncOpen(false);
-          return true;
-        }
-        if (focusSheetOpen) {
-          setFocusSheetOpen(false);
           return true;
         }
         if (moreSheetOpen) {
@@ -90,6 +124,13 @@ export function useAndroidBackHandler({
           window.dispatchEvent(new Event("tessera:close-popovers"));
           document.body.click();
           return true;
+        }
+        if (typeof window !== "undefined") {
+          const viewBack = new CustomEvent("tessera:view-back", { cancelable: true });
+          window.dispatchEvent(viewBack);
+          if (viewBack.defaultPrevented) {
+            return true;
+          }
         }
         if (activeView && activeView !== "tasks" && onReturnToTodos) {
           onReturnToTodos();

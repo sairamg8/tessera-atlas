@@ -12,6 +12,7 @@ import {
   Type,
 } from "lucide-react";
 import { FONT_PRESET_MAP, useVaultStore } from "../store/useVaultStore";
+import { registerLoreweftBackHandler } from "../lib/backStack";
 import { useLoreweftPaneActive } from "../lib/paneActiveContext";
 import type { FontPreset, UiScaleMode, WorkspaceMode } from "../types/vault";
 
@@ -82,23 +83,22 @@ export function TopBar({ onOpenPalette }: TopBarProps) {
         setOpenMenu(null);
       }
     };
-    const onBack = (e: Event) => {
-      if (openMenu !== null) {
-        setOpenMenu(null);
-        e.preventDefault();
-      }
-    };
     document.addEventListener("mousedown", onDocClick);
     if (isPaneActive) {
       window.addEventListener("keydown", onKeyDown);
     }
-    window.addEventListener("loreweft:back", onBack);
+    const offBack = openMenu !== null
+      ? registerLoreweftBackHandler(() => {
+          setOpenMenu(null);
+          return true;
+        }, 20)
+      : undefined;
     return () => {
       document.removeEventListener("mousedown", onDocClick);
       if (isPaneActive) {
         window.removeEventListener("keydown", onKeyDown);
       }
-      window.removeEventListener("loreweft:back", onBack);
+      offBack?.();
     };
   }, [isPaneActive, openMenu]);
 

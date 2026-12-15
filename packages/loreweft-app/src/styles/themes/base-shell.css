@@ -82,7 +82,7 @@ button, input, select, textarea {
   min-height: 32px;
   min-width: 32px;
   padding: 0 8px;
-  border-radius: 7px;
+  border-radius: var(--btn-radius, 9px);
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-secondary);
@@ -166,6 +166,7 @@ button, input, select, textarea {
   background: var(--bg-sidebar);
   border-right: 1px solid var(--border-subtle);
   min-height: 0;
+  overflow: hidden;
 }
 
 .inspector {
@@ -177,6 +178,11 @@ button, input, select, textarea {
   border-left: 1px solid var(--border-subtle);
   min-height: 0;
   user-select: text;
+}
+
+.inspector-close-btn {
+  display: none;
+  flex-shrink: 0;
 }
 
 .main-stage {

@@ -26,6 +26,81 @@ use vault_state::{get_active_vault_root, percent_decode, APP_DATA_DIR};
 
 #[cfg(desktop)]
 static TRAY_READY: AtomicBool = AtomicBool::new(false);
+#[cfg(desktop)]
+static FORCE_EXIT: AtomicBool = AtomicBool::new(false);
+#[cfg(desktop)]
+static QUIT_IN_PROGRESS: AtomicBool = AtomicBool::new(false);
+
+#[tauri::command]
+fn atlas_flush_done(app: tauri::AppHandle) {
+    #[cfg(desktop)]
+    {
+        if QUIT_IN_PROGRESS.load(Ordering::SeqCst) {
+            #[cfg(unix)]
+            if let Some(p) = instance_socket_path() {
+                let _ = fs::remove_file(p);
+            }
+            FORCE_EXIT.store(true, Ordering::SeqCst);
+            app.exit(0);
+        }
+    }
+    #[cfg(not(desktop))]
+    {
+        let _ = app;
+    }
+}
+
+#[cfg(desktop)]
+fn trigger_graceful_quit(app: &AppHandle) {
+    if QUIT_IN_PROGRESS.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    tessera::desktop_alarms::invalidate_focus_alarm();
+    if let Some(win) = app.get_webview_window("main") {
+        let script = r#"(async () => {
+            try {
+                if (typeof window.__loreweftCommitPendingEdits === "function") {
+                    window.__loreweftCommitPendingEdits();
+                }
+                const flushes = [];
+                if (typeof window.__loreweftFlushPendingWrites === "function") {
+                    flushes.push(Promise.resolve(window.__loreweftFlushPendingWrites()));
+                }
+                if (typeof window.__tesseraFlushPendingWrites === "function") {
+                    flushes.push(Promise.resolve(window.__tesseraFlushPendingWrites()));
+                }
+                if (flushes.length > 0) {
+                    await Promise.race([
+                        Promise.allSettled(flushes),
+                        new Promise((resolve) => setTimeout(resolve, 1500))
+                    ]);
+                }
+            } catch (_) {}
+            try {
+                await window.__TAURI_INTERNALS__?.invoke?.("atlas_flush_done");
+            } catch (_) {}
+        })();"#;
+        if win.eval(script).is_ok() {
+            let app_handle = app.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(1800));
+                #[cfg(unix)]
+                if let Some(p) = instance_socket_path() {
+                    let _ = fs::remove_file(p);
+                }
+                FORCE_EXIT.store(true, Ordering::SeqCst);
+                app_handle.exit(0);
+            });
+            return;
+        }
+    }
+    #[cfg(unix)]
+    if let Some(p) = instance_socket_path() {
+        let _ = fs::remove_file(p);
+    }
+    FORCE_EXIT.store(true, Ordering::SeqCst);
+    app.exit(0);
+}
 
 #[cfg(desktop)]
 pub(crate) fn show_main_window(app: &AppHandle) {
@@ -264,16 +339,7 @@ pub fn run() {
                     .on_menu_event(|app, event| match event.id().as_ref() {
                         "show" => toggle_main_window(app),
                         "quit" => {
-                            tessera::desktop_alarms::invalidate_focus_alarm();
-                            if let Some(win) = app.get_webview_window("main") {
-                                let _ = win.eval("window.__loreweftFlushPendingWrites && window.__loreweftFlushPendingWrites(); window.__tesseraFlushPendingWrites && window.__tesseraFlushPendingWrites();");
-                            }
-                            #[cfg(unix)]
-                            if let Some(p) = instance_socket_path() {
-                                let _ = fs::remove_file(p);
-                            }
-                            std::thread::sleep(std::time::Duration::from_millis(350));
-                            app.exit(0);
+                            trigger_graceful_quit(app);
                         }
                         _ => {}
                     })
@@ -301,19 +367,28 @@ pub fn run() {
     #[cfg(desktop)]
     let builder = builder.on_window_event(|window, event| {
         if let WindowEvent::CloseRequested { api, .. } = event {
-            if window.label() == "main" && TRAY_READY.load(Ordering::SeqCst) {
-                api.prevent_close();
-                if let Some(win) = window.app_handle().get_webview_window("main") {
-                    let _ = win.eval("window.__loreweftFlushPendingWrites && window.__loreweftFlushPendingWrites(); window.__tesseraFlushPendingWrites && window.__tesseraFlushPendingWrites();");
+            if window.label() == "main" {
+                if FORCE_EXIT.load(Ordering::SeqCst) {
+                    return;
                 }
-                let _ = window.hide();
-                let _ = window.app_handle().emit("tessera-hidden-to-tray", ());
+                if TRAY_READY.load(Ordering::SeqCst) {
+                    api.prevent_close();
+                    if let Some(win) = window.app_handle().get_webview_window("main") {
+                        let _ = win.eval("window.__loreweftCommitPendingEdits && window.__loreweftCommitPendingEdits(); window.__loreweftFlushPendingWrites && window.__loreweftFlushPendingWrites(); window.__tesseraFlushPendingWrites && window.__tesseraFlushPendingWrites();");
+                    }
+                    let _ = window.hide();
+                    let _ = window.app_handle().emit("tessera-hidden-to-tray", ());
+                } else {
+                    api.prevent_close();
+                    trigger_graceful_quit(window.app_handle());
+                }
             }
         }
     });
 
     builder
         .invoke_handler(tauri::generate_handler![
+            atlas_flush_done,
             vault_commands::default_vault_path,
             vault_commands::workspace_create_sandbox_path,
             vault_commands::workspace_list,

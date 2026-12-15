@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
-import { atlasBus, type AtlasSyncResult } from "@atlas/shared";
+import { atlasBus, atlasSyncCoordinator, type AtlasSyncResult } from "@atlas/shared";
 import type { ActiveFocusState, PersistedSyncState } from "@tessera/core";
 import { tickActiveFocus } from "@tessera/core";
 
@@ -77,7 +77,7 @@ export function useDriveSyncEffects({
         !atlasBus.isAutoSyncEnabled() ||
         document.visibilityState !== "visible" ||
         atlasBus.isOffline() ||
-        !navigator.onLine ||
+        !atlasSyncCoordinator.getTelemetry().reachability.online ||
         !driveConnectedRef.current ||
         hasPendingConflictsRef.current ||
         hasPendingDeviceAuthRef.current
@@ -103,7 +103,7 @@ export function useDriveSyncEffects({
         }
         return;
       }
-      if (storageHydratedRef.current && atlasBus.isAutoSyncEnabled() && driveConnectedRef.current && navigator.onLine && !hasPendingConflictsRef.current) {
+      if (storageHydratedRef.current && atlasBus.isAutoSyncEnabled() && driveConnectedRef.current && atlasSyncCoordinator.getTelemetry().reachability.online && !hasPendingConflictsRef.current) {
         void runDriveSync({
           silent: true,
           uploadIfClean: syncStateRef.current.localSeq > syncStateRef.current.lastSyncedSeq
@@ -117,7 +117,7 @@ export function useDriveSyncEffects({
         !atlasBus.isAutoSyncEnabled() ||
         document.visibilityState !== "visible" ||
         atlasBus.isOffline() ||
-        !navigator.onLine ||
+        !atlasSyncCoordinator.getTelemetry().reachability.online ||
         !driveConnectedRef.current ||
         hasPendingConflictsRef.current ||
         hasPendingDeviceAuthRef.current
@@ -136,16 +136,22 @@ export function useDriveSyncEffects({
     };
   }, [driveConnectedRef, hasPendingConflictsRef, hasPendingDeviceAuthRef, retryTimerRef, runDriveSync, syncStateRef]);
 
-  // Online flush & visibility-return pull (only when Automatic Sync is enabled)
+  // Coordinator reachability sync & visibility-return pull (only when Automatic Sync is enabled)
   useEffect(() => {
-    const onOnline = () => {
-      setIsOnline(true);
-      backoffAttemptRef.current = 0;
-      if (storageHydratedRef.current && atlasBus.isAutoSyncEnabled() && driveConnectedRef.current && !hasPendingConflictsRef.current) {
-        void runDriveSync({ silent: true, uploadIfClean: syncStateRef.current.localSeq > syncStateRef.current.lastSyncedSeq });
+    let prevOnline = atlasSyncCoordinator.getTelemetry().reachability.online;
+    setIsOnline(prevOnline);
+    const unsubReachability = atlasSyncCoordinator.subscribe((snap) => {
+      const nextOnline = snap.reachability.online;
+      if (nextOnline === prevOnline) return;
+      prevOnline = nextOnline;
+      setIsOnline(nextOnline);
+      if (nextOnline) {
+        backoffAttemptRef.current = 0;
+        if (storageHydratedRef.current && atlasBus.isAutoSyncEnabled() && driveConnectedRef.current && !hasPendingConflictsRef.current) {
+          void runDriveSync({ silent: true, uploadIfClean: syncStateRef.current.localSeq > syncStateRef.current.lastSyncedSeq });
+        }
       }
-    };
-    const onOffline = () => setIsOnline(false);
+    });
     const onVisibility = () => {
       if (document.visibilityState === "hidden") {
         if (
@@ -154,7 +160,7 @@ export function useDriveSyncEffects({
           !hasPendingDeviceAuthRef.current &&
           !hasPendingConflictsRef.current &&
           driveConnectedRef.current &&
-          navigator.onLine &&
+          atlasSyncCoordinator.getTelemetry().reachability.online &&
           syncStateRef.current.localSeq > syncStateRef.current.lastSyncedSeq
         ) {
           void runDriveSync({ silent: true, uploadIfClean: true });
@@ -168,15 +174,13 @@ export function useDriveSyncEffects({
           atlasBus.isAutoSyncEnabled() &&
           !hasPendingConflictsRef.current &&
           driveConnectedRef.current &&
-          navigator.onLine &&
+          atlasSyncCoordinator.getTelemetry().reachability.online &&
           Date.now() - lastPullAtRef.current > 30_000
         ) {
           void runDriveSync({ silent: true, uploadIfClean: syncStateRef.current.localSeq > syncStateRef.current.lastSyncedSeq });
         }
       }
     };
-    window.addEventListener("online", onOnline);
-    window.addEventListener("offline", onOffline);
     document.addEventListener("visibilitychange", onVisibility);
 
     type TauriEventApi = {
@@ -195,7 +199,7 @@ export function useDriveSyncEffects({
             !hasPendingDeviceAuthRef.current &&
             !hasPendingConflictsRef.current &&
             driveConnectedRef.current &&
-            navigator.onLine &&
+            atlasSyncCoordinator.getTelemetry().reachability.online &&
             syncStateRef.current.localSeq > syncStateRef.current.lastSyncedSeq
           ) {
             void runDriveSync({ silent: true, uploadIfClean: true });
@@ -210,11 +214,10 @@ export function useDriveSyncEffects({
 
     return () => {
       active = false;
+      unsubReachability();
       unlistenHidden?.();
-      window.removeEventListener("online", onOnline);
-      window.removeEventListener("offline", onOffline);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [runDriveSync]);
+  }, [runDriveSync, setActiveFocus, setIsOnline, backoffAttemptRef, lastPullAtRef, driveConnectedRef, syncStateRef]);
 
 }

@@ -66,12 +66,27 @@ function writeDirtyNoteJournal(
   try {
     store.setItem(key, JSON.stringify(entries));
   } catch {
-    // Fallback under quota pressure: keep only the newest note
+    // Quota pressure: drop oldest entries one at a time until it fits, keeping as many as possible.
+    const sorted = [...values].sort((a, b) => b.updatedAt - a.updatedAt);
+    while (sorted.length > 0) {
+      sorted.pop();
+      if (sorted.length === 0) break;
+      const trimmed: Record<string, VaultNote> = {};
+      for (const n of sorted) trimmed[n.id] = n;
+      try {
+        store.setItem(key, JSON.stringify(trimmed));
+        console.error("[dirtyNoteJournal] quota pressure: journal trimmed to", sorted.length, "entries");
+        return;
+      } catch {
+        // keep trimming
+      }
+    }
+    // Last resort: newest note alone
     const newest = values.reduce((best, cur) => (cur.updatedAt > best.updatedAt ? cur : best));
     try {
       store.setItem(key, JSON.stringify({ [newest.id]: newest }));
     } catch {
-      // Ignore if localStorage is completely unavailable
+      console.error("[dirtyNoteJournal] unable to persist journal (storage unavailable)");
     }
   }
 }

@@ -17,8 +17,9 @@ export async function idbPutWorkspaceRecord(record: WorkspaceRecord): Promise<vo
     const tx = db.transaction(STORE_REGISTRY, "readwrite");
     tx.objectStore(STORE_REGISTRY).put(record);
     await txComplete(tx);
-  } catch {
-    // Non-fatal fallback
+  } catch (err) {
+    console.error("[idbPutWorkspaceRecord] Failed to persist workspace record:", err);
+    throw err;
   }
 }
 
@@ -36,8 +37,9 @@ export async function idbDeleteWorkspaceRecord(workspaceId: string): Promise<voi
       blobStore.delete(k);
     }
     await txComplete(tx);
-  } catch {
-    // Non-fatal fallback
+  } catch (err) {
+    console.error("[idbDeleteWorkspaceRecord] Failed to delete workspace record:", err);
+    throw err;
   }
 }
 
@@ -49,8 +51,9 @@ export async function idbGetWorkspace(
     const tx = db.transaction(STORE_WORKSPACES, "readonly");
     const res = await reqToPromise(tx.objectStore(STORE_WORKSPACES).get(workspaceId));
     return (res as WorkspaceSnapshotData | undefined) ?? null;
-  } catch {
-    return null;
+  } catch (err) {
+    console.error("[idbGetWorkspace] Failed to read workspace snapshot:", err);
+    throw err;
   }
 }
 
@@ -60,7 +63,8 @@ export async function idbPutWorkspace(snapshot: WorkspaceSnapshotData): Promise<
     const tx = db.transaction(STORE_WORKSPACES, "readwrite");
     tx.objectStore(STORE_WORKSPACES).put(snapshot);
     await txComplete(tx);
-  } catch {
-    // Non-fatal fallback
+  } catch (err) {
+    console.error("[idbPutWorkspace] Failed to persist workspace snapshot:", err);
+    throw err;
   }
 }

@@ -1,5 +1,6 @@
 package com.tessera.atlas
 
+import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
@@ -15,6 +16,7 @@ object AndroidBackupMirror {
   private const val PREFS_NAME = "tessera_autobackup_uris"
   private const val RELATIVE_DIR = "Documents/TesseraAtlas"
 
+  @Synchronized
   fun writeBackup(context: Context, fileName: String, content: String): Boolean {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
     val safeName = fileName.trim().ifEmpty { "tessera-atlas-autobackup.json" }
@@ -41,13 +43,28 @@ object AndroidBackupMirror {
         }
       }
 
+      val collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+      val existingRowUri = findExistingMediaRow(resolver, collection, safeName)
+      if (existingRowUri != null) {
+        try {
+          resolver.openOutputStream(existingRowUri, "wt")?.use { out ->
+            out.write(bytes)
+            out.flush()
+            prefs.edit().putString(safeName, existingRowUri.toString()).apply()
+            return true
+          }
+        } catch (_: SecurityException) {
+          // Row owned by previous UID after reinstall; fall through to MediaStore insert
+        } catch (_: Exception) {
+        }
+      }
+
       val values = ContentValues().apply {
         put(MediaStore.MediaColumns.DISPLAY_NAME, safeName)
         put(MediaStore.MediaColumns.MIME_TYPE, "application/json")
         put(MediaStore.MediaColumns.RELATIVE_PATH, RELATIVE_DIR)
         put(MediaStore.MediaColumns.IS_PENDING, 1)
       }
-      val collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
       val inserted = resolver.insert(collection, values) ?: return false
       try {
         resolver.openOutputStream(inserted, "wt")?.use { out ->
@@ -74,5 +91,26 @@ object AndroidBackupMirror {
       android.util.Log.w("AndroidBackupMirror", "Failed to mirror $safeName: ${err.message}")
       false
     }
+  }
+
+  private fun findExistingMediaRow(
+    resolver: android.content.ContentResolver,
+    collection: Uri,
+    safeName: String
+  ): Uri? {
+    val projection = arrayOf(MediaStore.MediaColumns._ID)
+    val selection =
+      "${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND (${MediaStore.MediaColumns.RELATIVE_PATH} = ? OR ${MediaStore.MediaColumns.RELATIVE_PATH} = ?)"
+    val args = arrayOf(safeName, "$RELATIVE_DIR/", RELATIVE_DIR)
+    resolver.query(collection, projection, selection, args, "${MediaStore.MediaColumns.DATE_MODIFIED} DESC")?.use { cursor ->
+      if (cursor.moveToFirst()) {
+        val idCol = cursor.getColumnIndex(MediaStore.MediaColumns._ID)
+        if (idCol >= 0) {
+          val id = cursor.getLong(idCol)
+          return ContentUris.withAppendedId(collection, id)
+        }
+      }
+    }
+    return null
   }
 }

@@ -67,14 +67,17 @@ export function createCanvasNodeActions(
               }
             : b
         );
-        scheduleDiskBoardsSave(s.diskVaultPath, nextBoards, s.activeCanvasBoardId);
+        scheduleDiskBoardsSave(s.diskVaultPath, nextBoards, s.activeCanvasBoardId, {
+          workspaceId: s.activeWorkspaceId,
+          immediate: true,
+        });
         return {
           canvasNodes: nextNodes,
           canvasEdges: nextEdges,
           canvasBoards: nextBoards,
         };
       });
-      persistActiveWorkspaceSnapshot(get());
+      persistActiveWorkspaceSnapshot(get(), true);
       get().markDirty();
     },
 
@@ -110,14 +113,17 @@ export function createCanvasNodeActions(
               }
             : b
         );
-        scheduleDiskBoardsSave(s.diskVaultPath, nextBoards, s.activeCanvasBoardId);
+        scheduleDiskBoardsSave(s.diskVaultPath, nextBoards, s.activeCanvasBoardId, {
+          workspaceId: s.activeWorkspaceId,
+          immediate: true,
+        });
         return {
           canvasNodes: nextNodes,
           canvasEdges: nextEdges,
           canvasBoards: nextBoards,
         };
       });
-      persistActiveWorkspaceSnapshot(get());
+      persistActiveWorkspaceSnapshot(get(), true);
       get().markDirty();
       return copies.map((c) => c.id);
     },
@@ -164,13 +170,16 @@ export function createCanvasNodeActions(
               }
             : b
         );
-        scheduleDiskBoardsSave(s.diskVaultPath, nextBoards, s.activeCanvasBoardId);
+        scheduleDiskBoardsSave(s.diskVaultPath, nextBoards, s.activeCanvasBoardId, {
+          workspaceId: s.activeWorkspaceId,
+          immediate: true,
+        });
         return {
           canvasEdges: nextEdges,
           canvasBoards: nextBoards,
         };
       });
-      persistActiveWorkspaceSnapshot(get());
+      persistActiveWorkspaceSnapshot(get(), true);
       get().markDirty();
       return id;
     },

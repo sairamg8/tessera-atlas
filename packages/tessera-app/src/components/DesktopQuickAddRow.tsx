@@ -54,7 +54,7 @@ export function DesktopQuickAddRow(props: DesktopQuickAddRowProps) {
                   </td>
                 )}
                 <td>
-                  <div style={{ display: "flex", gap: 6, minWidth: 260 }}>
+                  <div style={{ display: "flex", gap: 6, minWidth: 180 }}>
                     <input
                       type="text"
                       maxLength={240}
@@ -113,6 +113,7 @@ export function DesktopQuickAddRow(props: DesktopQuickAddRowProps) {
                   <input
                     type="text"
                     className="inline-field"
+                    style={{ minWidth: 72, maxWidth: 110 }}
                     placeholder="#tags"
                     value={newTags}
                     onChange={(e) => setNewTags(e.target.value)}
@@ -131,7 +132,7 @@ export function DesktopQuickAddRow(props: DesktopQuickAddRowProps) {
                       min={todayIso}
                       aria-label="Quick-add due date"
                       className="inline-field"
-                      style={{ width: 128 }}
+                      style={{ width: 118 }}
                       value={dueDraft}
                       onChange={(e) => {
                         const val = e.target.value;

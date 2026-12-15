@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { atlasBus } from "@atlas/shared";
 import { Search, Sparkles, Upload } from "lucide-react";
+import { registerLoreweftBackHandler } from "../lib/backStack";
 import { formatFileSize, getAttachmentKind } from "../lib/assetResolver";
 import { isAndroidTauriRuntime, isDesktopRuntime } from "../lib/nativeVault";
 import { useLoreweftPaneActive } from "../lib/paneActiveContext";
@@ -101,21 +102,29 @@ export function AttachmentsView() {
         setPreviewActionEntry(null);
       }
     };
-    const onBack = (e: Event) => {
-      e.preventDefault();
-      setConfirmDelete(null);
-      setConfirmCleanOrphans(false);
-      setPreviewActionEntry(null);
-    };
     if (isPaneActive) {
       window.addEventListener("keydown", onKey);
     }
-    window.addEventListener("loreweft:back", onBack);
+    const offBack = registerLoreweftBackHandler(() => {
+      if (previewActionEntry) {
+        setPreviewActionEntry(null);
+        return true;
+      }
+      if (confirmDelete) {
+        setConfirmDelete(null);
+        return true;
+      }
+      if (confirmCleanOrphans) {
+        setConfirmCleanOrphans(false);
+        return true;
+      }
+      return false;
+    }, 30);
     return () => {
       if (isPaneActive) {
         window.removeEventListener("keydown", onKey);
       }
-      window.removeEventListener("loreweft:back", onBack);
+      offBack();
     };
   }, [isPaneActive, confirmDelete, confirmCleanOrphans, previewActionEntry]);
 

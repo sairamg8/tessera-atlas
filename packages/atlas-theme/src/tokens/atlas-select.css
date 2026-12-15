@@ -177,3 +177,10 @@
   flex-shrink: 0;
   color: var(--accent-primary, var(--accent));
 }
+
+@media (pointer: coarse) {
+  .atlas-select-option {
+    min-height: 44px;
+    padding: 9px 12px;
+  }
+}

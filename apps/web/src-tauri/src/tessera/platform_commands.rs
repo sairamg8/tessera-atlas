@@ -100,6 +100,9 @@ pub(crate) async fn save_backup_file(
             safe_name
         };
 
+        #[cfg(target_os = "android")]
+        let downloads_dir = config_dir().join("backups");
+        #[cfg(not(target_os = "android"))]
         let downloads_dir = std::env::var("XDG_DOWNLOAD_DIR")
             .ok()
             .filter(|s| !s.trim().is_empty())

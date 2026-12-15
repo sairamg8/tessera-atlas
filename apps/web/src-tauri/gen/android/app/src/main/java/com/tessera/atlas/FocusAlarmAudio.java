@@ -61,6 +61,8 @@ final class FocusAlarmAudio {
     private int baselineRingVol = -1;
     private int baselineNotifVol = -1;
     private int baselineRingerMode = AudioManager.RINGER_MODE_NORMAL;
+    private float lastPlayerGain = 1.0f;
+    private boolean pausedForTransientFocus = false;
 
     FocusAlarmAudio(Context context, Handler handler) {
         this.context = context.getApplicationContext();
@@ -275,12 +277,50 @@ final class FocusAlarmAudio {
     private void requestAlarmAudioFocus(AudioManager am) {
         if (am == null) return;
         try {
-            activeFocusListener = focusChange -> {
-                if (focusChange == AudioManager.AUDIOFOCUS_LOSS
-                    || focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+            activeFocusListener = focusChange -> handler.post(() -> {
+                if (!TesseraFocusService.alarmRinging) return;
+                if (focusChange == AudioManager.AUDIOFOCUS_LOSS) {
                     triggerHardwareSilence();
+                } else if (focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+                    if (isInPhoneCall(am)) {
+                        triggerHardwareSilence();
+                        return;
+                    }
+                    pausedForTransientFocus = true;
+                    try {
+                        if (activeMediaPlayer != null && activeMediaPlayer.isPlaying()) {
+                            activeMediaPlayer.pause();
+                        }
+                    } catch (Exception ignored) {
+                    }
+                    try {
+                        if (activeRingtone != null && activeRingtone.isPlaying()) {
+                            activeRingtone.stop();
+                        }
+                    } catch (Exception ignored) {
+                    }
+                } else if (focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
+                    float duck = Math.max(0.05f, lastPlayerGain * 0.2f);
+                    applyGainToActivePlayers(duck);
+                } else if (focusChange == AudioManager.AUDIOFOCUS_GAIN) {
+                    applyGainToActivePlayers(lastPlayerGain);
+                    if (pausedForTransientFocus) {
+                        pausedForTransientFocus = false;
+                        try {
+                            if (activeMediaPlayer != null && !activeMediaPlayer.isPlaying()) {
+                                activeMediaPlayer.start();
+                            }
+                        } catch (Exception ignored) {
+                        }
+                        try {
+                            if (activeRingtone != null && !activeRingtone.isPlaying()) {
+                                activeRingtone.play();
+                            }
+                        } catch (Exception ignored) {
+                        }
+                    }
                 }
-            };
+            });
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 activeAudioFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
                     .setAudioAttributes(buildAlarmAudioAttributes())
@@ -614,18 +654,26 @@ final class FocusAlarmAudio {
         return computePlayerGain(safeVolume, maxVol, actualVol);
     }
 
+    private void applyGainToActivePlayers(float gain) {
+        try {
+            if (activeMediaPlayer != null) {
+                activeMediaPlayer.setVolume(gain, gain);
+            }
+            if (activeRingtone != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                activeRingtone.setVolume(gain);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
     void updateLiveAlarmVolume(int alarmVolumePercent) {
         if (!TesseraFocusService.alarmRinging) return;
         int safeVolume = clampVolumePercent(alarmVolumePercent);
         try {
             AudioManager am = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
             float playerGain = applyStreamVolumeForAlarm(am, safeVolume, true);
-            if (activeMediaPlayer != null) {
-                activeMediaPlayer.setVolume(playerGain, playerGain);
-            }
-            if (activeRingtone != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                activeRingtone.setVolume(playerGain);
-            }
+            lastPlayerGain = playerGain;
+            applyGainToActivePlayers(playerGain);
         } catch (Exception ignored) {
         }
     }
@@ -668,6 +716,7 @@ final class FocusAlarmAudio {
 
             if (shouldPlayAudio) {
                 playerGain = applyStreamVolumeForAlarm(am, safeVolume, true);
+                lastPlayerGain = playerGain;
                 if (playerGain > 0f) {
                     if (am != null) {
                         requestAlarmAudioFocus(am);
@@ -707,6 +756,7 @@ final class FocusAlarmAudio {
 
     void stopAlarmSound() {
         TesseraFocusService.alarmRinging = false;
+        pausedForTransientFocus = false;
         alarmEndsAtElapsedMs = 0L;
         onAlarmEndedCallback = null;
         unregisterHardwareSilenceListeners();

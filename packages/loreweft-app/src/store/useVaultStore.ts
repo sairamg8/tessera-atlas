@@ -57,6 +57,7 @@ export const useVaultStore = create<VaultStore>()(
       checkpoints: [],
       attachments: [],
       activeNoteId: "",
+      lastActiveNoteByWorkspace: {},
       activeMode: "page",
       theme: "light",
       typography: DEFAULT_TYPOGRAPHY,
@@ -94,6 +95,9 @@ export const useVaultStore = create<VaultStore>()(
       setActiveNote: (id, switchToPage = false) =>
         set((s) => ({
           activeNoteId: id,
+          lastActiveNoteByWorkspace: id
+            ? { ...(s.lastActiveNoteByWorkspace ?? {}), [s.activeWorkspaceId]: id }
+            : s.lastActiveNoteByWorkspace,
           activeMode: switchToPage ? "page" : s.activeMode,
         })),
       setTypography: (patch) =>
@@ -132,6 +136,7 @@ export const useVaultStore = create<VaultStore>()(
       partialize: (s) => ({
         // Keep ONLY tiny global preferences in localStorage (all workspace data lives on disk or IndexedDB)
         activeWorkspaceId: s.activeWorkspaceId,
+        lastActiveNoteByWorkspace: s.lastActiveNoteByWorkspace,
         demoDataCleared: s.demoDataCleared,
         theme: s.theme,
         typography: s.typography,

@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { atlasBus } from "@atlas/shared";
-import { createBlankSnapshot, rollOverOverdueItems, toLocalIsoDate, type Attachment, type TaskStatus, type TesseraItem, type VitalityState } from "@tessera/core";
+import { createBlankSnapshot, enterOvertime, rollOverOverdueItems, toLocalIsoDate, type Attachment, type TaskStatus, type TesseraItem, type VitalityState } from "@tessera/core";
+import { consumePendingAndroidFocusActions } from "./services/nativeBridge";
+import { replayPendingNativeFocusActions } from "./hooks/nativeFocusReconcile";
 import { AudioEngine } from "./services/audio";
 import { updateDocumentFocusTitle } from "./services/webNotifications";
 import { createLocalId } from "./services/createLocalId";
@@ -74,6 +76,7 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
     [snapshotRef]
   );
 
+  const drainPendingNativeActionsRef = useRef<() => void>(() => {});
   const { alarmState, stopAllAlarms } = useFocusTicker(
     activeFocus,
     setActiveFocus,
@@ -81,7 +84,8 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
     showToast,
     activeFocusRef,
     syncState.deviceId,
-    handleRemoteTickerComplete
+    handleRemoteTickerComplete,
+    () => drainPendingNativeActionsRef.current()
   );
 
   const [dismissedCompletionKey, setDismissedCompletionKey] = useState<string | null>(null);
@@ -299,15 +303,41 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
     handleCompleteFocus,
     handleContinueOvertime,
     handleStartFocus,
-    stopAllAlarms
+    stopAllAlarms,
+    deviceId: syncState.deviceId
   });
   nativeFocusHandlersRef.current = {
     activeFocusItem,
     handleCompleteFocus,
     handleContinueOvertime,
     handleStartFocus,
-    stopAllAlarms
+    stopAllAlarms,
+    deviceId: syncState.deviceId
   };
+
+  const drainPendingNativeActions = useCallback(() => {
+    if (!storageHydrated) return;
+    const pendingActions = consumePendingAndroidFocusActions();
+    if (pendingActions.length === 0) return;
+    const h = nativeFocusHandlersRef.current;
+    h.stopAllAlarms();
+    let shouldComplete = false;
+    setActiveFocus((cur) => {
+      const res = replayPendingNativeFocusActions(cur, pendingActions, h.deviceId);
+      if (res.completeRequested) shouldComplete = true;
+      if (res.next && res.next !== cur) activeFocusRef.current = res.next;
+      return res.next;
+    });
+    if (shouldComplete) {
+      window.setTimeout(() => nativeFocusHandlersRef.current.handleCompleteFocus(), 0);
+    }
+  }, [activeFocusRef, setActiveFocus, storageHydrated]);
+  drainPendingNativeActionsRef.current = drainPendingNativeActions;
+
+  useLayoutEffect(() => {
+    if (!storageHydrated) return;
+    drainPendingNativeActions();
+  }, [storageHydrated, drainPendingNativeActions]);
 
   useEffect(() => {
     const onNotifTap = () => {
@@ -316,7 +346,7 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
     window.addEventListener("tessera:notification-tapped", onNotifTap);
     const win = window as unknown as {
       __tesseraOnNativeFocusAction?: (action: string) => void;
-      TesseraAndroid?: { consumePendingFocusAction?: () => string | null };
+      __tesseraCheckPendingFocusActions?: () => void;
     };
     const dispatchNativeAction = (action: string) => {
       const h = nativeFocusHandlersRef.current;
@@ -324,21 +354,24 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
       if (action === "toggle_pause") {
         if (h.activeFocusItem) void h.handleStartFocus(h.activeFocusItem);
       } else if (action === "continue_ot") {
-        h.handleContinueOvertime();
+        const cur = activeFocusRef.current;
+        if (cur && cur.running) {
+          setActiveFocus((prev) => (prev ? { ...enterOvertime(prev, Date.now()), deviceId: h.deviceId } : prev));
+        } else {
+          h.handleContinueOvertime();
+        }
       } else if (action === "complete") {
         h.handleCompleteFocus();
       }
     };
     win.__tesseraOnNativeFocusAction = dispatchNativeAction;
-    if (storageHydrated) {
-      const pendingAction = win.TesseraAndroid?.consumePendingFocusAction?.();
-      if (pendingAction) dispatchNativeAction(pendingAction);
-    }
+    win.__tesseraCheckPendingFocusActions = drainPendingNativeActions;
     return () => {
       window.removeEventListener("tessera:notification-tapped", onNotifTap);
       if (win.__tesseraOnNativeFocusAction) delete win.__tesseraOnNativeFocusAction;
+      if (win.__tesseraCheckPendingFocusActions) delete win.__tesseraCheckPendingFocusActions;
     };
-  }, [storageHydrated]);
+  }, [activeFocusRef, drainPendingNativeActions, setActiveFocus]);
 
   const dayKey = useLocalDayKey();
   const lastAutoCarrySigRef = useRef<string>("");

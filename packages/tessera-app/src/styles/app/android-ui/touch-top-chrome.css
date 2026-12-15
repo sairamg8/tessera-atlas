@@ -51,9 +51,12 @@
 }
 
 /* Balanced Android Touch Ergonomics: 34-40px visual controls with >=46px ::after touch hit area */
-:is(.app-root.is-android-ui, .atlas-focus-portal-host .is-android-ui) button:not(.river-heatmap-cell):not(.excalidraw *),
-:is(.app-root.is-android-ui, .atlas-focus-portal-host .is-android-ui) select:not(.excalidraw *),
-:is(.app-root.is-android-ui, .atlas-focus-portal-host .is-android-ui) [role="button"]:not(.river-heatmap-cell):not(.excalidraw *) {
+.app-root.is-android-ui button:not(.river-heatmap-cell):not(.excalidraw *),
+.atlas-focus-portal.is-android-ui button:not(.river-heatmap-cell):not(.excalidraw *),
+.app-root.is-android-ui select:not(.excalidraw *),
+.atlas-focus-portal.is-android-ui select:not(.excalidraw *),
+.app-root.is-android-ui [role="button"]:not(.river-heatmap-cell):not(.excalidraw *),
+.atlas-focus-portal.is-android-ui [role="button"]:not(.river-heatmap-cell):not(.excalidraw *) {
   min-height: 34px;
 }
 
@@ -62,23 +65,39 @@
   min-height: 0;
 }
 
-:is(.app-root.is-android-ui, .atlas-focus-portal-host .is-android-ui) input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.excalidraw *),
-:is(.app-root.is-android-ui, .atlas-focus-portal-host .is-android-ui) .primary-btn {
-  min-height: 40px;
+:is(.app-root.is-android-ui, .atlas-focus-portal.is-android-ui) input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.excalidraw *),
+:is(.app-root.is-android-ui, .atlas-focus-portal.is-android-ui) button.primary-btn:not(.excalidraw *),
+:is(.app-root.is-android-ui, .atlas-focus-portal.is-android-ui) .primary-btn:not(.excalidraw *) {
+  min-height: 44px;
 }
 
-:is(.app-root.is-android-ui, .atlas-focus-portal-host .is-android-ui) input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.excalidraw *),
-:is(.app-root.is-android-ui, .atlas-focus-portal-host .is-android-ui) select:not(.excalidraw *),
-:is(.app-root.is-android-ui, .atlas-focus-portal-host .is-android-ui) textarea:not(.excalidraw *) {
+:is(.app-root.is-android-ui, .atlas-focus-portal.is-android-ui) input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.excalidraw *),
+:is(.app-root.is-android-ui, .atlas-focus-portal.is-android-ui) select:not(.excalidraw *),
+:is(.app-root.is-android-ui, .atlas-focus-portal.is-android-ui) textarea:not(.excalidraw *) {
   font-size: max(16px, var(--fs-secondary));
   line-height: 1.4;
 }
 
-:where(:is(.app-root.is-android-ui, .atlas-focus-portal-host .is-android-ui) button:not(.excalidraw button):not(.toast-undo-btn):not(.android-fab):not(.river-heatmap-cell):not(.atlas-select-option)) {
+:where(.app-root.is-android-ui button:not(.excalidraw button):not(.toast-undo-btn):not(.android-fab):not(.river-heatmap-cell):not(.atlas-select-option):not(.focus-popover-close), .atlas-focus-portal.is-android-ui button:not(.excalidraw button):not(.toast-undo-btn):not(.android-fab):not(.river-heatmap-cell):not(.atlas-select-option):not(.focus-popover-close)),
+:is(.app-root.is-android-ui, .atlas-focus-portal.is-android-ui) :where(
+  .icon-btn,
+  .pill-btn,
+  .cmd-btn,
+  .ws-switch-btn,
+  .ws-date-clear-btn,
+  .wip-indicator-btn,
+  .focus-btn,
+  .android-focus-mini-btn,
+  .android-board-col-pill,
+  .mobile-complete-btn,
+  .table-filter-toggle-btn,
+  .atlas-select-trigger,
+  .tab-del-x
+):not(.excalidraw *):not(.focus-popover-close) {
   position: relative;
 }
 
-:is(.app-root.is-android-ui, .atlas-focus-portal-host .is-android-ui) :where(
+:is(.app-root.is-android-ui, .atlas-focus-portal.is-android-ui) :where(
   .icon-btn,
   .pill-btn,
   .cmd-btn,
@@ -98,32 +117,27 @@
   inset: -6px -4px;
 }
 
-/* Universal sleek rounded pill corners */
-:is(.app-root.is-android-ui, .atlas-focus-portal-host .is-android-ui) :where(
-  .primary-btn,
-  .pill-btn,
-  .icon-btn,
-  .cmd-btn,
-  .ws-switch-btn,
-  .ws-date-clear-btn,
-  .wip-indicator-btn,
-  .status-select,
-  .select-pill,
-  .focus-btn,
-  .mobile-complete-btn,
-  .mobile-complete-state,
-  .search-input-box,
-  .key-badge,
-  .zen-tag-chip,
-  .vitality-pill,
-  .theme-choice
+/* Consistent rounded button corners matching Web & Desktop */
+:is(.app-root.is-android-ui, .atlas-focus-portal.is-android-ui) :where(
+  .primary-btn, .pill-btn, .icon-btn, .cmd-btn, .ws-switch-btn,
+  .ws-date-clear-btn, .wip-indicator-btn, .status-select, .select-pill,
+  .focus-btn, .mobile-complete-btn, .mobile-complete-state,
+  .search-input-box, .theme-choice
 ):not(.excalidraw *) {
+  border-radius: var(--btn-radius, 9px);
+}
+:is(.app-root.is-android-ui, .atlas-focus-portal.is-android-ui) .key-badge:not(.excalidraw *) {
+  border-radius: var(--btn-radius-sm, 7px);
+}
+:is(.app-root.is-android-ui, .atlas-focus-portal.is-android-ui) :where(.vitality-pill, .zen-tag-chip):not(.excalidraw *) {
   border-radius: 999px;
 }
 
 /* GPU-composited M3 press feedback */
-:is(.app-root.is-android-ui, .atlas-focus-portal-host .is-android-ui) button:not(.excalidraw button):not(.river-heatmap-cell),
-:is(.app-root.is-android-ui, .atlas-focus-portal-host .is-android-ui) [role="button"]:not(.excalidraw [role="button"]):not(.river-heatmap-cell) {
+.app-root.is-android-ui button:not(.excalidraw button):not(.river-heatmap-cell),
+.atlas-focus-portal.is-android-ui button:not(.excalidraw button):not(.river-heatmap-cell),
+.app-root.is-android-ui [role="button"]:not(.excalidraw [role="button"]):not(.river-heatmap-cell),
+.atlas-focus-portal.is-android-ui [role="button"]:not(.excalidraw [role="button"]):not(.river-heatmap-cell) {
   transition:
     transform 150ms var(--ease-fast-effects),
     background-color 150ms var(--ease-fast-effects),
@@ -131,8 +145,10 @@
     opacity 150ms var(--ease-fast-effects);
 }
 
-:is(.app-root.is-android-ui, .atlas-focus-portal-host .is-android-ui) button:not(.excalidraw button):not(.river-heatmap-cell):active:not(:disabled),
-:is(.app-root.is-android-ui, .atlas-focus-portal-host .is-android-ui) [role="button"]:not(.excalidraw [role="button"]):not(.river-heatmap-cell):active {
+.app-root.is-android-ui button:not(.excalidraw button):not(.river-heatmap-cell):active:not(:disabled),
+.atlas-focus-portal.is-android-ui button:not(.excalidraw button):not(.river-heatmap-cell):active:not(:disabled),
+.app-root.is-android-ui [role="button"]:not(.excalidraw [role="button"]):not(.river-heatmap-cell):active,
+.atlas-focus-portal.is-android-ui [role="button"]:not(.excalidraw [role="button"]):not(.river-heatmap-cell):active {
   transform: scale(0.97);
 }
 
@@ -184,7 +200,7 @@
   height: 36px;
   min-height: 36px;
   justify-content: flex-start;
-  border-radius: 999px;
+  border-radius: var(--btn-radius, 9px);
   background: var(--surface-card);
   border-color: var(--border-subtle);
   padding: 0 13px;
@@ -192,12 +208,11 @@
 }
 
 .app-root.is-android-ui .icon-btn {
-  width: 34px;
   min-width: 34px;
   height: 34px;
   min-height: 34px;
-  padding: 0;
-  border-radius: 999px;
+  padding: 0 8px;
+  border-radius: var(--btn-radius, 9px);
   background: var(--surface-card);
   border-color: var(--border-subtle);
 }
@@ -238,7 +253,7 @@
   gap: 5px;
   font-size: var(--text-meta);
   white-space: nowrap;
-  border-radius: 999px;
+  border-radius: var(--btn-radius, 9px);
   background: var(--surface-card);
   border: 1px solid var(--border-subtle);
   box-shadow: none;
@@ -257,7 +272,7 @@
 .app-root.is-android-ui .wip-indicator-btn.active {
   background: var(--accent-glow);
   color: var(--accent-primary);
-  border-color: transparent;
+  border-color: var(--accent-primary);
 }
 
 @media (max-width: 420px) {
@@ -267,7 +282,7 @@
 }
 
 @media (max-height: 500px) and (max-width: 960px) {
-  :is(.app-root.is-android-ui, .atlas-focus-portal-host .is-android-ui) {
+  :is(.app-root.is-android-ui, .atlas-focus-portal.is-android-ui) {
     --android-nav-height: 46px;
   }
   .app-root.is-android-ui .android-nav-item {
