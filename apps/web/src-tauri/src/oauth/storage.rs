@@ -101,7 +101,10 @@ pub fn tessera_tokens_path() -> PathBuf {
     atlas_tokens_path().unwrap_or_else(|_| tessera_config_dir().join("google_tokens.json"))
 }
 
+static PRIVATE_FILE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 pub fn write_private_file(path: &Path, content: &str) -> Result<(), String> {
+    let _guard = PRIVATE_FILE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("Create dir failed: {}", e))?;
         #[cfg(unix)]
@@ -110,16 +113,19 @@ pub fn write_private_file(path: &Path, content: &str) -> Result<(), String> {
             let _ = fs::set_permissions(parent, fs::Permissions::from_mode(0o700));
         }
     }
+    static TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let seq = TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let tmp = path.with_file_name(format!(
-        ".{}.{}.{}.tmp",
+        ".{}.{}.{}.{}.tmp",
         path.file_name().and_then(|n| n.to_str()).unwrap_or("file"),
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_nanos())
-            .unwrap_or(0)
+            .unwrap_or(0),
+        seq
     ));
-    {
+    let write_res = (|| -> Result<(), String> {
         #[cfg(unix)]
         let mut f = {
             use std::os::unix::fs::OpenOptionsExt;
@@ -136,8 +142,17 @@ pub fn write_private_file(path: &Path, content: &str) -> Result<(), String> {
         f.write_all(content.as_bytes())
             .map_err(|e| format!("Write failed: {}", e))?;
         f.sync_all().map_err(|e| format!("Sync failed: {}", e))?;
+        Ok(())
+    })();
+    if let Err(err) = write_res {
+        let _ = fs::remove_file(&tmp);
+        return Err(err);
     }
-    fs::rename(&tmp, path).map_err(|e| format!("Rename failed: {}", e))
+    if let Err(err) = fs::rename(&tmp, path) {
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("Rename failed: {}", err));
+    }
+    Ok(())
 }
 
 fn has_loopback_redirect_uri(uris: &[String]) -> bool {
@@ -396,5 +411,47 @@ mod tests {
         assert_eq!(loreweft_oauth_path().unwrap(), oauth_path);
         assert_eq!(loreweft_tokens_path().unwrap(), tokens_path);
         assert_eq!(tessera_tokens_path(), tokens_path);
+    }
+
+    #[test]
+    fn parallel_write_private_file_never_corrupts_or_leaks_tmp() {
+        let dir = std::env::temp_dir().join(format!(
+            "atlas_private_file_parallel_{}_{}",
+            std::process::id(),
+            unix_now_ms()
+        ));
+        let target = dir.join("tokens.json");
+        let handles: Vec<_> = (0..16)
+            .map(|i| {
+                let p = target.clone();
+                std::thread::spawn(move || {
+                    let body = format!(
+                        "{{\"access_token\":\"tok-{}\",\"pad\":\"{}\"}}",
+                        i,
+                        "a".repeat(256)
+                    );
+                    write_private_file(&p, &body).expect("write_private_file");
+                })
+            })
+            .collect();
+        for h in handles {
+            h.join().expect("join");
+        }
+        let raw = fs::read_to_string(&target).expect("read target");
+        let parsed: serde_json::Value = serde_json::from_str(&raw).expect("valid json");
+        assert!(parsed.get("access_token").is_some());
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(&target).expect("meta").permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600);
+        }
+        let leftover: Vec<_> = fs::read_dir(&dir)
+            .expect("read_dir")
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
+            .collect();
+        assert!(leftover.is_empty(), "leftover tmp files: {:?}", leftover);
+        let _ = fs::remove_dir_all(&dir);
     }
 }

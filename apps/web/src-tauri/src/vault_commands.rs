@@ -572,3 +572,7 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
     }
 }
+
+#[cfg(test)]
+#[path = "vault_commands_tests.rs"]
+mod vault_commands_tests;

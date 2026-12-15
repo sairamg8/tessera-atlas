@@ -172,19 +172,30 @@ impl Vault {
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_nanos())
             .unwrap_or(0);
+        static TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let seq = TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let tmp = parent.join(format!(
-            ".{}.{}.{}.loreweft.tmp",
+            ".{}.{}.{}.{}.loreweft.tmp",
             file_name,
             std::process::id(),
-            nanos
+            nanos,
+            seq
         ));
 
-        {
+        let write_res = (|| -> Result<(), VaultError> {
             let mut f = fs::File::create(&tmp)?;
             f.write_all(bytes)?;
             f.sync_all()?;
+            Ok(())
+        })();
+        if let Err(err) = write_res {
+            let _ = fs::remove_file(&tmp);
+            return Err(err);
         }
-        fs::rename(&tmp, &full)?;
+        if let Err(err) = fs::rename(&tmp, &full) {
+            let _ = fs::remove_file(&tmp);
+            return Err(err.into());
+        }
         Ok(())
     }
 
@@ -456,6 +467,51 @@ mod tests {
             Err(VaultError::InvalidPath(_))
         ));
 
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn parallel_atomic_writes_to_same_path_never_corrupt_or_leak_tmp() {
+        let dir = std::env::temp_dir().join(format!(
+            "loreweft_parallel_atomic_{}_{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        ));
+        let vault = Vault::open(&dir).expect("open vault");
+        let rel = PathBuf::from("Shared/target.md");
+        let handles: Vec<_> = (0..16)
+            .map(|i| {
+                let vault_root = dir.clone();
+                let rel_clone = rel.clone();
+                std::thread::spawn(move || {
+                    let v = Vault::open(&vault_root).expect("open vault in thread");
+                    let payload = format!(
+                        "{{\"writer\":{},\"padding\":\"{}\"}}",
+                        i,
+                        "x".repeat(512)
+                    );
+                    v.write_bytes_atomic(&rel_clone, payload.as_bytes())
+                        .expect("atomic write");
+                })
+            })
+            .collect();
+        for h in handles {
+            h.join().expect("join thread");
+        }
+        let final_bytes = vault.read_bytes(&rel).expect("read final");
+        let final_str = String::from_utf8(final_bytes).expect("utf8");
+        assert!(final_str.starts_with("{\"writer\":"));
+        assert!(final_str.ends_with("\"}"));
+
+        let leftover_tmps: Vec<_> = fs::read_dir(dir.join("Shared"))
+            .expect("read dir")
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
+            .collect();
+        assert!(leftover_tmps.is_empty(), "leftover tmp files: {:?}", leftover_tmps);
         let _ = fs::remove_dir_all(&dir);
     }
 }

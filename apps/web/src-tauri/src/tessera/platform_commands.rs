@@ -121,9 +121,17 @@ pub(crate) async fn save_backup_file(
 
         fs::create_dir_all(&downloads_dir).map_err(|e| e.to_string())?;
         let target = resolve_unique_backup_path(&downloads_dir, &final_name);
-        let tmp_name = format!(".{final_name}.{}.{}.tmp", std::process::id(), unix_now_ms());
+        let seq = ATOMIC_TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let tmp_name = format!(".{final_name}.{}.{}.{}.tmp", std::process::id(), unix_now_ms(), seq);
         let tmp_path = downloads_dir.join(tmp_name);
-        if let Err(e) = fs::write(&tmp_path, content.as_bytes()) {
+        let write_res = (|| -> std::io::Result<()> {
+            use std::io::Write;
+            let mut f = fs::File::create(&tmp_path)?;
+            f.write_all(content.as_bytes())?;
+            f.sync_all()?;
+            Ok(())
+        })();
+        if let Err(e) = write_res {
             let _ = fs::remove_file(&tmp_path);
             return Err(e.to_string());
         }
@@ -148,8 +156,9 @@ pub(crate) async fn save_backup_file(
 /// Serializes every atomic text write so concurrent saves (debounce timer + blur/pause flush)
 /// can never interleave or land out of order.
 static ATOMIC_WRITE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+static ATOMIC_TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-fn write_atomic_private_text(path: &Path, content: &str) -> Result<(), String> {
+pub(crate) fn write_atomic_private_text(path: &Path, content: &str) -> Result<(), String> {
     use std::io::Write;
     let _guard = ATOMIC_WRITE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(parent) = path.parent() {
@@ -160,8 +169,9 @@ fn write_atomic_private_text(path: &Path, content: &str) -> Result<(), String> {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0);
+    let seq = ATOMIC_TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("file");
-    let tmp = path.with_file_name(format!(".{}.{}.{}.tmp", file_name, std::process::id(), nanos));
+    let tmp = path.with_file_name(format!(".{}.{}.{}.{}.tmp", file_name, std::process::id(), nanos, seq));
     let write_res = (|| -> std::io::Result<()> {
         let mut f = fs::File::create(&tmp)?;
         f.write_all(content.as_bytes())?;
@@ -422,3 +432,7 @@ pub(crate) async fn tessera_delete_media_file(path: String) -> Result<(), String
     .await
     .map_err(|e| e.to_string())?
 }
+
+#[cfg(test)]
+#[path = "platform_commands_tests.rs"]
+mod platform_commands_tests;
