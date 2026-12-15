@@ -55,8 +55,7 @@ pub(crate) fn invalidate_focus_alarm() {
 pub(crate) fn escape_applescript_string(s: &str) -> String {
     s.replace('\\', "\\\\")
         .replace('"', "\\\"")
-        .replace('\n', " ")
-        .replace('\r', " ")
+        .replace(['\n', '\r'], " ")
 }
 
 #[cfg(target_os = "linux")]

@@ -353,7 +353,7 @@ pub fn list_attachments(
 
     let mut items = Vec::new();
     collect_attachments(vault, &full_dir, &mut items)?;
-    items.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+    items.sort_by_key(|a| std::cmp::Reverse(a.created_at));
     Ok(items)
 }
 

@@ -192,9 +192,9 @@ pub fn parse_note(raw: &str, fallback_id: &str, fallback_title: &str) -> ParsedN
                 }
 
                 // Multi-line YAML list item (e.g. "  - rust")
-                if trimmed.starts_with("- ") {
+                if let Some(raw_item) = trimmed.strip_prefix("- ") {
                     if active_list_key.as_deref() == Some("tags") {
-                        let item = unquote_yaml(&trimmed[2..])
+                        let item = unquote_yaml(raw_item)
                             .trim_start_matches('#')
                             .to_string();
                         if !item.is_empty() && !fm.tags.contains(&item) {
