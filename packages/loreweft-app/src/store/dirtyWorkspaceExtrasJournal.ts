@@ -1,4 +1,4 @@
-import type { CanvasBoard, NoteCheckpoint, SavedCollection } from "../types/vault.ts";
+import type { CanvasBoard, NoteCheckpoint, SavedCollection, VaultAttachment, WorkspaceSnapshotData } from "../types/vault.ts";
 
 const DIRTY_EXTRAS_JOURNAL_PREFIX = "loreweft_dirty_extras_v1:";
 
@@ -18,10 +18,16 @@ export interface DirtyCheckpointsEntry {
   updatedAt: number;
 }
 
+export interface DirtyAttachmentsMetaEntry {
+  pins: Record<string, { pinned: boolean; pinUpdatedAt?: number }>;
+  updatedAt: number;
+}
+
 export interface DirtyWorkspaceExtras {
   boards?: DirtyBoardsEntry;
   collections?: DirtyCollectionsEntry;
   checkpoints?: DirtyCheckpointsEntry;
+  attachmentsMeta?: DirtyAttachmentsMetaEntry;
 }
 
 function getSafeStorage(explicit?: Storage | null): Storage | null {
@@ -77,13 +83,22 @@ export function readDirtyExtrasJournal(
     ) {
       out.checkpoints = obj.checkpoints as DirtyCheckpointsEntry;
     }
+    if (
+      obj.attachmentsMeta &&
+      typeof obj.attachmentsMeta === "object" &&
+      (obj.attachmentsMeta as DirtyAttachmentsMetaEntry).pins &&
+      typeof (obj.attachmentsMeta as DirtyAttachmentsMetaEntry).pins === "object" &&
+      typeof (obj.attachmentsMeta as DirtyAttachmentsMetaEntry).updatedAt === "number"
+    ) {
+      out.attachmentsMeta = obj.attachmentsMeta as DirtyAttachmentsMetaEntry;
+    }
     return out;
   } catch {
     return {};
   }
 }
 
-function writeDirtyExtrasJournal(
+export function writeDirtyExtrasJournal(
   workspaceId: string,
   entries: DirtyWorkspaceExtras,
   storage?: Storage | null
@@ -91,7 +106,7 @@ function writeDirtyExtrasJournal(
   const store = getSafeStorage(storage);
   if (!store || !workspaceId) return;
   const key = getJournalKey(workspaceId);
-  if (!entries.boards && !entries.collections && !entries.checkpoints) {
+  if (!entries.boards && !entries.collections && !entries.checkpoints && !entries.attachmentsMeta) {
     try {
       store.removeItem(key);
     } catch {
@@ -146,9 +161,28 @@ export function recordDirtyCheckpoints(
   writeDirtyExtrasJournal(workspaceId, journal, storage);
 }
 
+export function recordDirtyAttachmentsMeta(
+  workspaceId: string,
+  attachments: VaultAttachment[],
+  updatedAt: number,
+  storage?: Storage | null
+): void {
+  if (!workspaceId) return;
+  const journal = readDirtyExtrasJournal(workspaceId, storage);
+  if (journal.attachmentsMeta && journal.attachmentsMeta.updatedAt > updatedAt) return;
+  const pins: Record<string, { pinned: boolean; pinUpdatedAt?: number }> = {};
+  for (const a of attachments) {
+    if (a.pinned || typeof a.pinUpdatedAt === "number") {
+      pins[a.relPath] = { pinned: Boolean(a.pinned), ...(typeof a.pinUpdatedAt === "number" ? { pinUpdatedAt: a.pinUpdatedAt } : {}) };
+    }
+  }
+  journal.attachmentsMeta = { pins, updatedAt };
+  writeDirtyExtrasJournal(workspaceId, journal, storage);
+}
+
 export function clearDirtyExtrasFieldIfNotNewer(
   workspaceId: string,
-  field: "boards" | "collections" | "checkpoints",
+  field: "boards" | "collections" | "checkpoints" | "attachmentsMeta",
   writtenAt: number,
   storage?: Storage | null
 ): void {
@@ -160,17 +194,49 @@ export function clearDirtyExtrasFieldIfNotNewer(
   writeDirtyExtrasJournal(workspaceId, journal, storage);
 }
 
+function sameExtrasAtTimestamp(
+  field: "boards" | "collections" | "checkpoints" | "attachmentsMeta",
+  journal: DirtyWorkspaceExtras,
+  snap: WorkspaceSnapshotData
+): boolean {
+  if (field === "boards" && journal.boards) {
+    return JSON.stringify(journal.boards.boards) === JSON.stringify(snap.canvasBoards) &&
+      journal.boards.activeBoardId === snap.activeCanvasBoardId;
+  }
+  if (field === "collections" && journal.collections) {
+    return JSON.stringify(journal.collections.collections) === JSON.stringify(snap.savedCollections);
+  }
+  if (field === "checkpoints" && journal.checkpoints) {
+    return JSON.stringify(journal.checkpoints.checkpoints) === JSON.stringify(snap.checkpoints);
+  }
+  if (field === "attachmentsMeta" && journal.attachmentsMeta) {
+    const snapPins: Record<string, { pinned: boolean; pinUpdatedAt?: number }> = {};
+    for (const a of snap.attachments ?? []) {
+      if (a.pinned || typeof a.pinUpdatedAt === "number") {
+        snapPins[a.relPath] = { pinned: Boolean(a.pinned), ...(typeof a.pinUpdatedAt === "number" ? { pinUpdatedAt: a.pinUpdatedAt } : {}) };
+      }
+    }
+    return JSON.stringify(journal.attachmentsMeta.pins) === JSON.stringify(snapPins);
+  }
+  return false;
+}
+
 export function clearDirtyWorkspaceExtrasJournal(
   workspaceId: string,
   savedUpToTs: number,
-  storage?: Storage | null
+  storage?: Storage | null,
+  savedSnapshot?: WorkspaceSnapshotData
 ): void {
   if (!workspaceId) return;
   const journal = readDirtyExtrasJournal(workspaceId, storage);
   let changed = false;
-  for (const field of ["boards", "collections", "checkpoints"] as const) {
+  for (const field of ["boards", "collections", "checkpoints", "attachmentsMeta"] as const) {
     const entry = journal[field];
-    if (entry && entry.updatedAt <= savedUpToTs) {
+    if (!entry) continue;
+    if (entry.updatedAt < savedUpToTs) {
+      delete journal[field];
+      changed = true;
+    } else if (entry.updatedAt === savedUpToTs && (!savedSnapshot || sameExtrasAtTimestamp(field, journal, savedSnapshot))) {
       delete journal[field];
       changed = true;
     }
@@ -180,97 +246,7 @@ export function clearDirtyWorkspaceExtrasJournal(
   }
 }
 
-export function reconcileExtrasWithDirtyJournal(
-  workspaceId: string,
-  loaded: {
-    boards: CanvasBoard[];
-    activeBoardId: string;
-    collections: SavedCollection[];
-    checkpoints: NoteCheckpoint[];
-  },
-  resetAt: number | null = null,
-  storage?: Storage | null
-): {
-  boards: CanvasBoard[];
-  activeBoardId: string;
-  collections: SavedCollection[];
-  checkpoints: NoteCheckpoint[];
-  recoveredBoards: boolean;
-  recoveredCollections: boolean;
-  recoveredCheckpoints: boolean;
-} {
-  const journal = readDirtyExtrasJournal(workspaceId, storage);
-  let { boards, activeBoardId, collections, checkpoints } = loaded;
-  let recoveredBoards = false;
-  let recoveredCollections = false;
-  let recoveredCheckpoints = false;
-  let changed = false;
-
-  if (journal.boards) {
-    if (resetAt && journal.boards.updatedAt <= resetAt) {
-      delete journal.boards;
-      changed = true;
-    } else {
-      const loadedMaxBoardTs = boards.reduce((m, b) => Math.max(m, b.updatedAt ?? 0), 0);
-      const sameBoards =
-        JSON.stringify(journal.boards.boards) === JSON.stringify(boards) &&
-        journal.boards.activeBoardId === activeBoardId;
-      if (!sameBoards && journal.boards.updatedAt > loadedMaxBoardTs) {
-        boards = journal.boards.boards;
-        activeBoardId = journal.boards.activeBoardId || boards[0]?.id || activeBoardId;
-        recoveredBoards = true;
-      } else {
-        delete journal.boards;
-        changed = true;
-      }
-    }
-  }
-
-  if (journal.collections) {
-    if (resetAt && journal.collections.updatedAt <= resetAt) {
-      delete journal.collections;
-      changed = true;
-    } else {
-      const loadedMaxColTs = collections.reduce((m, c) => Math.max(m, c.updatedAt ?? 0), 0);
-      const sameCollections = JSON.stringify(journal.collections.collections) === JSON.stringify(collections);
-      if (!sameCollections && journal.collections.updatedAt > loadedMaxColTs) {
-        collections = journal.collections.collections;
-        recoveredCollections = true;
-      } else {
-        delete journal.collections;
-        changed = true;
-      }
-    }
-  }
-
-  if (journal.checkpoints) {
-    if (resetAt && journal.checkpoints.updatedAt <= resetAt) {
-      delete journal.checkpoints;
-      changed = true;
-    } else {
-      const loadedMaxCpTs = checkpoints.reduce((m, c) => Math.max(m, c.createdAt ?? 0), 0);
-      const sameCheckpoints = JSON.stringify(journal.checkpoints.checkpoints) === JSON.stringify(checkpoints);
-      if (!sameCheckpoints && journal.checkpoints.updatedAt > loadedMaxCpTs) {
-        checkpoints = journal.checkpoints.checkpoints;
-        recoveredCheckpoints = true;
-      } else {
-        delete journal.checkpoints;
-        changed = true;
-      }
-    }
-  }
-
-  if (changed) {
-    writeDirtyExtrasJournal(workspaceId, journal, storage);
-  }
-
-  return {
-    boards,
-    activeBoardId,
-    collections,
-    checkpoints,
-    recoveredBoards,
-    recoveredCollections,
-    recoveredCheckpoints,
-  };
-}
+export {
+  reconcileAttachmentPinsWithDirtyJournal,
+  reconcileExtrasWithDirtyJournal,
+} from "./dirtyWorkspaceExtrasReconcile.ts";

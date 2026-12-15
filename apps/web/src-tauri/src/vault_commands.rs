@@ -95,6 +95,20 @@ pub(crate) fn workspace_reveal_in_os(path: String) -> Result<(), String> {
     open_path_in_os(&target)
 }
 
+fn read_meta_json_with_backup(path: &Path) -> Option<String> {
+    let raw = fs::read_to_string(path).ok()?;
+    let trimmed = raw.trim();
+    if !trimmed.is_empty() && serde_json::from_str::<serde_json::Value>(trimmed).is_err() {
+        let mut bak_name = path
+            .file_name()
+            .map(|n| n.to_os_string())
+            .unwrap_or_default();
+        bak_name.push(".corrupt.bak");
+        let _ = fs::copy(path, path.with_file_name(bak_name));
+    }
+    Some(raw)
+}
+
 #[tauri::command]
 pub(crate) fn vault_open(
     vault_path: String,
@@ -158,11 +172,11 @@ pub(crate) fn vault_open(
     }
 
     let meta_dir = vault.root().join(".loreweft");
-    let manifest_json = fs::read_to_string(meta_dir.join("workspace.json")).ok();
-    let boards_json = fs::read_to_string(meta_dir.join("boards.json")).ok();
-    let canvas_json = fs::read_to_string(meta_dir.join("canvas.json")).ok();
-    let collections_json = fs::read_to_string(meta_dir.join("collections.json")).ok();
-    let checkpoints_json = fs::read_to_string(meta_dir.join("checkpoints.json")).ok();
+    let manifest_json = read_meta_json_with_backup(&meta_dir.join("workspace.json"));
+    let boards_json = read_meta_json_with_backup(&meta_dir.join("boards.json"));
+    let canvas_json = read_meta_json_with_backup(&meta_dir.join("canvas.json"));
+    let collections_json = read_meta_json_with_backup(&meta_dir.join("collections.json"));
+    let checkpoints_json = read_meta_json_with_backup(&meta_dir.join("checkpoints.json"));
 
     let att_dir = attachments_dir.unwrap_or_else(|| "Assets".to_string());
     let folders = vault

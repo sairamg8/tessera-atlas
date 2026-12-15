@@ -26,6 +26,7 @@ import { clearDirtyNoteIfNotNewer, clearDirtyWorkspaceJournal } from "./dirtyNot
 import {
   clearDirtyExtrasFieldIfNotNewer,
   clearDirtyWorkspaceExtrasJournal,
+  recordDirtyAttachmentsMeta,
   recordDirtyBoards,
   recordDirtyCheckpoints,
   recordDirtyCollections,
@@ -75,6 +76,7 @@ let pendingAttachmentsMetaSave: {
   vaultPath: string;
   attachments: VaultAttachment[];
   gen: number;
+  journalTs: number;
   opts?: DiskSaveContextOpts;
 } | null = null;
 let idbSaveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -205,7 +207,14 @@ function enqueueDiskNoteWrite(vaultPath: string, note: VaultNote, gen: number, w
     .catch((err) => {
       reportSaveError("note", err);
     });
-  const tracked = trackInFlight(nextChain);
+  let tracked!: Promise<void>;
+  tracked = trackInFlight(
+    nextChain.finally(() => {
+      if (noteWriteChains.get(note.id) === tracked) {
+        noteWriteChains.delete(note.id);
+      }
+    })
+  );
   noteWriteChains.set(note.id, tracked);
   return tracked;
 }
@@ -381,6 +390,18 @@ export function scheduleDiskCheckpointsSave(
   }, 300);
 }
 
+function runDiskAttachmentsMetaWrite(pending: NonNullable<typeof pendingAttachmentsMetaSave>): Promise<void> {
+  return trackInFlight(
+    serializedWrite(`attachments:${pending.vaultPath}`, "attachments", () =>
+      saveDiskAttachmentsMeta(pending.vaultPath, pending.attachments)
+    ).then((ok) => {
+      if (ok && pending.opts?.workspaceId) {
+        clearDirtyExtrasFieldIfNotNewer(pending.opts.workspaceId, "attachmentsMeta", pending.journalTs);
+      }
+    })
+  );
+}
+
 export function scheduleDiskAttachmentsMetaSave(
   vaultPath: string | null,
   attachments: VaultAttachment[],
@@ -388,18 +409,25 @@ export function scheduleDiskAttachmentsMetaSave(
 ): void {
   if (!vaultPath || !isDesktopRuntime()) return;
   const gen = activeWorkspaceGen;
-  pendingAttachmentsMetaSave = { vaultPath, attachments, gen, opts };
+  const journalTs = Date.now();
+  if (opts?.workspaceId) {
+    recordDirtyAttachmentsMeta(opts.workspaceId, attachments, journalTs);
+  }
+  const nextPending = { vaultPath, attachments, gen, journalTs, opts };
   if (diskAttachmentsMetaTimer) clearTimeout(diskAttachmentsMetaTimer);
+  if (opts?.immediate) {
+    diskAttachmentsMetaTimer = null;
+    pendingAttachmentsMetaSave = null;
+    void runDiskAttachmentsMetaWrite(nextPending);
+    return;
+  }
+  pendingAttachmentsMetaSave = nextPending;
   diskAttachmentsMetaTimer = setTimeout(() => {
     diskAttachmentsMetaTimer = null;
     const pending = pendingAttachmentsMetaSave;
     pendingAttachmentsMetaSave = null;
     if (!pending || !isPendingSaveValid(pending.vaultPath, pending.gen, pending.opts)) return;
-    void trackInFlight(
-      serializedWrite(`attachments:${pending.vaultPath}`, "attachments", () =>
-        saveDiskAttachmentsMeta(pending.vaultPath, pending.attachments)
-      ).then(() => undefined)
-    );
+    void runDiskAttachmentsMetaWrite(pending);
   }, 200);
 }
 
@@ -408,8 +436,8 @@ async function persistIdbSnapshotNow(snapshot: WorkspaceSnapshotData, gen: numbe
   if (gen === activeWorkspaceGen) {
     const maxNoteTs = snapshot.notes.reduce((m, n) => Math.max(m, n.updatedAt), 0);
     const savedUpTo = Math.max(snapshot.updatedAt, maxNoteTs);
-    clearDirtyWorkspaceJournal(snapshot.workspaceId, savedUpTo);
-    clearDirtyWorkspaceExtrasJournal(snapshot.workspaceId, savedUpTo);
+    clearDirtyWorkspaceJournal(snapshot.workspaceId, savedUpTo, undefined, snapshot.notes);
+    clearDirtyWorkspaceExtrasJournal(snapshot.workspaceId, savedUpTo, undefined, snapshot);
   }
 }
 
@@ -552,13 +580,7 @@ export async function flushAllPendingWrites(): Promise<void> {
     const p = pendingAttachmentsMetaSave;
     pendingAttachmentsMetaSave = null;
     if (isPendingSaveValid(p.vaultPath, p.gen, p.opts)) {
-      notePromises.push(
-        trackInFlight(
-          serializedWrite(`attachments:${p.vaultPath}`, "attachments", () =>
-            saveDiskAttachmentsMeta(p.vaultPath, p.attachments)
-          ).then(() => undefined)
-        )
-      );
+      notePromises.push(runDiskAttachmentsMetaWrite(p));
     }
   }
 

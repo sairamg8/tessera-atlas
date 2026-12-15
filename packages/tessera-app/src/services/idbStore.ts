@@ -86,7 +86,16 @@ export function idbSet<T>(key: string, value: T): Promise<boolean> {
     });
   });
   writeQueues.set(key, next);
+  void next.finally(() => {
+    if (writeQueues.get(key) === next) {
+      writeQueues.delete(key);
+    }
+  });
   return next;
+}
+
+export function getIdbWriteQueueSize(): number {
+  return writeQueues.size;
 }
 
 export async function idbGetBlob(blobHash: string): Promise<string | null> {

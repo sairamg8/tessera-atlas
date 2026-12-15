@@ -118,20 +118,48 @@ export function clearDirtyNoteIfNotNewer(
   writeDirtyNoteJournal(workspaceId, journal, storage);
 }
 
+function isSameNoteContent(a: VaultNote, b: VaultNote): boolean {
+  return (
+    a.updatedAt === b.updatedAt &&
+    a.title === b.title &&
+    a.body === b.body &&
+    a.folder === b.folder &&
+    a.status === b.status &&
+    a.trashedAt === b.trashedAt &&
+    Boolean(a.pinned) === Boolean(b.pinned) &&
+    Boolean(a.favorite) === Boolean(b.favorite) &&
+    JSON.stringify(a.tags) === JSON.stringify(b.tags)
+  );
+}
+
 export function clearDirtyWorkspaceJournal(
   workspaceId: string,
   savedMaxUpdatedAt: number,
-  storage?: Storage | null
+  storage?: Storage | null,
+  savedNotes?: VaultNote[]
 ): void {
   if (!workspaceId) return;
   const journal = readDirtyNoteJournal(workspaceId, storage);
   const ids = Object.keys(journal);
   if (ids.length === 0) return;
+  const savedById = savedNotes ? new Map(savedNotes.map((n) => [n.id, n])) : null;
   let changed = false;
   for (const id of ids) {
-    if (journal[id].updatedAt <= savedMaxUpdatedAt) {
+    const entry = journal[id];
+    if (entry.updatedAt < savedMaxUpdatedAt) {
       delete journal[id];
       changed = true;
+    } else if (entry.updatedAt === savedMaxUpdatedAt) {
+      if (!savedById) {
+        delete journal[id];
+        changed = true;
+      } else {
+        const saved = savedById.get(id);
+        if (saved && isSameNoteContent(entry, saved)) {
+          delete journal[id];
+          changed = true;
+        }
+      }
     }
   }
   if (changed) {

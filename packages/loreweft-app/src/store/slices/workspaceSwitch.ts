@@ -37,7 +37,10 @@ import {
   scheduleDiskNoteSave,
 } from "../vaultPersistence.ts";
 import { reconcileNotesWithDirtyJournal } from "../dirtyNoteJournal.ts";
-import { reconcileExtrasWithDirtyJournal } from "../dirtyWorkspaceExtrasJournal.ts";
+import {
+  reconcileAttachmentPinsWithDirtyJournal,
+  reconcileExtrasWithDirtyJournal,
+} from "../dirtyWorkspaceExtrasJournal.ts";
 import type { VaultGet, VaultSet, VaultStore } from "../vaultTypes.ts";
 import { canAutoSync, cancelAutoPushTimer, clearAutoPushQueued } from "./syncHelpers.ts";
 
@@ -135,6 +138,11 @@ export function createSwitchWorkspaceAction(
           return { ok: false, message: "Workspace switch superseded." };
         }
 
+        const attRec = reconcileAttachmentPinsWithDirtyJournal(
+          mergedRecord.id,
+          snap.attachments,
+          mergedRecord.resetAt ?? null
+        );
         const liveLoaded = selectLiveNotes(loadedNotes);
         const rememberedId = get().lastActiveNoteByWorkspace?.[mergedRecord.id];
         const firstLive =
@@ -162,7 +170,7 @@ export function createSwitchWorkspaceAction(
               }
             : {}),
           checkpoints,
-          attachments: snap.attachments,
+          attachments: attRec.attachments,
           canvasBoards: boards,
           activeCanvasBoardId: activeBoard.id,
           canvasNodes: activeBoard.nodes,
@@ -283,6 +291,11 @@ export function createSwitchWorkspaceAction(
         (extrasRec.recoveredCheckpoints ? 1 : 0);
       const totalPendingDeltas = effectivePendingDeltas + recoveredExtrasCount;
 
+      const attRec = reconcileAttachmentPinsWithDirtyJournal(
+        finalRecord.id,
+        attachments,
+        mergedResetAt
+      );
       const liveLoaded = selectLiveNotes(loadedNotes);
       const rememberedId = get().lastActiveNoteByWorkspace?.[finalRecord.id];
       const firstLive =
@@ -312,7 +325,7 @@ export function createSwitchWorkspaceAction(
             }
           : {}),
         checkpoints,
-        attachments,
+        attachments: attRec.attachments,
         canvasBoards: boards,
         activeCanvasBoardId: activeBoard.id,
         canvasNodes: activeBoard.nodes,

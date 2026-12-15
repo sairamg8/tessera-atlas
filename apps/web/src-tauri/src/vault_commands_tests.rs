@@ -126,3 +126,33 @@ fn parallel_registry_rmw_with_lock_preserves_all_records_and_backs_up_corrupt() 
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn vault_open_backs_up_corrupt_boards_and_collections_before_overwrite() {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let dir = std::env::temp_dir().join(format!(
+        "atlas_corrupt_meta_bak_{}_{}",
+        std::process::id(),
+        nanos
+    ));
+    let meta_dir = dir.join(".loreweft");
+    fs::create_dir_all(&meta_dir).expect("create meta dir");
+    fs::write(meta_dir.join("boards.json"), "{broken boards").expect("write corrupt boards");
+    fs::write(meta_dir.join("collections.json"), "[broken cols").expect("write corrupt cols");
+
+    let snap = vault_open(dir.to_string_lossy().to_string(), None).expect("vault_open");
+    assert_eq!(snap.boards_json.as_deref(), Some("{broken boards"));
+    assert_eq!(snap.collections_json.as_deref(), Some("[broken cols"));
+
+    let boards_bak = meta_dir.join("boards.json.corrupt.bak");
+    let cols_bak = meta_dir.join("collections.json.corrupt.bak");
+    assert!(boards_bak.exists(), "expected boards.json.corrupt.bak");
+    assert!(cols_bak.exists(), "expected collections.json.corrupt.bak");
+    assert_eq!(fs::read_to_string(&boards_bak).unwrap(), "{broken boards");
+    assert_eq!(fs::read_to_string(&cols_bak).unwrap(), "[broken cols");
+
+    let _ = fs::remove_dir_all(&dir);
+}
