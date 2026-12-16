@@ -7,8 +7,10 @@
 /** Mirrors `ExternalChangeDto` in `src-tauri/src/vault_commands/external.rs`. */
 export interface ExternalChange {
   relPath: string;
-  kind: "modified" | "added" | "deleted";
+  kind: "modified" | "added" | "deleted" | "overwritten";
   mtimeMs: number;
+  /** For `overwritten`: where the outside version was kept (`.loreweft/conflicts/...`). */
+  copyPath?: string;
 }
 
 export interface ExternalChangePlan {
@@ -18,6 +20,8 @@ export interface ExternalChangePlan {
   conflicts: Array<ExternalChange & { noteId: string }>;
   /** Files removed outside the app; the note stays open here and a save recreates it. */
   deleted: Array<ExternalChange & { noteId?: string }>;
+  /** A save here replaced an outside edit; the outside version was kept as a copy. */
+  overwritten: ExternalChange[];
 }
 
 /**
@@ -31,9 +35,13 @@ export function planExternalChanges(
   hasUnsavedEdits: (noteId: string) => boolean,
   seenConflicts: Set<string>
 ): ExternalChangePlan {
-  const plan: ExternalChangePlan = { reload: [], conflicts: [], deleted: [] };
+  const plan: ExternalChangePlan = { reload: [], conflicts: [], deleted: [], overwritten: [] };
   for (const change of changes) {
     const noteId = pathToId.get(change.relPath);
+    if (change.kind === "overwritten") {
+      plan.overwritten.push(change);
+      continue;
+    }
     if (change.kind === "deleted") {
       plan.deleted.push({ ...change, noteId });
       continue;
@@ -62,4 +70,12 @@ export function describeDeleted(deleted: ExternalChangePlan["deleted"]): string 
   return `${n} note file${n === 1 ? " was" : "s were"} deleted outside the app (${names}${more}). ${
     n === 1 ? "It is" : "They are"
   } still open here; editing ${n === 1 ? "it" : "one"} saves it back to disk.`;
+}
+
+export function describeOverwritten(overwritten: ExternalChange[]): string | null {
+  if (overwritten.length === 0) return null;
+  const first = overwritten[0];
+  const name = first.relPath.split("/").pop()?.replace(/\.md$/i, "") ?? first.relPath;
+  const more = overwritten.length > 1 ? ` (and ${overwritten.length - 1} more)` : "";
+  return `"${name}"${more} was also changed outside the app. Your version was saved; the outside version is kept at ${first.copyPath ?? ".loreweft/conflicts/"}.`;
 }

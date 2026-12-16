@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { describeDeleted, planExternalChanges, type ExternalChange } from "../src/lib/externalVaultChanges.ts";
+import { describeDeleted, describeOverwritten, planExternalChanges, type ExternalChange } from "../src/lib/externalVaultChanges.ts";
 
 const ch = (relPath: string, kind: ExternalChange["kind"], mtimeMs = 10): ExternalChange => ({ relPath, kind, mtimeMs });
 
@@ -41,4 +41,16 @@ test("deleted message names up to three notes", () => {
   assert.equal(describeDeleted([]), null);
   const msg = describeDeleted([ch("P1/One.md", "deleted"), ch("Two.md", "deleted"), ch("x/Three.md", "deleted"), ch("Four.md", "deleted")]);
   assert.match(msg ?? "", /^4 note files were deleted outside the app \(One, Two, Three and 1 more\)/);
+});
+
+test("overwritten saves are reported with the kept copy path", () => {
+  const plan = planExternalChanges(
+    [{ relPath: "P1/Note.md", kind: "overwritten", mtimeMs: 0, copyPath: ".loreweft/conflicts/Note-5.md" }],
+    new Map([["P1/Note.md", "n"]]),
+    () => true,
+    new Set()
+  );
+  assert.equal(plan.overwritten.length, 1);
+  assert.equal(plan.conflicts.length + plan.reload.length, 0);
+  assert.match(describeOverwritten(plan.overwritten) ?? "", /"Note" was also changed outside the app.*\.loreweft\/conflicts\/Note-5\.md/);
 });

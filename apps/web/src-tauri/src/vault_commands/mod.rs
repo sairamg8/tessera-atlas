@@ -33,7 +33,7 @@ pub(self) use guard::*;
 #[allow(unused_imports)]
 pub(self) use notes::{
     file_mtime_ms, forget_known_mtime, known_mtimes_under, preserve_if_externally_modified,
-    record_known_mtime, NOTE_SAVE_LOCK,
+    record_known_mtime, NOTE_SAVE_LOCK, PRESERVED_COPIES,
 };
 #[allow(unused_imports)]
 pub(self) use workspace::read_meta_json_with_backup;

@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { buildMergedSuggestion } from "../lib/gdriveMerge.ts";
-import { describeDeleted, planExternalChanges, type ExternalChange } from "../lib/externalVaultChanges.ts";
+import { describeDeleted, describeOverwritten, planExternalChanges, type ExternalChange } from "../lib/externalVaultChanges.ts";
 import { dtoToVaultNote, isDesktopRuntime, type DiskNoteDto } from "../lib/nativeVaultCore.ts";
 import { useVaultStore } from "../store/useVaultStore";
 import { persistActiveWorkspaceSnapshot } from "../store/vaultPersistenceSnapshot.ts";
@@ -76,9 +76,10 @@ export function useExternalVaultChanges(): void {
           }));
         }
 
-        const deletedMsg = describeDeleted(plan.deleted);
-        if (deletedMsg) {
-          window.dispatchEvent(new CustomEvent("loreweft:save-error", { detail: { kind: "data", message: deletedMsg } }));
+        for (const message of [describeOverwritten(plan.overwritten), describeDeleted(plan.deleted)]) {
+          if (message) {
+            window.dispatchEvent(new CustomEvent("loreweft:save-error", { detail: { kind: "data", message } }));
+          }
         }
         if (reloaded > 0) persistActiveWorkspaceSnapshot(useVaultStore.getState());
       } catch {

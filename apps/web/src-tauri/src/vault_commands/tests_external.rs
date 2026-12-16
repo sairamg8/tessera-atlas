@@ -97,3 +97,36 @@ fn read_note_refuses_non_note_paths() {
     assert!(vault_read_note(vp.clone(), "../outside.md".into(), None).is_err());
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn save_over_outside_edit_is_reported_once_with_the_kept_copy() {
+    let (dir, vp) = temp_vault("overwrite");
+    let payload = SaveNotePayload {
+        id: "o1".into(),
+        title: "Over".into(),
+        folder: String::new(),
+        status: "backlog".into(),
+        tags: vec![],
+        body: "mine".into(),
+        favorite: false,
+        pinned: false,
+        icon: None,
+        created_at: Some(1),
+        updated_at: Some(2),
+        trashed_at: None,
+        properties: Default::default(),
+    };
+    let rel = vault_save_note(vp.clone(), None, payload.clone()).unwrap();
+    fs::write(dir.join(&rel), "---\nid: o1\ntitle: Over\n---\n\ntheirs\n").unwrap();
+    bump_mtime(&dir.join(&rel));
+    vault_save_note(vp.clone(), Some(rel.clone()), payload).unwrap();
+
+    let changes = vault_check_external_changes(vp.clone()).unwrap();
+    assert_eq!(changes.len(), 1, "{changes:?}");
+    assert_eq!(changes[0].kind, "overwritten");
+    let copy = changes[0].copy_path.clone().expect("copy path");
+    assert!(copy.starts_with(".loreweft/conflicts/"), "{copy}");
+    assert!(fs::read_to_string(dir.join(&copy)).unwrap().contains("theirs"));
+    assert!(vault_check_external_changes(vp.clone()).unwrap().is_empty(), "reported once");
+    let _ = fs::remove_dir_all(&dir);
+}

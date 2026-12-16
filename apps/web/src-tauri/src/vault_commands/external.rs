@@ -57,9 +57,12 @@ pub(super) fn disk_note_dto_opt(vault: &Vault, rel: &Path, mark_seen: bool) -> R
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ExternalChangeDto {
     pub rel_path: String,
-    /// `modified`, `added` or `deleted`.
+    /// `modified`, `added`, `deleted`, or `overwritten` (a save replaced an outside edit; the
+    /// outside version is at `copy_path`).
     pub kind: String,
     pub mtime_ms: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub copy_path: Option<String>,
 }
 
 /// Compares the vault's note files with the mtimes the app last read or wrote.
@@ -84,18 +87,33 @@ pub(super) fn external_changes(vault: &Vault) -> Result<Vec<ExternalChangeDto>, 
         let Some(mtime) = file_mtime_ms(&full) else { continue };
         match known.get(&full) {
             Some(&seen) if seen == mtime => {}
-            Some(_) => out.push(ExternalChangeDto { rel_path: rel_of(&full), kind: "modified".into(), mtime_ms: mtime }),
-            None => out.push(ExternalChangeDto { rel_path: rel_of(&full), kind: "added".into(), mtime_ms: mtime }),
+            Some(_) => out.push(ExternalChangeDto { rel_path: rel_of(&full), kind: "modified".into(), mtime_ms: mtime, copy_path: None }),
+            None => out.push(ExternalChangeDto { rel_path: rel_of(&full), kind: "added".into(), mtime_ms: mtime, copy_path: None }),
         }
         on_disk.insert(full);
     }
     for full in known.keys() {
         if !on_disk.contains(full) {
-            out.push(ExternalChangeDto { rel_path: rel_of(full), kind: "deleted".into(), mtime_ms: 0 });
+            out.push(ExternalChangeDto { rel_path: rel_of(full), kind: "deleted".into(), mtime_ms: 0, copy_path: None });
             forget_known_mtime(full);
         }
     }
-    out.sort_by(|a, b| a.rel_path.cmp(&b.rel_path));
+    {
+        let mut kept = PRESERVED_COPIES.lock().unwrap_or_else(|e| e.into_inner());
+        kept.retain(|(orig, copy)| {
+            if !orig.starts_with(&root) {
+                return true;
+            }
+            out.push(ExternalChangeDto {
+                rel_path: rel_of(orig),
+                kind: "overwritten".into(),
+                mtime_ms: 0,
+                copy_path: Some(rel_of(copy)),
+            });
+            false
+        });
+    }
+    out.sort_by(|a, b| a.rel_path.cmp(&b.rel_path).then(a.kind.cmp(&b.kind)));
     Ok(out)
 }
 

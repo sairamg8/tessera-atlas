@@ -146,6 +146,10 @@ pub(super) fn record_known_mtime(path: &Path, ms: u64) {
     g.get_or_insert_with(Default::default).insert(path.to_path_buf(), ms);
 }
 
+/// (original note file, copy kept in `.loreweft/conflicts/`) for saves that overwrote an
+/// outside edit, not yet shown to the user.
+pub(super) static PRESERVED_COPIES: Mutex<Vec<(PathBuf, PathBuf)>> = Mutex::new(Vec::new());
+
 pub(super) fn forget_known_mtime(path: &Path) {
     let mut g = KNOWN_MTIMES.lock().unwrap_or_else(|e| e.into_inner());
     if let Some(m) = g.as_mut() {
@@ -178,6 +182,11 @@ pub(super) fn preserve_if_externally_modified(vault: &Vault, rel: &Path) {
         let dest = dir.join(format!("{}-{}.md", stem, now_ms));
         if fs::copy(&full, &dest).is_ok() {
             eprintln!("loreweft: {:?} changed outside the app; previous copy kept at {:?}", rel, dest);
+            // Reported to the UI by the next `vault_check_external_changes`.
+            PRESERVED_COPIES
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .push((full.clone(), dest));
         }
     }
 }
