@@ -1,4 +1,4 @@
-import { atlasBus } from "@atlas/shared";
+import { atlasBus, errorText } from "@atlas/shared";
 import { computeNoteContentDigest, getRemoteWorkspaceSyncMeta, PassphraseRequiredError, WrongPassphraseError } from "../../lib/gdriveSync.ts";
 import { isDesktopRuntime } from "../../lib/nativeVault.ts";
 import { persistActiveWorkspaceSnapshot, scheduleDiskNoteSave, scheduleWorkspaceMetaSave } from "../vaultPersistence.ts";
@@ -76,7 +76,7 @@ export function createSyncRunActions(
           await syncWorkspaceRegistryWithDrive(set, get, { reason });
         } catch (regErr) {
           if (regErr instanceof PassphraseRequiredError || regErr instanceof WrongPassphraseError) {
-            const msg = regErr instanceof Error ? regErr.message : "Vault password required";
+            const msg = errorText(regErr, "Vault password required");
             set((s) => ({
               sync: {
                 ...s.sync,
@@ -155,7 +155,7 @@ export function createSyncRunActions(
           if (isStaleSyncContext(get, wsId, startGen, startResetAt)) {
             return { ok: false, message: "Workspace changed or reset during sync.", skipped: true };
           }
-          const msg = err instanceof Error ? err.message : "Google Drive sync check failed";
+          const msg = errorText(err, "Google Drive sync check failed");
           atlasBus.appendSyncLog({
             source: "knowledge",
             level: "error",

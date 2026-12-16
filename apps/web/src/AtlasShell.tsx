@@ -24,6 +24,7 @@ import { AtlasLogo } from "./components/AtlasLogo";
 import { NavRail } from "./components/NavRail";
 import { GlobalFocusActivityModal } from "./components/GlobalFocusActivityModal";
 import { SyncCliModal } from "./components/SyncCliModal";
+import { ErrorPopups } from "./components/ErrorPopups";
 import {
   ATLAS_MODE_STORAGE_KEY,
   dispatchAtlasBack,
@@ -698,6 +699,7 @@ export function AtlasShell() {
         onPromoteTaskToLoreweft={() => promoteActiveTesseraItemToLoreweft({ switchMode, currentMode: mode, notify })}
       />
 
+      <ErrorPopups />
       {toast && (
         <div className="atlas-toast" role="status" aria-live="polite">
           {toast}

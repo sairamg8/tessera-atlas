@@ -57,29 +57,11 @@ const MOBILE_TABS: Array<{ id: WorkspaceMode; label: string; icon: typeof FileTe
 
 export function App({ isActive = true }: { isActive?: boolean } = {}) {
   const appShellRef = useRef<HTMLDivElement>(null);
-  const [saveError, setSaveError] = useState<string | null>(null);
   useAtlasNavigation();
   useExternalVaultChanges();
   useNoteModeShortcut(isActive);
 
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const onSaveError = (e: Event) => {
-      const detail = (e as CustomEvent<{ kind?: string; message?: string }>).detail;
-      const kind = detail?.kind ?? "data";
-      setSaveError(
-        detail?.message ??
-          `Couldn't save your ${kind}. Changes are kept in the recovery journal — keep the app open and export a backup.`
-      );
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(() => setSaveError(null), 10000);
-    };
-    window.addEventListener("loreweft:save-error", onSaveError);
-    return () => {
-      window.removeEventListener("loreweft:save-error", onSaveError);
-      if (timer) clearTimeout(timer);
-    };
-  }, []);
+  // Save errors are shown by the shell's error popup (apps/web ErrorPopups), not here.
   const {
     theme,
     typography,
@@ -592,15 +574,6 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
   return (
     <LoreweftPaneActiveContext.Provider value={isActive}>
       <div ref={appShellRef} className="app-shell">
-        {saveError ? (
-          <div
-            role="alert"
-            onClick={() => setSaveError(null)}
-            style={{ position: "fixed", bottom: 16, left: "50%", transform: "translateX(-50%)", zIndex: 99999, background: "#b3261e", color: "#fff", padding: "10px 16px", borderRadius: 8, maxWidth: "90vw", cursor: "pointer", fontSize: 13 }}
-          >
-            {saveError}
-          </div>
-        ) : null}
       <TopBar onOpenPalette={() => setPaletteOpen(true)} />
 
       <div className="workspace-body">

@@ -4,6 +4,7 @@ import { ALL_WORKSPACES_ID, buildImportedSnapshot, sanitizeSnapshot } from "@tes
 import type { DialogConfig, DialogResult } from "../components/modalTypes";
 import { AudioEngine } from "../services/audio";
 import { exportBackupFile, saveActiveFocusUpdatedAt } from "../services/storage";
+import { reportError } from "@atlas/shared";
 const SettingsView = lazy(() => import("./SettingsView").then((module) => ({ default: module.SettingsView })));
 
 interface SettingsPanelProps {
@@ -59,7 +60,7 @@ export function SettingsPanel({
                     if (loc) showToast(`Backup saved to ${loc}`);
                   })
                   .catch((err) => {
-                    showToast(err instanceof Error ? err.message : "Backup export failed");
+                    showToast(reportError(err, "Backup export failed"));
                   });
               }}
               onImportBackupFile={(file) => {

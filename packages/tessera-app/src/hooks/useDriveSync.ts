@@ -1,5 +1,5 @@
 import { useCallback, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
-import { atlasBus, type AtlasSyncResult } from "@atlas/shared";
+import { atlasBus, type AtlasSyncResult, errorText } from "@atlas/shared";
 import type { ActiveFocusState, AppPreferences, DriveSyncMeta, PersistedSyncState, SyncConflict, TesseraItem, TesseraSnapshot, ToneSettings } from "@tessera/core";
 import { ALL_WORKSPACES_ID, computeActiveElapsedMs, finalizeFocusSession, isFocusStateEquivalent, isSnapshotEquivalent, mergeSnapshots3Way, tickActiveFocus } from "@tessera/core";
 import { fetchLocalOAuthStatus, refreshLocalOAuthTokenWithStatus, saveActiveFocusUpdatedAt, syncWithGoogleDrive } from "../services/storage";
@@ -552,7 +552,7 @@ export function useDriveSync({
         } while (pendingResyncRef.current && driveConnectedRef.current && isOnlineRef.current && !atlasBus.isOffline());
         return finalResult;
       } catch (err) {
-        const errMessage = err instanceof Error ? err.message : "Sync failed";
+        const errMessage = errorText(err, "Sync failed");
         atlasBus.appendSyncLog({
           source: "action",
           level: "error",

@@ -9,6 +9,7 @@ import {
 } from "./actionAttachmentHelpers";
 import { ActionAttachmentCard } from "./ActionAttachmentCard";
 import { AttachmentThumbnail } from "./AttachmentThumbnail";
+import { reportError } from "@atlas/shared";
 
 interface AttachmentCardGridProps {
   filteredKnowledge: VaultAttachment[];
@@ -214,7 +215,7 @@ export function AttachmentCardGrid({
                     style={{ padding: "0 8px" }}
                     onClick={() =>
                       void onOpenAttachmentExternal(att.relPath).catch((err) =>
-                        onShowToast(err instanceof Error ? err.message : "Failed to open file")
+                        onShowToast(reportError(err, "Failed to open file"))
                       )
                     }
                     title="Open file"

@@ -1,4 +1,4 @@
-import { atlasBus } from "@atlas/shared";
+import { atlasBus, errorText } from "@atlas/shared";
 import {
   computeNoteContentDigest,
   mergeNotesSafely,
@@ -671,7 +671,7 @@ export async function executePushToGoogleDrive(
       "Workspace changed or reset during sync; aborted push."
     );
     if (staleOnErr) return staleOnErr;
-    const msg = err instanceof Error ? err.message : "Google Drive push failed";
+    const msg = errorText(err, "Google Drive push failed");
     atlasBus.appendSyncLog({
       source: "knowledge",
       level: "error",

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { atlasBus } from "@atlas/shared";
+import { atlasBus, reportError } from "@atlas/shared";
 import { Search, Sparkles, Upload } from "lucide-react";
 import { registerLoreweftBackHandler } from "../lib/backStack";
 import { formatFileSize, getAttachmentKind } from "../lib/assetResolver";
@@ -272,7 +272,7 @@ export function AttachmentsView() {
           showToast(`Imported ${imported.length} file${imported.length > 1 ? "s" : ""} into workspace`);
         }
       } catch (err) {
-        showToast(err instanceof Error ? err.message : "Failed to import files");
+        showToast(reportError(err, "Failed to import files"));
       } finally {
         setUploading(false);
       }

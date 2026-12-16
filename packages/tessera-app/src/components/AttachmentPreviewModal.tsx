@@ -7,6 +7,7 @@ import {
   readNativeMediaDataUrl,
   resolveNativeMediaSrc,
 } from "../services/storage";
+import { reportError } from "@atlas/shared";
 
 export function AttachmentPreviewModal({
   attachment,
@@ -95,7 +96,7 @@ export function AttachmentPreviewModal({
     try {
       await openAndroidLocalMedia(attachment.localPath, mime || undefined);
     } catch (err) {
-      setOpenError(err instanceof Error ? err.message : "Unable to open file externally.");
+      setOpenError(reportError(err, "Unable to open file externally."));
     }
   };
 

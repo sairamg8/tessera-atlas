@@ -12,6 +12,7 @@ import {
   saveNativeMediaFile,
 } from "../../services/storage";
 import { hashDataUrlSha256 } from "./zenMediaHash";
+import { reportError } from "@atlas/shared";
 
 interface UseZenMediaHandlersArgs {
   allItems: TesseraItem[];
@@ -210,7 +211,7 @@ export function useZenMediaHandlers({
       );
       setDirty(true);
     } catch (err) {
-      setAttachmentError(err instanceof Error ? err.message : "Camera capture failed.");
+      setAttachmentError(reportError(err, "Camera capture failed."));
     } finally {
       setMediaBusy(false);
     }
@@ -261,7 +262,7 @@ export function useZenMediaHandlers({
         setDirty(true);
       }
     } catch (err) {
-      setAttachmentError(err instanceof Error ? err.message : "Unable to attach files.");
+      setAttachmentError(reportError(err, "Unable to attach files."));
     } finally {
       setMediaBusy(false);
     }

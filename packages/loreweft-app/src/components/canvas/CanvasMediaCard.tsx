@@ -14,6 +14,7 @@ import {
 } from "../../lib/assetResolver";
 import { useVaultStore } from "../../store/useVaultStore";
 import type { CanvasNode } from "../../types/vault";
+import { reportError } from "@atlas/shared";
 
 interface CanvasMediaCardProps {
   node: CanvasNode;
@@ -200,7 +201,7 @@ export function CanvasMediaCard({ node }: CanvasMediaCardProps) {
             e.stopPropagation();
             setOpenError(null);
             void openAttachmentExternal(src).catch((err) => {
-              setOpenError(err instanceof Error ? err.message : "Failed to open file");
+              setOpenError(reportError(err, "Failed to open file"));
             });
           }}
         >

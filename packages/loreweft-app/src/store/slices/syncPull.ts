@@ -1,4 +1,4 @@
-import { atlasBus } from "@atlas/shared";
+import { atlasBus, errorText } from "@atlas/shared";
 import {
   computeNoteContentDigest,
   mergeNotesSafely,
@@ -703,7 +703,7 @@ export async function executePullFromGoogleDrive(
       "Workspace changed or reset during sync; aborted pull."
     );
     if (staleOnErr) return staleOnErr;
-    const msg = err instanceof Error ? err.message : "Decryption or Drive pull failed";
+    const msg = errorText(err, "Decryption or Drive pull failed");
     atlasBus.appendSyncLog({
       source: "knowledge",
       level: "error",

@@ -1,0 +1,63 @@
+/* Error bar (components/ErrorPopups.tsx): real error text at the bottom, stays while hovered. */
+.atlas-error-stack {
+  /* One bar at the bottom centre, where the save-error banner used to be. */
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index: calc(var(--z-toast, 13000) + 1);
+  width: min(560px, calc(100vw - 32px));
+}
+
+.atlas-error-popup {
+  background: #3b1416;
+  color: #fde8e8;
+  border: 1px solid #b3261e;
+  border-left-width: 4px;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 13px;
+  line-height: 1.4;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  user-select: text;
+}
+
+.atlas-error-popup__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.atlas-error-popup__head strong {
+  flex: 1;
+}
+
+.atlas-error-popup__count {
+  font-size: 12px;
+  opacity: 0.8;
+}
+
+.atlas-error-popup__close {
+  background: none;
+  border: 0;
+  color: inherit;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  min-width: 28px;
+  min-height: 28px;
+}
+
+.atlas-error-popup__msg {
+  margin-top: 4px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 40vh;
+  overflow: auto;
+}
+
+@media (max-width: 600px) {
+  .atlas-error-stack {
+    bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+  }
+}

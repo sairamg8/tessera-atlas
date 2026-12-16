@@ -2,6 +2,7 @@
 @import "./atlas/rail.css";
 @import "./atlas/panes.css";
 @import "./atlas/palette-toast.css";
+@import "./atlas/error-popup.css";
 @import "./atlas/responsive.css";
 @import "./atlas/sync-cli-chrome.css";
 @import "./atlas/sync-cli-log.css";

@@ -1,5 +1,5 @@
 import { useEffect, useRef, type MutableRefObject, type Dispatch, type SetStateAction } from "react";
-import { atlasBus } from "@atlas/shared";
+import { atlasBus, reportError } from "@atlas/shared";
 import type { DriveSyncMeta } from "@tessera/core";
 import { pollDeviceCodeToken, savePendingDeviceAuth } from "../services/storage";
 import type { PendingDeviceAuth } from "../services/storage";
@@ -85,7 +85,7 @@ export function useDeviceCodePolling({
       } catch (err) {
         if (!(err instanceof TypeError)) {
           setPendingDeviceAuth(null);
-          const msg = typeof err === "string" ? err : err instanceof Error ? err.message : "Google sign-in failed";
+          const msg = reportError(err, "Google sign-in failed");
           showToastRef.current(msg || "Google sign-in failed");
           return false;
         }

@@ -9,6 +9,7 @@ import {
 } from "../vaultHelpers.ts";
 import { flushAllPendingWrites, noteDiskPathMap, persistActiveWorkspaceSnapshot, scheduleDiskCheckpointsSave, scheduleDiskCollectionsSave } from "../vaultPersistence.ts";
 import type { VaultGet, VaultSet, VaultStore } from "../vaultTypes.ts";
+import { reportError } from "@atlas/shared";
 
 export function createNotesFolderActions(
   set: VaultSet,
@@ -36,7 +37,7 @@ export function createNotesFolderActions(
         } catch (err) {
           return {
             ok: false,
-            message: err instanceof Error ? err.message : "Failed to create folder on disk.",
+            message: reportError(err, "Failed to create folder on disk."),
           };
         }
       }
@@ -84,7 +85,7 @@ export function createNotesFolderActions(
         } catch (err) {
           return {
             ok: false,
-            message: err instanceof Error ? err.message : "Failed to rename folder on disk.",
+            message: reportError(err, "Failed to rename folder on disk."),
           };
         }
       }

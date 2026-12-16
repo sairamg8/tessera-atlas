@@ -111,3 +111,4 @@ export {
   type CoordinatorOptions,
 } from "./sync/coordinator.ts";
 
+export { ATLAS_ERROR_EVENT, errorText, reportError, type AtlasErrorDetail } from "./errors.ts";

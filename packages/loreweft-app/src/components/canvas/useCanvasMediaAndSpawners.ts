@@ -5,6 +5,7 @@ import { useVaultStore } from "../../store/useVaultStore";
 import type { CanvasNode } from "../../types/vault";
 import { findFreeCanvasSpot } from "./canvasGeometry";
 import type { UseCanvasMediaAndSpawnersArgs } from "./canvasSpawnerTypes";
+import { reportError } from "@atlas/shared";
 
 export function useCanvasMediaAndSpawners({
   viewportRef,
@@ -250,7 +251,7 @@ export function useCanvasMediaAndSpawners({
         }
         if (createdIds.length > 0) setSelectedNodeIds(createdIds);
       } catch (err) {
-        showCanvasToast(err instanceof Error ? err.message : "Failed to import attachment");
+        showCanvasToast(reportError(err, "Failed to import attachment"));
       }
       return;
     }

@@ -1,6 +1,6 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import { useEffect, useRef } from "react";
-import { atlasBus, type AtlasSyncResult } from "@atlas/shared";
+import { atlasBus, type AtlasSyncResult, errorText } from "@atlas/shared";
 import type {
   ActiveFocusState,
   AppPreferences,
@@ -106,7 +106,7 @@ export function useAtlasBridge({
           return {
             ok: false,
             status: "error",
-            message: err instanceof Error ? err.message : "Action sync failed",
+            message: errorText(err, "Action sync failed"),
           };
         }
       },

@@ -24,6 +24,7 @@ import {
 } from "./syncReconcile.ts";
 
 import { computePassphraseRemovalPush, pushKeptAttachmentBlobs } from "./syncPassphraseRemovalHelpers.ts";
+import { reportError } from "@atlas/shared";
 
 export async function executeRemoveSyncPassphrase(
   set: VaultSet,
@@ -217,7 +218,7 @@ export async function executeRemoveSyncPassphrase(
     } catch (err) {
       const staleOnErr = abortIfStaleHere();
       if (staleOnErr) return staleOnErr;
-      const msg = err instanceof Error ? err.message : "Failed to remove sync password";
+      const msg = reportError(err, "Failed to remove sync password");
       const isPassErr =
         err instanceof PassphraseRequiredError || err instanceof WrongPassphraseError;
       set((s) => ({

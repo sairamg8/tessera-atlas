@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { atlasBus } from "@atlas/shared";
+import { atlasBus, reportError } from "@atlas/shared";
 import { registerLoreweftBackHandler } from "../../lib/backStack";
 import type { EncryptedEnvelope } from "../../lib/gdriveSync";
 import {
@@ -241,7 +241,7 @@ export function useSyncModalController(open: boolean, onClose: () => void) {
           persistDeviceFlow(null);
           setFeedback({
             ok: false,
-            text: err instanceof Error ? err.message : "Google sign-in polling failed.",
+            text: reportError(err, "Google sign-in polling failed."),
           });
           return;
         }
@@ -324,7 +324,7 @@ export function useSyncModalController(open: boolean, onClose: () => void) {
         }, 250);
       }
     } catch (err) {
-      setFeedback({ ok: false, text: `Google Sign-In failed: ${err instanceof Error ? err.message : String(err)}` });
+      setFeedback({ ok: false, text: reportError(err, "Google Sign-In failed") });
     } finally {
       setBusy(false);
     }
@@ -353,7 +353,7 @@ export function useSyncModalController(open: boolean, onClose: () => void) {
       });
       setFeedback({ ok: true, text: "Disconnected Google Drive session." });
     } catch (err) {
-      setFeedback({ ok: false, text: err instanceof Error ? err.message : "Disconnect failed" });
+      setFeedback({ ok: false, text: reportError(err, "Disconnect failed") });
     } finally {
       setBusy(false);
     }
@@ -373,7 +373,7 @@ export function useSyncModalController(open: boolean, onClose: () => void) {
     } catch (err) {
       setFeedback({
         ok: false,
-        text: err instanceof Error ? err.message : "Failed to save OAuth config",
+        text: reportError(err, "Failed to save OAuth config"),
       });
     } finally {
       setBusy(false);
@@ -511,7 +511,7 @@ export function useSyncModalController(open: boolean, onClose: () => void) {
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
       setFeedback({ ok: true, text: "AES-256-GCM encrypted backup downloaded." });
     } catch (err) {
-      setFeedback({ ok: false, text: err instanceof Error ? err.message : "Encryption failed" });
+      setFeedback({ ok: false, text: reportError(err, "Encryption failed") });
     } finally {
       setBusy(false);
     }
@@ -533,7 +533,7 @@ export function useSyncModalController(open: boolean, onClose: () => void) {
     } catch (err) {
       setFeedback({
         ok: false,
-        text: err instanceof Error ? err.message : "Wrong passphrase or invalid backup file.",
+        text: reportError(err, "Wrong passphrase or invalid backup file."),
       });
     } finally {
       setBusy(false);

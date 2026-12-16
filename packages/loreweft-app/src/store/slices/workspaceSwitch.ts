@@ -43,6 +43,7 @@ import {
 import type { VaultGet, VaultSet, VaultStore } from "../vaultTypes.ts";
 import { cancelAutoPushTimer, clearAutoPushQueued } from "./syncHelpers.ts";
 import { buildSwitchedState, scheduleSwitchSync, summarizeExtras } from "./workspaceSwitchHelpers.ts";
+import { reportError } from "@atlas/shared";
 
 export function createSwitchWorkspaceAction(
   set: VaultSet,
@@ -291,7 +292,7 @@ export function createSwitchWorkspaceAction(
     } catch (err) {
       return {
         ok: false,
-        message: err instanceof Error ? err.message : "Failed to switch workspace.",
+        message: reportError(err, "Failed to switch workspace."),
       };
     }
   };

@@ -8,6 +8,7 @@ import { flushAllPendingWrites } from "../vaultPersistence.ts";
 import type { VaultGet, VaultSet, VaultStore } from "../vaultTypes.ts";
 import { canAutoSync } from "./syncHelpers.ts";
 import { clearDeletedWorkspace, markWorkspaceRegistryDirty } from "./syncWorkspaceRegistry.ts";
+import { reportError } from "@atlas/shared";
 
 export function createWorkspaceCreateOpenActions(
   set: VaultSet,
@@ -133,7 +134,7 @@ export function createWorkspaceCreateOpenActions(
       } catch (err) {
         return {
           ok: false,
-          message: err instanceof Error ? err.message : "Failed to create workspace.",
+          message: reportError(err, "Failed to create workspace."),
         };
       }
     },
@@ -215,7 +216,7 @@ export function createWorkspaceCreateOpenActions(
       } catch (err) {
         return {
           ok: false,
-          message: err instanceof Error ? err.message : "Failed to open local workspace.",
+          message: reportError(err, "Failed to open local workspace."),
         };
       }
     },

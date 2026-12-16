@@ -1,5 +1,5 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
-import { atlasBus } from "@atlas/shared";
+import { atlasBus, reportError } from "@atlas/shared";
 import type { DriveSyncMeta, TesseraSnapshot } from "@tessera/core";
 import type { PendingDeviceAuth } from "../services/storage";
 import {
@@ -53,7 +53,7 @@ export function SyncOverlays({
             atlasBus.emit("oauth-changed", { source: "tessera", configured: st.configured });
             showToast("OAuth credentials saved! Click Sign in with Google.");
           } catch (err) {
-            showToast(err instanceof Error ? err.message : "Invalid OAuth JSON");
+            showToast(reportError(err, "Invalid OAuth JSON"));
           }
         }}
         onClearOAuthConfig={async () => {
@@ -107,7 +107,7 @@ export function SyncOverlays({
             }, 300);
           } catch (err) {
             setPendingDeviceAuth(null);
-            showToast(`Google Sign-In failed: ${err instanceof Error ? err.message : String(err)}`);
+            showToast(reportError(err, "Google Sign-In failed"));
           }
         }}
         onSyncNow={async () => {
