@@ -31,9 +31,11 @@ B-01 B-02 B-03 B-04 B-05 B-06 B-07 B-09 B-10 B-11 B-12 B-13 B-14 B-15 B-16 B-17 
 
 ## Intentionally unchanged / still open
 - B-23: fixed 2026-12-16; the device flow now asks for the same `drive.file drive.appdata` scopes as PKCE, so the appData fallback works.
-- B-08: tokens are still a 0600 JSON file (no OS keyring); Drive sync stays optional-encrypted but is now labelled "NOT encrypted" in the UI when no password is set.
-- B-24: Windows single-instance guard and native alarm sound are not implemented (no Windows bundle target is shipped).
+- B-08: fixed 2026-12-16; tokens live in the OS keyring (0600 file only when no keyring answers). The sync passphrase stays optional and is labelled "NOT encrypted" when unset.
+- B-24: fixed 2026-12-16 (tauri-plugin-single-instance on Windows; alarm WAV via hidden PowerShell). Not compiled for Windows yet.
 - B-31: fixed; Tessera files over 25 MB are refused with a message instead of becoming metadata-only stubs.
 - B-32: the oversized-file split is tracked by `node scripts/check-file-lines.mjs`.
-- B-03: external edits are detected at save time only (conflicting disk copy kept in `.loreweft/conflicts/`); no file watcher yet.
+- B-03: fixed 2026-12-16; outside edits are polled every 4 s, clean notes reload, notes with unsaved edits open a Disk-vs-yours conflict dialog; the disk copy is still kept in `.loreweft/conflicts/` on overwrite.
+- B-10/B-11: Settings > Backup now lists and restores the automatic snapshot copies and shows kept damaged files.
+- B-36: commands are async; lazy note bodies are NOT done (search, backlinks and graph need every body; 5k notes load fine).
 - B-32: Rust fully split (all <300); TS 2 files split; 56 files still over limit (React components/stateful slices/CSS/Android).
