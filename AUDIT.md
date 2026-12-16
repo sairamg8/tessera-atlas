@@ -37,5 +37,5 @@ B-01 B-02 B-03 B-04 B-05 B-06 B-07 B-09 B-10 B-11 B-12 B-13 B-14 B-15 B-16 B-17 
 - B-32: the oversized-file split is tracked by `node scripts/check-file-lines.mjs`.
 - B-03: fixed 2026-12-16; outside edits are polled every 4 s, clean notes reload, notes with unsaved edits open a Disk-vs-yours conflict dialog; the disk copy is still kept in `.loreweft/conflicts/` on overwrite.
 - B-10/B-11: Settings > Backup now lists and restores the automatic snapshot copies and shows kept damaged files.
-- B-36: commands are async; lazy note bodies are NOT done (search, backlinks and graph need every body; 5k notes load fine).
+- B-36: commands are async. Lazy note bodies: WON'T FIX (user decision 2026-12-16) - search, backlinks and graph need every body, a save before a body loads could write an empty note, and 5k notes load fine.
 - B-32: Rust fully split (all <300); TS 2 files split; 56 files still over limit (React components/stateful slices/CSS/Android).
