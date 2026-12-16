@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { atlasBus, type AtlasMode } from "@atlas/shared";
 import {
   BookOpen, CheckSquare, Cloud, CloudOff, Columns3, FileText, GitBranch, LayoutGrid, Network, Paperclip,
-  PenTool, RefreshCw, Search, Settings, SlidersHorizontal, Table2, Waves
+  PenTool, RefreshCw, Search, Settings, SlidersHorizontal, Waves
 } from "lucide-react";
 import { AtlasLogo } from "./AtlasLogo";
 
@@ -10,9 +10,8 @@ type RailMode = Extract<AtlasMode, "action" | "knowledge">;
 interface Dest { id: string; label: string; icon: ReactNode; view: string; sub?: string }
 
 const ACTION: Dest[] = [
-  { id: "today", label: "Today", icon: <CheckSquare size={19} />, view: "tasks", sub: "todos" },
-  { id: "list", label: "List", icon: <Table2 size={19} />, view: "tasks", sub: "table" },
-  { id: "board", label: "Board", icon: <Columns3 size={19} />, view: "tasks", sub: "board" },
+  // One entry for Today / List / Board: they are views of the same todos, switched inside the view.
+  { id: "todos", label: "Todos", icon: <CheckSquare size={19} />, view: "tasks" },
   { id: "draw", label: "Draw", icon: <PenTool size={19} />, view: "whiteboard" },
   { id: "stars", label: "Stars", icon: <GitBranch size={19} />, view: "constellation" },
   { id: "river", label: "River", icon: <Waves size={19} />, view: "river" },

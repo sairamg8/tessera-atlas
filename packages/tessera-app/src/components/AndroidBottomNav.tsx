@@ -1,17 +1,15 @@
 import type { Dispatch, ReactNode, SetStateAction } from "react";
-import type { AppPreferences, TasksSubView, ViewLens } from "@tessera/core";
+import type { AppPreferences, ViewLens } from "@tessera/core";
 import { useSheetSwipeDismiss } from "../hooks/useSheetSwipeDismiss";
 import { triggerHaptic } from "../services/nativeBridge";
 import {
   CheckSquare,
-  Columns3,
   Eye,
   EyeOff,
   GitBranch,
   MoreHorizontal,
   PenTool,
   Settings,
-  Table2,
   Waves
 } from "lucide-react";
 
@@ -23,20 +21,19 @@ interface AndroidBottomNavProps {
   setSyncOpen: Dispatch<SetStateAction<boolean>>;
 }
 
-const PRIMARY_TABS: Array<{ key: string; label: string; icon: ReactNode; view: ViewLens; sub: TasksSubView }> = [
-  { key: "today", label: "Today", icon: <CheckSquare size={20} />, view: "tasks", sub: "todos" },
-  { key: "list", label: "List", icon: <Table2 size={20} />, view: "tasks", sub: "table" },
-  { key: "board", label: "Board", icon: <Columns3 size={20} />, view: "tasks", sub: "board" }
+// Todos covers Today / List / Board (tabs inside the view); Draw and River moved up from More.
+const PRIMARY_TABS: Array<{ key: string; label: string; icon: ReactNode; view: ViewLens }> = [
+  { key: "todos", label: "Todos", icon: <CheckSquare size={20} />, view: "tasks" },
+  { key: "draw", label: "Draw", icon: <PenTool size={20} />, view: "whiteboard" },
+  { key: "river", label: "River", icon: <Waves size={20} />, view: "river" }
 ];
 
 const MORE_VIEWS: Array<{ key: ViewLens; label: string; sub: string; icon: ReactNode }> = [
-  { key: "whiteboard", label: "Draw", sub: "Whiteboard", icon: <PenTool size={20} /> },
   { key: "constellation", label: "Stars", sub: "Task graph", icon: <GitBranch size={20} /> },
-  { key: "river", label: "River", sub: "Focus insights", icon: <Waves size={20} /> },
   { key: "settings", label: "Tones", sub: "Alerts, media, backup", icon: <Settings size={20} /> }
 ];
 
-const MORE_VIEW_KEYS = new Set<ViewLens>(["whiteboard", "constellation", "river", "settings", "desk"]);
+const MORE_VIEW_KEYS = new Set<ViewLens>(["constellation", "settings", "desk"]);
 
 export function AndroidBottomNav({
   prefs,
@@ -108,7 +105,7 @@ export function AndroidBottomNav({
 
       <nav className="android-bottom-nav" aria-label="Android Bottom Navigation">
         {PRIMARY_TABS.map((tab) => {
-          const active = !moreSheetOpen && prefs.view === "tasks" && (prefs.tasksMode ?? "todos") === tab.sub;
+          const active = !moreSheetOpen && prefs.view === tab.view;
           return (
             <button
               key={tab.key}
@@ -118,7 +115,7 @@ export function AndroidBottomNav({
               onClick={() => {
                 triggerHaptic("tick");
                 setMoreSheetOpen(false);
-                setPrefs((p) => ({ ...p, view: tab.view, tasksMode: tab.sub }));
+                setPrefs((p) => ({ ...p, view: tab.view }));
               }}
             >
               <span className="android-nav-pill">{tab.icon}</span>

@@ -222,6 +222,7 @@ export function GlobalSettingsModal({
     sync.googleConnected || gdriveAccessToken.trim().length > 10 || tesseraSyncStatus?.connected
   );
 
+  const [backupsReloadToken, setBackupsReloadToken] = useState(0);
   if (!open) return null;
 
   const runtimeLabel = isAndroidTauriRuntime()
@@ -248,7 +249,6 @@ export function GlobalSettingsModal({
     }
   };
 
-  const [backupsReloadToken, setBackupsReloadToken] = useState(0);
   const handleFactoryReset = async () => {
     setBusy(true);
     setFeedback(null);

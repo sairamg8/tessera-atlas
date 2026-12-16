@@ -70,7 +70,6 @@
 
   /* Remove what the rail now owns, inside each app. */
   .atlas-shell .lens-switcher,
-  .atlas-shell .tasks-hub-bar,
   .atlas-shell .topbar .mode-bar { display: none !important; }
 
   /* Android UI (phone, tablet, foldable, or ?android-ui=1) keeps its own bottom nav, so drop the rail. */

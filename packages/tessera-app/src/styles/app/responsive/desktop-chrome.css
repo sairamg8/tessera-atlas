@@ -38,8 +38,7 @@
   }
 }
 
-/* Phone and Android: the bottom nav owns Today/List/Board and the More sheet, so drop the duplicate strips above. */
-.app-root.is-android-ui .tasks-hub-bar,
+/* Phone and Android: the bottom nav owns the views and the More sheet; Todos/List/Board stays as tabs in the view. */
 .app-root.is-android-ui .lens-switcher {
   display: none;
 }
