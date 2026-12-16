@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use crate::yaml::{parse_inline_yaml_list, quote_yaml_if_needed, sanitize_yaml_key, unquote_yaml};
+use crate::yaml::{is_known_key, parse_inline_yaml_list, quote_yaml_if_needed, sanitize_yaml_key, unquote_yaml};
 
 /// Structured YAML frontmatter metadata attached to every Loreweft Markdown note.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -121,6 +121,12 @@ pub fn parse_note(raw: &str, fallback_id: &str, fallback_title: &str) -> ParsedN
                 if let Some((k, v)) = trimmed.split_once(':') {
                     let key = k.trim();
                     let val = v.trim();
+                    // B-20: a known key with an empty value may open a nested block
+                    // (`icon:\n  foo: bar`); keep its indented lines verbatim in `extra`.
+                    if val.is_empty() && key != "tags" && is_known_key(key) {
+                        block = Some((key.to_string(), String::new()));
+                        continue;
+                    }
                     match key {
                         "id" if !val.is_empty() => fm.id = unquote_yaml(val),
                         "title" if !val.is_empty() => fm.title = unquote_yaml(val),
@@ -244,23 +250,12 @@ pub fn serialize_note(note: &ParsedNote) -> String {
     }
     for (k, v) in &note.frontmatter.extra {
         let clean_k = sanitize_yaml_key(k);
-        if clean_k.is_empty()
-            || matches!(
-                clean_k.as_str(),
-                "id" | "title"
-                    | "status"
-                    | "tags"
-                    | "favorite"
-                    | "pinned"
-                    | "icon"
-                    | "createdAt"
-                    | "created_at"
-                    | "updatedAt"
-                    | "updated_at"
-                    | "trashedAt"
-                    | "trashed_at"
-            )
-        {
+        if clean_k.is_empty() || clean_k == "tags" {
+            continue;
+        }
+        // B-20: a known key survives in `extra` only as a nested block the typed field could not
+        // hold, and only when the typed field did not already write that key.
+        if is_known_key(&clean_k) && (!v.contains('\n') || out.contains(&format!("\n{}:", clean_k))) {
             continue;
         }
         if let Some((first, rest)) = v.split_once('\n') {

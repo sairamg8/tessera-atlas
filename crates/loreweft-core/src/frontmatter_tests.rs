@@ -127,3 +127,18 @@ fn b20_indented_lines_after_known_key_do_not_become_top_level_keys() {
     let note = parse_note(raw, "fb", "fb");
     assert!(!note.frontmatter.extra.contains_key("foo"), "{:?}", note.frontmatter.extra);
 }
+
+#[test]
+fn b20_nested_block_under_known_key_round_trips() {
+    let raw = "---\nid: n\ntitle: T\nicon:\n  foo: bar\n  baz: 1\n---\nb";
+    let note = parse_note(raw, "fb", "fb");
+    assert_eq!(note.frontmatter.icon, None);
+    let out = serialize_note(&note);
+    assert!(out.contains("\nicon:\n  foo: bar\n  baz: 1\n"), "{out}");
+    assert_eq!(out.matches("\nicon:").count(), 1);
+    // A plain icon still wins and is written once.
+    let plain = parse_note("---\nid: n\nicon: x\n---\nb", "n", "n");
+    let out = serialize_note(&plain);
+    assert_eq!(out.matches("\nicon:").count(), 1);
+    assert!(out.contains("\nicon: x\n"));
+}

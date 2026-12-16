@@ -136,3 +136,22 @@ pub(crate) fn is_preserved_quoted(v: &str) -> bool {
         && !v[1..v.len() - 1].contains(['"', '\'', '\n', '\\'])
         && is_ambiguous_scalar(&v[1..v.len() - 1])
 }
+
+/// Frontmatter keys that `NoteFrontmatter` stores in typed fields.
+pub(crate) fn is_known_key(key: &str) -> bool {
+    matches!(
+        key,
+        "id" | "title"
+            | "status"
+            | "tags"
+            | "favorite"
+            | "pinned"
+            | "icon"
+            | "createdAt"
+            | "created_at"
+            | "updatedAt"
+            | "updated_at"
+            | "trashedAt"
+            | "trashed_at"
+    )
+}
