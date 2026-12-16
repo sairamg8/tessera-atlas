@@ -155,3 +155,30 @@ fn lists_markdown_files_with_any_extension_case_and_skips_hidden() {
     assert_eq!(names, vec!["Upper.MD".to_string(), "lower.md".to_string()]);
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn write_keeps_existing_bom_and_crlf_line_endings() {
+    let dir = std::env::temp_dir().join(format!("loreweft_crlf_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    let vault = Vault::create(&dir).expect("open vault");
+    let rel = Path::new("Win.md");
+    let original = "\u{feff}---\r\nid: W1\r\ntitle: Win\r\n---\r\n\r\nline one\r\nline two\r\n";
+    fs::write(dir.join(rel), original).unwrap();
+
+    let parsed = parse_note(original, "W1", "Win");
+    vault.write_note_atomic(rel, &parsed).expect("write");
+    let bytes = fs::read(dir.join(rel)).unwrap();
+    assert!(bytes.starts_with(&[0xEF, 0xBB, 0xBF]), "BOM dropped");
+    let text = String::from_utf8(bytes).unwrap();
+    assert!(!text.replace("\r\n", "").contains('\n'), "bare LF left: {text:?}");
+    assert!(text.contains("line one\r\nline two\r\n"));
+
+    // A plain LF note stays LF with no BOM.
+    let rel_lf = Path::new("Unix.md");
+    fs::write(dir.join(rel_lf), "---\nid: U1\n---\n\nbody\n").unwrap();
+    let parsed = parse_note("---\nid: U1\n---\n\nbody\n", "U1", "Unix");
+    vault.write_note_atomic(rel_lf, &parsed).expect("write lf");
+    let text = fs::read_to_string(dir.join(rel_lf)).unwrap();
+    assert!(!text.contains('\r') && !text.starts_with('\u{feff}'));
+    let _ = fs::remove_dir_all(&dir);
+}

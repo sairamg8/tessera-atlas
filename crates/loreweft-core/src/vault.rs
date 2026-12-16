@@ -226,6 +226,8 @@ impl Vault {
     /// Atomically writes a note to disk (unique `tmp` + `sync_all` + `rename`) for crash safety.
     pub fn write_note_atomic(&self, rel_path: &Path, note: &ParsedNote) -> Result<(), VaultError> {
         let content = serialize_note(note);
+        let full = self.resolve_safe_path(rel_path)?;
+        let content = match_existing_line_style(&full, content);
         self.write_bytes_atomic(rel_path, content.as_bytes())
     }
 
@@ -237,6 +239,33 @@ impl Vault {
         }
         Ok(())
     }
+}
+
+/// B-20: keep an existing note's UTF-8 BOM and CRLF line endings, so the first save of a
+/// Windows-authored note does not rewrite every line. Only the first 8 KiB are inspected.
+pub(crate) fn match_existing_line_style(full: &Path, content: String) -> String {
+    use std::io::Read;
+    let mut head = Vec::new();
+    let Ok(file) = fs::File::open(full) else {
+        return content;
+    };
+    if file.take(8192).read_to_end(&mut head).is_err() {
+        return content;
+    }
+    let bom = head.starts_with(&[0xEF, 0xBB, 0xBF]);
+    let crlf = head
+        .iter()
+        .position(|&b| b == b'\n')
+        .is_some_and(|i| i > 0 && head[i - 1] == b'\r');
+    let mut out = if crlf {
+        content.replace("\r\n", "\n").replace('\n', "\r\n")
+    } else {
+        content
+    };
+    if bom {
+        out.insert(0, '\u{feff}');
+    }
+    out
 }
 
 #[cfg(test)]
