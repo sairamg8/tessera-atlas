@@ -2,7 +2,7 @@ export type ThemeMode = "light" | "warm-light" | "dark" | "comfort-dark";
 
 export type FontPreset = "humanist" | "editorial" | "geometric" | "mono";
 
-export type WorkspaceMode = "page" | "canvas" | "graph" | "attachments";
+export type WorkspaceMode = "page" | "board" | "canvas" | "graph" | "attachments";
 
 export type NoteStatus = "backlog" | "in-progress" | "done";
 
@@ -134,9 +134,14 @@ export interface CanvasEdge {
   toPort?: AnchorPort;
 }
 
+/** How a note opens: as a page, or as its own whiteboard (AFFiNE "Edgeless"). */
+export type NoteMode = "page" | "whiteboard";
+
 export interface CanvasBoard {
   id: string;
   name: string;
+  /** Set when this board is the whiteboard view of one note. */
+  noteId?: string;
   nodes: CanvasNode[];
   edges: CanvasEdge[];
   updatedAt: number;

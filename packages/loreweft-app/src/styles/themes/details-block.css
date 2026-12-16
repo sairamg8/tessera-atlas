@@ -1,0 +1,84 @@
+/* Toggle (collapsible) blocks, AFFiNE parity item 3c.
+   DOM from @tiptap/extension-details:
+   div.lw-details[data-type=details](.is-open) > button + div > summary + div[data-type=detailsContent]
+   The extension sets/removes `hidden` on the content when toggled. */
+.affine-prosemirror .lw-details {
+  display: flex;
+  gap: 4px;
+  margin: 0.35em 0;
+}
+
+.affine-prosemirror .lw-details > button {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  margin-top: 0.15em;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.affine-prosemirror .lw-details > button::before {
+  content: "";
+  width: 0;
+  height: 0;
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+  border-left: 7px solid currentColor;
+  transition: transform 140ms ease;
+}
+
+.affine-prosemirror .lw-details.is-open > button::before {
+  transform: rotate(90deg);
+}
+
+.affine-prosemirror .lw-details > button:hover {
+  background: var(--bg-hover, rgba(127, 127, 127, 0.12));
+  color: var(--text-primary, inherit);
+}
+
+.affine-prosemirror .lw-details > div {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.affine-prosemirror .lw-details summary {
+  display: block;
+  list-style: none;
+  font-weight: 600;
+  cursor: text;
+}
+
+.affine-prosemirror .lw-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.affine-prosemirror .lw-details summary:empty::before {
+  content: "Toggle title";
+  color: var(--text-muted);
+  font-weight: 500;
+  pointer-events: none;
+}
+
+.affine-prosemirror .lw-details [data-type="detailsContent"] {
+  padding-top: 0.15em;
+}
+
+.affine-prosemirror .lw-details [data-type="detailsContent"][hidden] {
+  display: none;
+}
+
+/* Phone: a bigger tap target for the arrow. */
+@media (max-width: 720px) {
+  .affine-prosemirror .lw-details > button {
+    width: 30px;
+    height: 30px;
+    margin-top: 0;
+  }
+}

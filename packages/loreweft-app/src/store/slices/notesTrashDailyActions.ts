@@ -10,6 +10,7 @@ import { nextPostResetTimestamp, selectLiveNotes } from "../vaultHelpers.ts";
 import { clearDirtyNoteIfNotNewer, recordDirtyNote } from "../dirtyNoteJournal.ts";
 import { cancelPendingNoteWrite, noteDiskPathMap, persistActiveWorkspaceSnapshot, scheduleDiskBoardsSave, scheduleDiskCheckpointsSave, scheduleDiskNoteSave } from "../vaultPersistence.ts";
 import type { VaultGet, VaultSet, VaultStore } from "../vaultTypes.ts";
+import { dropNoteWhiteboards } from "./noteWhiteboardLifecycle.ts";
 
 export function createNotesTrashDailyActions(
   set: VaultSet,
@@ -54,7 +55,7 @@ export function createNotesTrashDailyActions(
 
       set((s) => {
         const remaining = s.notes.filter((n) => n.id !== id);
-        const nextBoards = s.canvasBoards.map((b) => {
+        const nextBoards = dropNoteWhiteboards(s.canvasBoards.map((b) => {
           const removedNodeIds = new Set(
             b.nodes.filter((cn) => cn.type === "note" && cn.noteId === id).map((cn) => cn.id)
           );
@@ -65,7 +66,7 @@ export function createNotesTrashDailyActions(
             edges: b.edges.filter((ce) => !removedNodeIds.has(ce.from) && !removedNodeIds.has(ce.to)),
             updatedAt: nextPostResetTimestamp(s.resetAt, (b.updatedAt ?? 0) + 1),
           };
-        });
+        }), new Set([id]));
         const activeBoard =
           nextBoards.find((b) => b.id === s.activeCanvasBoardId) ?? nextBoards[0];
         const firstLive = selectLiveNotes(remaining)[0];
@@ -95,6 +96,7 @@ export function createNotesTrashDailyActions(
           canvasNodes: activeBoard?.nodes ?? s.canvasNodes,
           canvasEdges: activeBoard?.edges ?? s.canvasEdges,
           canvasBoards: nextBoards,
+          activeCanvasBoardId: activeBoard?.id ?? s.activeCanvasBoardId,
           checkpoints: nextCheckpoints,
         };
       });
@@ -133,7 +135,7 @@ export function createNotesTrashDailyActions(
       const deletedAt = nextPostResetTimestamp(state.resetAt, trashedMaxUpdatedAt + 1);
       set((s) => {
         const remaining = s.notes.filter((n) => !trashedIds.has(n.id));
-        const nextBoards = s.canvasBoards.map((b) => {
+        const nextBoards = dropNoteWhiteboards(s.canvasBoards.map((b) => {
           const removedNodeIds = new Set(
             b.nodes
               .filter((cn) => cn.type === "note" && cn.noteId && trashedIds.has(cn.noteId))
@@ -146,7 +148,7 @@ export function createNotesTrashDailyActions(
             edges: b.edges.filter((ce) => !removedNodeIds.has(ce.from) && !removedNodeIds.has(ce.to)),
             updatedAt: nextPostResetTimestamp(s.resetAt, (b.updatedAt ?? 0) + 1),
           };
-        });
+        }), trashedIds);
         const activeBoard =
           nextBoards.find((b) => b.id === s.activeCanvasBoardId) ?? nextBoards[0];
         const firstLive = selectLiveNotes(remaining)[0];
@@ -174,6 +176,7 @@ export function createNotesTrashDailyActions(
           canvasNodes: activeBoard?.nodes ?? s.canvasNodes,
           canvasEdges: activeBoard?.edges ?? s.canvasEdges,
           canvasBoards: nextBoards,
+          activeCanvasBoardId: activeBoard?.id ?? s.activeCanvasBoardId,
           checkpoints: nextCheckpoints,
         };
       });

@@ -21,6 +21,7 @@ import {
 } from "./bridge/atlasBridge";
 import { AtlasCommandPalette } from "./bridge/AtlasCommandPalette";
 import { AtlasLogo } from "./components/AtlasLogo";
+import { NavRail } from "./components/NavRail";
 import { GlobalFocusActivityModal } from "./components/GlobalFocusActivityModal";
 import { SyncCliModal } from "./components/SyncCliModal";
 import {
@@ -474,6 +475,25 @@ export function AtlasShell() {
 
   return (
     <div className="atlas-shell" data-atlas-theme={atlasTheme}>
+      <NavRail
+        mode={mode === "split" ? "action" : mode}
+        onSwitchMode={switchMode}
+        onSearch={() => setPaletteOpen(true)}
+        onSync={handleTopBarSyncClick}
+        onSettings={() => setGlobalSettingsOpen(true)}
+        syncing={isSyncing}
+        offline={isOffline}
+        syncDot={syncDotClass}
+        syncLabel={
+          isOffline
+            ? "Offline: open Sync Console"
+            : isSyncing
+            ? "Syncing with Google Drive"
+            : isConnected
+            ? "Google Drive connected: sync now"
+            : "Sign in with Google to enable sync"
+        }
+      />
       <header className="atlas-bar">
         <div className="atlas-bar-left">
           {mode === "knowledge" && (
@@ -527,7 +547,7 @@ export function AtlasShell() {
 
           <button
             type="button"
-            className="atlas-action-btn atlas-icon-only"
+            className="atlas-action-btn atlas-icon-only atlas-hide-mobile"
             onClick={() => setPaletteOpen(true)}
             title="Unified Search & Bridge (Ctrl/Cmd+Shift+K)"
             aria-label="Unified Search and Bridge"
@@ -537,7 +557,7 @@ export function AtlasShell() {
 
           <button
             type="button"
-            className="atlas-action-btn atlas-icon-only"
+            className="atlas-action-btn atlas-icon-only atlas-hide-mobile"
             onClick={() => setFocusActivityOpen(true)}
             title="Focus Activity"
             aria-label="Focus Activity"

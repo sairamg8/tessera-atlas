@@ -35,6 +35,7 @@ import { CanvasPresentationOverlay } from "./canvas/CanvasPresentationOverlay";
 import { CanvasSelectionBar } from "./canvas/CanvasSelectionBar";
 import { CanvasStaticNodeBodies } from "./canvas/CanvasStaticNodeBodies";
 import type { CanvasTool } from "./canvas/CanvasToolDock";
+import { useFitNoteWhiteboard } from "./canvas/useFitNoteWhiteboard";
 import { useCanvasKeyboard } from "./canvas/useCanvasKeyboard";
 import { useCanvasMediaAndSpawners } from "./canvas/useCanvasMediaAndSpawners";
 import { useCanvasPointerInteractions } from "./canvas/useCanvasPointerInteractions";
@@ -256,6 +257,8 @@ export function InfiniteCanvas() {
     });
     return () => window.cancelAnimationFrame(raf);
   }, [isMobileViewer, activeCanvasBoardId, canvasNodes, fitNodesInView]);
+
+  useFitNoteWhiteboard(activeCanvasBoardId, canvasBoards, canvasNodes, fitNodesInView);
 
   const zoomAtPoint = useCallback(
     (nextZoomRaw: number, clientX?: number, clientY?: number) => {

@@ -107,6 +107,7 @@ export function CommandPalette({ open, onClose, onOpenSync, onOpenSettings }: Co
           setMode("canvas");
         },
       },
+      { id: "cmd-board", label: "Open Status Board", sub: "View · Backlog / In progress / Done", run: () => setMode("board") },
       { id: "cmd-graph", label: "Switch to Knowledge Graph", sub: "View", run: () => setMode("graph") },
       ...workspaces
         .filter((w) => w.id !== activeWorkspaceId)

@@ -25,7 +25,7 @@ class AppErrorBoundary extends Component<
           style={{
             padding: 24,
             fontFamily: "system-ui, sans-serif",
-            background: "#f6f8fc",
+            background: "#f3f1ec",
             color: "#1f2937",
             minHeight: "100dvh"
           }}

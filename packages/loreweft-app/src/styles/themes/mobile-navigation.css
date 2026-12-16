@@ -177,8 +177,9 @@
     background: var(--bg-surface-hover);
     transform: scale(0.95);
   }
-  .lore-title-input {
-    font-size: 1.55em;
+  /* Outranks the coarse-pointer 16px input floor (iOS zoom guard). */
+  .lore-title-input:not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
+    font-size: 2em;
   }
 }
 

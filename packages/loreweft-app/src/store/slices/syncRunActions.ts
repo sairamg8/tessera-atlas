@@ -4,7 +4,7 @@ import { isDesktopRuntime } from "../../lib/nativeVault.ts";
 import { persistActiveWorkspaceSnapshot, scheduleDiskNoteSave, scheduleWorkspaceMetaSave } from "../vaultPersistence.ts";
 import { getWorkspaceGen } from "../vaultPersistence.ts";
 import type { VaultGet, VaultSet, VaultStore } from "../vaultTypes.ts";
-import { executeRemoveSyncPassphrase } from "./syncBackup.ts";
+import { executeRemoveSyncPassphrase } from "./syncPassphraseRemoval.ts";
 import { canAutoSync, cancelAutoPushTimer, lastRemoteModifiedByWs, lastSyncCheckByWs, runDriveOpWithRefresh, runSerializedSync, scheduleAutoPush } from "./syncHelpers.ts";
 import { executePullFromGoogleDrive } from "./syncPull.ts";
 import { executePushToGoogleDrive } from "./syncPush.ts";

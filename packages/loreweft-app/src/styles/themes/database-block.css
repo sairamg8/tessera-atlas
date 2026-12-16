@@ -1,0 +1,246 @@
+/* ============================================================================
+   Database block (AFFiNE-style) — shell, toolbar, menus, option chips, table.
+   Kanban lives in database-kanban.css. Selectors are prefixed with
+   `.affine-prosemirror .lw-db` where they must beat the editor's own table
+   and input rules (editor-prosemirror.css, the coarse-pointer 16px floor).
+   ============================================================================ */
+
+.lw-db-node {
+  margin: 18px 0;
+  font-family: var(--font-ui, Inter, system-ui, sans-serif);
+  font-size: 14px;
+  line-height: 1.4;
+  white-space: normal;
+}
+.lw-db-node.is-selected .lw-db { box-shadow: 0 0 0 2px var(--accent-soft); border-radius: 12px; }
+.lw-db-broken { padding: 12px 14px; border: 1px dashed var(--border-strong); border-radius: 10px; color: var(--text-muted); }
+
+.lw-db { display: flex; flex-direction: column; gap: 8px; }
+
+/* ---- head: title, view tabs, tools ---- */
+.lw-db-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.affine-prosemirror .lw-db .lw-db-title {
+  flex: 0 1 260px;
+  min-width: 120px;
+  border: none;
+  background: transparent;
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 650;
+  color: var(--text-primary);
+  padding: 4px 6px;
+  border-radius: 8px;
+}
+.lw-db-title:hover, .lw-db-title:focus { background: var(--surface-hover); outline: none; }
+.lw-db-views { display: flex; gap: 2px; }
+.lw-db-views button,
+.lw-db-btn,
+.lw-db-icon,
+.lw-db-menu-item,
+.lw-db-new-row,
+.lw-db-lane-add,
+.lw-db-th-btn,
+.lw-db-cell-btn {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.lw-db-views button {
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 11px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.lw-db-views button.is-on { background: var(--accent-soft); color: var(--accent-primary, var(--accent)); font-weight: 600; }
+.lw-db-tools { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.lw-db-btn {
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.lw-db-btn:hover { background: var(--surface-hover); }
+.lw-db-btn.is-primary { border-color: transparent; background: var(--accent-primary, var(--accent)); color: var(--on-accent); font-weight: 600; }
+.lw-db-btn.is-primary:hover { filter: brightness(1.05); }
+.lw-db-group select { border: none; background: transparent; font: inherit; color: var(--text-primary); }
+.lw-db-icon {
+  width: 30px;
+  height: 30px;
+  display: inline-grid;
+  place-items: center;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+}
+.lw-db-icon:hover { background: var(--surface-hover); color: var(--text-primary); }
+
+.lw-db-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.lw-db-chip {
+  height: 26px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+/* ---- popovers and menus ---- */
+.lw-db-anchor { position: relative; display: inline-flex; max-width: 100%; }
+.lw-db-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  z-index: 40;
+  min-width: 220px;
+  max-height: 340px;
+  overflow-y: auto;
+  background: var(--surface-solid, var(--bg-surface));
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  box-shadow: var(--shadow-float, var(--shadow-lg));
+  padding: 6px;
+}
+.lw-db-pop.is-left { left: 0; }
+.lw-db-pop.is-right { right: 0; }
+.lw-db-menu { display: flex; flex-direction: column; gap: 1px; }
+.lw-db-menu-label { padding: 6px 8px 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }
+.lw-db-menu-sep { height: 1px; margin: 4px 2px; background: var(--border-subtle); }
+.lw-db-menu-item {
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 13px;
+  text-align: left;
+}
+.lw-db-menu-item:hover, .lw-db-menu-item.is-on { background: var(--surface-hover); }
+.lw-db-menu-item.is-danger { color: var(--danger); }
+.lw-db-check { margin-left: auto; color: var(--accent-primary, var(--accent)); }
+.lw-db-type-icon { color: var(--text-muted); flex: 0 0 auto; }
+.lw-db-form { gap: 6px; min-width: 240px; }
+.affine-prosemirror .lw-db .lw-db-form select,
+.affine-prosemirror .lw-db .lw-db-input {
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+  box-sizing: border-box;
+  width: 100%;
+}
+
+/* ---- option chips: one hue per colour, mixed into the theme ---- */
+.lw-db-opt {
+  --hue: #8a877f;
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--hue) 18%, var(--bg-surface));
+  color: color-mix(in srgb, var(--hue) 70%, var(--text-primary));
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lw-db-opt[data-color="red"] { --hue: #d9534a; }
+.lw-db-opt[data-color="orange"] { --hue: #d97706; }
+.lw-db-opt[data-color="yellow"] { --hue: #b88a00; }
+.lw-db-opt[data-color="green"] { --hue: #2f8a5b; }
+.lw-db-opt[data-color="teal"] { --hue: #138a8a; }
+.lw-db-opt[data-color="blue"] { --hue: #2f6db5; }
+.lw-db-opt[data-color="purple"] { --hue: #7c5cb5; }
+.lw-db-opt[data-color="pink"] { --hue: #c2417a; }
+
+/* ---- table ---- */
+.lw-db-table-wrap {
+  position: relative;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  overflow-x: auto;
+  background: var(--bg-surface);
+  -webkit-overflow-scrolling: touch;
+}
+.affine-prosemirror .lw-db .lw-db-table {
+  display: table;
+  width: 100%;
+  min-width: max-content;
+  margin: 0;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 14px;
+}
+.affine-prosemirror .lw-db .lw-db-table th,
+.affine-prosemirror .lw-db .lw-db-table td {
+  min-width: 0;
+  padding: 0 10px;
+  height: 40px;
+  border: none;
+  border-bottom: 1px solid var(--border-subtle);
+  border-right: 1px solid var(--border-subtle);
+  background: transparent;
+  font-weight: 400;
+  text-align: left;
+  vertical-align: middle;
+}
+.affine-prosemirror .lw-db .lw-db-table thead th { height: 36px; color: var(--text-muted); font-size: 13px; font-weight: 500; }
+.affine-prosemirror .lw-db .lw-db-table th.is-title { min-width: 200px; font-weight: 500; }
+.affine-prosemirror .lw-db .lw-db-table th.is-title,
+.affine-prosemirror .lw-db .lw-db-table tfoot td:first-child { position: sticky; left: 0; z-index: 1; background: var(--bg-surface); }
+.affine-prosemirror .lw-db .lw-db-table th:last-child,
+.affine-prosemirror .lw-db .lw-db-table td:last-child { border-right: none; }
+.affine-prosemirror .lw-db .lw-db-table tfoot td { border-bottom: none; height: 36px; }
+.affine-prosemirror .lw-db .lw-db-table td.is-select,
+.affine-prosemirror .lw-db .lw-db-table td.is-multi { min-width: 130px; }
+.affine-prosemirror .lw-db .lw-db-table td.is-date { min-width: 140px; }
+.affine-prosemirror .lw-db .lw-db-table td.is-progress { min-width: 140px; }
+.affine-prosemirror .lw-db .lw-db-table td.is-text,
+.affine-prosemirror .lw-db .lw-db-table td.is-url { min-width: 160px; }
+.affine-prosemirror .lw-db .lw-db-table tbody tr:hover > * { background: var(--surface-hover); }
+.lw-db-add-col { width: 40px; }
+.lw-db-row-actions { width: 40px; }
+.lw-db-row-actions .lw-db-icon { opacity: 0; }
+tr:hover .lw-db-row-actions .lw-db-icon, .lw-db-row-actions .lw-db-icon:focus-visible { opacity: 1; }
+.lw-db-th-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 4px;
+  margin-left: -4px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font-weight: inherit;
+  white-space: nowrap;
+}
+.lw-db-th-btn:hover:not(:disabled) { background: var(--surface-hover); }
+.lw-db-th-btn:disabled { cursor: default; }
+

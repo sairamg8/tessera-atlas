@@ -8,6 +8,8 @@ import {
   type AndroidPermissionSnapshot,
 } from "./settings/AndroidBubblePermissionsSection";
 import { FactoryResetSection } from "./settings/FactoryResetSection";
+import { NewNoteModeSetting } from "./settings/NewNoteModeSetting";
+import { CodeLineNumbersSetting } from "./settings/CodeLineNumbersSetting";
 
 const BUBBLE_ENABLED_STORAGE_KEY = "tessera_floating_bubble_enabled_v1";
 const TABLE_FOCUS_ACTIVITY_KEY = "tessera_show_table_focus_activity_v1";
@@ -82,7 +84,7 @@ export function GlobalSettingsModal({
   const isAndroidRuntime = isAndroidTauriRuntime();
   const [bubbleEnabled, setBubbleEnabled] = useState<boolean>(() => readBubbleEnabled());
   const [showTableFocusActivity, setShowTableFocusActivity] = useState<boolean>(() =>
-    readBoolStorage(TABLE_FOCUS_ACTIVITY_KEY, true)
+    readBoolStorage(TABLE_FOCUS_ACTIVITY_KEY, false)
   );
   const [autoCarryTodos, setAutoCarryTodos] = useState<boolean>(() =>
     readBoolStorage(AUTO_CARRY_TODOS_KEY, true)
@@ -140,7 +142,7 @@ export function GlobalSettingsModal({
 
   useEffect(() => {
     if (!open) return;
-    setShowTableFocusActivity(readBoolStorage(TABLE_FOCUS_ACTIVITY_KEY, true));
+    setShowTableFocusActivity(readBoolStorage(TABLE_FOCUS_ACTIVITY_KEY, false));
     setAutoCarryTodos(readBoolStorage(AUTO_CARRY_TODOS_KEY, true));
     if (!isAndroidRuntime) return;
     refreshAndroidPerms();
@@ -324,6 +326,9 @@ export function GlobalSettingsModal({
             })}
           </div>
         </section>
+
+        <NewNoteModeSetting />
+        <CodeLineNumbersSetting />
 
         <section className="lw-sync-card">
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>

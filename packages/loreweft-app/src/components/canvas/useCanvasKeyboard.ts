@@ -1,47 +1,12 @@
-import { useEffect, type Dispatch, type MutableRefObject, type RefObject, type SetStateAction } from "react";
+import { useEffect } from "react";
 import { hasOpenLoreweftOrAtlasOverlay, isForeignOrHiddenPaneTarget } from "../../lib/paneShortcutGuards";
-import type { CanvasNode, ConnectorRouting, ShapeKind } from "../../types/vault";
+import type { ConnectorRouting, ShapeKind } from "../../types/vault";
 import { findFreeCanvasSpot } from "./canvasGeometry";
-import type { CanvasTool } from "./CanvasToolDock";
+import { handleZoomShortcut, isTypingTarget } from "./canvasKeyboardHelpers";
+import type { UseCanvasKeyboardArgs } from "./canvasKeyboardTypes";
 
 const SHAPE_CYCLE: ShapeKind[] = ["rect", "roundedRect", "ellipse", "diamond", "triangle"];
 const ROUTING_CYCLE: ConnectorRouting[] = ["curve", "elbowed", "straight"];
-
-interface UseCanvasKeyboardArgs {
-  isPaneActive: boolean;
-  isMobileViewer: boolean;
-  viewportRef: RefObject<HTMLDivElement | null>;
-  userInteractedBoardRef: MutableRefObject<boolean>;
-  tool: CanvasTool;
-  zoom: number;
-  canvasNodes: CanvasNode[];
-  selectedNodeIds: string[];
-  selectedNodes: CanvasNode[];
-  selectedEdgeId: string | null;
-  selectedSet: Set<string>;
-  presentSlideIdx: number | null;
-  frames: CanvasNode[];
-  undoCanvas: () => void;
-  redoCanvas: () => void;
-  duplicateCanvasNodes: (ids: string[]) => string[];
-  updateCanvasNodes: (fn: (nodes: CanvasNode[]) => CanvasNode[], pushHistory?: boolean, commit?: boolean) => void;
-  deleteCanvasSelection: (nodeIds: string[], edgeIds?: string[]) => void;
-  addStickyNode: (pos?: { x: number; y: number }) => string;
-  zoomAtPoint: (nextZoomRaw: number, clientX?: number, clientY?: number) => void;
-  fitNodesInView: (targetNodes: CanvasNode[], pad?: number) => boolean;
-  spawnConnectedNode: (source: CanvasNode, dir: "right" | "bottom" | "left" | "top") => void;
-  viewportCenterWorld: () => { x: number; y: number };
-  ensureSpotVisible: (x: number, y: number, w: number, h: number) => void;
-  setSpacePanning: Dispatch<SetStateAction<boolean>>;
-  setEditingNodeId: Dispatch<SetStateAction<string | null>>;
-  setPresentSlideIdx: Dispatch<SetStateAction<number | null>>;
-  setSelectedNodeIds: Dispatch<SetStateAction<string[]>>;
-  setSelectedEdgeId: Dispatch<SetStateAction<string | null>>;
-  setConnectFromId: Dispatch<SetStateAction<string | null>>;
-  setTool: Dispatch<SetStateAction<CanvasTool>>;
-  setShapeKind: Dispatch<SetStateAction<ShapeKind>>;
-  setConnectorRouting: Dispatch<SetStateAction<ConnectorRouting>>;
-}
 
 export function useCanvasKeyboard({
   isPaneActive,
@@ -96,12 +61,6 @@ export function useCanvasKeyboard({
       return;
     }
 
-    const isTypingTarget = (el: EventTarget | null) => {
-      if (!(el instanceof HTMLElement)) return false;
-      const tag = el.tagName;
-      return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
-    };
-
     const onKeyDown = (e: KeyboardEvent) => {
       if (
         isForeignOrHiddenPaneTarget(
@@ -148,34 +107,9 @@ export function useCanvasKeyboard({
       const mod = e.metaKey || e.ctrlKey;
       const k = e.key.toLowerCase();
 
-      if (mod && (e.key === "=" || e.key === "+")) {
-        e.preventDefault();
-        userInteractedBoardRef.current = true;
-        zoomAtPoint(zoom + 0.15);
-        return;
-      }
-      if (mod && e.key === "-") {
-        e.preventDefault();
-        userInteractedBoardRef.current = true;
-        zoomAtPoint(zoom - 0.15);
-        return;
-      }
-      if (e.altKey && e.key === "0") {
-        e.preventDefault();
-        userInteractedBoardRef.current = true;
-        zoomAtPoint(1);
-        return;
-      }
-      if (e.altKey && e.key === "1") {
-        e.preventDefault();
-        userInteractedBoardRef.current = true;
-        fitNodesInView(canvasNodes);
-        return;
-      }
-      if (e.altKey && e.key === "2" && selectedNodes.length > 0) {
-        e.preventDefault();
-        userInteractedBoardRef.current = true;
-        fitNodesInView(selectedNodes);
+      if (
+        handleZoomShortcut(e, mod, { zoom, canvasNodes, selectedNodes, userInteractedBoardRef, zoomAtPoint, fitNodesInView })
+      ) {
         return;
       }
 

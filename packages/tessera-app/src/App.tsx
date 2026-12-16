@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { atlasBus } from "@atlas/shared";
+import { useAtlasNavigation } from "./hooks/useAtlasNavigation";
 import { createBlankSnapshot, enterOvertime, rollOverOverdueItems, toLocalIsoDate, type Attachment, type TaskStatus, type TesseraItem, type VitalityState } from "@tessera/core";
 import { consumePendingAndroidFocusActions } from "./services/nativeBridge";
 import { replayPendingNativeFocusActions } from "./hooks/nativeFocusReconcile";
@@ -298,6 +299,8 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
     activeView: prefs.view,
     onReturnToTodos: () => setPrefs((p) => ({ ...p, view: "tasks", tasksMode: "todos" }))
   });
+
+  useAtlasNavigation(prefs, setPrefs);
 
   useEffect(() => {
     return atlasBus.on("open-command-palette", (detail) => {

@@ -117,7 +117,7 @@ button, input, select, textarea {
   align-items: center;
   gap: 2px;
   padding: 3px;
-  border-radius: 9px;
+  border-radius: 8px;
   background: var(--bg-app);
   border: 1px solid var(--border-subtle);
 }

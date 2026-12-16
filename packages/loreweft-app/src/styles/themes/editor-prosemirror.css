@@ -44,6 +44,30 @@
   margin-bottom: 0.25em;
 }
 
+/* H4-H6: keep stepping down without dropping below body size, so they still
+   read as headings; H6 is muted instead of smaller (AFFiNE parity item 3a). */
+.affine-prosemirror h4 {
+  font-size: 1.04em;
+  font-weight: 600;
+  margin-top: 1em;
+  margin-bottom: 0.2em;
+}
+
+.affine-prosemirror h5 {
+  font-size: 1em;
+  font-weight: 600;
+  margin-top: 0.9em;
+  margin-bottom: 0.2em;
+}
+
+.affine-prosemirror h6 {
+  font-size: 1em;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-top: 0.9em;
+  margin-bottom: 0.2em;
+}
+
 .affine-prosemirror ul,
 .affine-prosemirror ol {
   padding-left: 1.5em;
@@ -135,7 +159,7 @@
   background: var(--accent-soft);
   color: var(--text-primary);
   padding: 1px 4px;
-  border-radius: 4px;
+  border-radius: 6px;
 }
 
 .affine-prosemirror table {

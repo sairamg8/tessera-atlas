@@ -1,0 +1,94 @@
+/* Text colour (AFFiNE parity item 3b). Notes store a palette NAME
+   (`<span data-text-color="red">`); the hue comes from here, so it follows the
+   theme. Light hues sit near 4.5:1 on the off-white page; Dusk ("obsidian")
+   uses lighter tints of the same hues for the graphite ground. */
+:root,
+[data-atlas-theme="light"] {
+  --tc-gray: #6f6c66;
+  --tc-red: #c0392f;
+  --tc-orange: #b85c00;
+  --tc-yellow: #8f6b00;
+  --tc-green: #2a7a50;
+  --tc-blue: #2f68b0;
+  --tc-purple: #7a4fbf;
+  --tc-pink: #b8407a;
+}
+
+[data-atlas-theme="obsidian"] {
+  --tc-gray: #a3a19b;
+  --tc-red: #f08a80;
+  --tc-orange: #f0a560;
+  --tc-yellow: #e6c55a;
+  --tc-green: #74c79a;
+  --tc-blue: #84b2f0;
+  --tc-purple: #b9a0f0;
+  --tc-pink: #f096c0;
+}
+
+[data-text-color="gray"] { color: var(--tc-gray); }
+[data-text-color="red"] { color: var(--tc-red); }
+[data-text-color="orange"] { color: var(--tc-orange); }
+[data-text-color="yellow"] { color: var(--tc-yellow); }
+[data-text-color="green"] { color: var(--tc-green); }
+[data-text-color="blue"] { color: var(--tc-blue); }
+[data-text-color="purple"] { color: var(--tc-purple); }
+[data-text-color="pink"] { color: var(--tc-pink); }
+
+/* Colour menu (BubbleToolbar): one row of "A" swatches for text, one row of
+   highlight dots for the background. */
+.lw-color-menu {
+  position: absolute;
+  top: 34px;
+  right: 0;
+  /* Absolutely placed inside the 28px toolbar button wrapper: without this it
+     shrinks to that width and every swatch wraps onto its own line. */
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+}
+
+.lw-color-menu__label {
+  font-size: var(--text-micro);
+  color: var(--text-muted);
+  letter-spacing: 0.02em;
+}
+
+.lw-color-menu__row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  max-width: 300px;
+}
+
+.lw-color-swatch {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  font-weight: 650;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.lw-color-swatch.is-active {
+  border-color: var(--accent, var(--border-strong));
+  box-shadow: 0 0 0 1px var(--accent, var(--border-strong));
+}
+
+.lw-color-swatch--dot {
+  border-radius: 50%;
+  border-color: var(--border-strong);
+}
+
+@media (max-width: 720px) {
+  .lw-color-swatch { width: 32px; height: 32px; }
+}

@@ -121,7 +121,7 @@
   }
   .mobile-table-list { gap: 8px; }
   .mobile-group-header { font-size: var(--text-meta); padding: 7px 4px 0; }
-  .mobile-note-card { padding: 10px 12px 10px 4px; gap: 6px; border-radius: 14px; }
+  .mobile-note-card { padding: 10px 12px 10px 4px; gap: 6px; border-radius: 12px; }
   .mobile-status-check { min-width: 44px; min-height: 44px; padding: 0; }
   .mobile-note-title { font-size: var(--text-body); line-height: 1.35; }
   .mobile-note-excerpt { font-size: var(--fs-secondary); line-height: 1.45; }

@@ -1,6 +1,10 @@
 import type { JSONContent } from "@tiptap/react";
+import { isTextColor } from "./textColors.ts";
+import { detailsToMarkdown } from "./markdownDetailsBlocks.ts";
 import { getAttachmentKind } from "./assetResolver.ts";
 import { escapeAttr } from "./markdownHtmlHelpers.ts";
+import { databaseToMarkdown } from "./databaseMarkdown.ts";
+import type { DbModel } from "./databaseModel.ts";
 
 /**
  * Serializes TipTap ProseMirror JSON back into clean, portable Markdown.
@@ -56,6 +60,8 @@ function serializeInline(nodes?: JSONContent[], inTableCell = false): string {
           text = color
             ? `<mark data-color="${escapeAttr(color)}">${text}</mark>`
             : `==${text}==`;
+        } else if (m.type === "textColor" && isTextColor(m.attrs?.color)) {
+          text = `<span data-text-color="${m.attrs.color}">${text}</span>`;
         } else if (m.type === "link" && m.attrs?.href) text = `[${text}](${m.attrs.href})`;
       }
       return text;
@@ -177,6 +183,25 @@ function serializeBlock(node: JSONContent, depth: number, orderedDepth = 0): str
     }
     case "horizontalRule":
       return "---";
+    case "details": {
+      // Toggle block (item 3c): <details>/<summary> HTML around ordinary Markdown.
+      const [summary, content] = node.content ?? [];
+      const summaryText = (summary?.content ?? []).map((c) => c.text ?? "").join("");
+      const body = (content?.content ?? [])
+        .map((c) => serializeBlock(c, 0, 0))
+        .filter(Boolean)
+        .join("\n\n");
+      const md = detailsToMarkdown(Boolean(node.attrs?.open), summaryText, body);
+      return indent ? md.split("\n").map((l) => (l ? indent + l : l)).join("\n") : md;
+    }
+    case "databaseBlock": {
+      try {
+        const model = JSON.parse(String(node.attrs?.model ?? "")) as DbModel;
+        return model && Array.isArray(model.columns) ? databaseToMarkdown(model) : "";
+      } catch {
+        return "";
+      }
+    }
     case "table": {
       const rows = node.content ?? [];
       if (rows.length === 0) return "";

@@ -12,7 +12,7 @@
 }
 .river-intel-card {
   padding: 14px 16px;
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--surface-card);
   border: 1px solid var(--border-subtle);
   box-shadow: var(--shadow-card);
@@ -163,7 +163,7 @@
   min-width: 0;
   min-height: 0;
   aspect-ratio: 1 / 1;
-  border-radius: 3px;
+  border-radius: 6px;
   background: var(--surface-2);
   border: 1px solid var(--border-subtle);
 }

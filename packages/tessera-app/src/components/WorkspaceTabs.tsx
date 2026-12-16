@@ -254,7 +254,7 @@ export function WorkspaceTabs({
         }
       >
         <Layers size={12} />
-        <span className="wip-label-full">{singleWipMode ? "1 Active WIP (Auto-Hold)" : "Multi-WIP"}</span>
+        <span className="wip-label-full">{singleWipMode ? "Single WIP" : "Multi-WIP"}</span>
         <span className="wip-label-short">{singleWipMode ? "1 WIP" : "Multi"}</span>
       </button>
     </div>

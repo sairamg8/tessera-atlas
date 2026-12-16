@@ -90,7 +90,7 @@
 }
 
 .app-root.is-android-ui .mobile-quick-add {
-  border-radius: 14px;
+  border-radius: 12px;
   padding: 4px 10px;
   min-height: 40px;
   gap: 8px;
@@ -171,7 +171,7 @@
 .app-root.is-android-ui .zen-section-toggle {
   min-height: 48px;
   padding: 10px 14px;
-  border-radius: 14px;
+  border-radius: 12px;
   font-size: var(--text-meta);
 }
 

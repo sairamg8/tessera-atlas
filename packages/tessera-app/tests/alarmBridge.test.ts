@@ -360,7 +360,7 @@ test("Item 11: focus overlay gate, permission recheck, break race guard, and neu
   const repoRoot = path.resolve(import.meta.dirname, "../../..");
   const read = (rel: string) => fs.readFileSync(path.join(repoRoot, rel), "utf8");
 
-  const focusActions = read("packages/tessera-app/src/hooks/useFocusActions.ts");
+  const focusActions = read("packages/tessera-app/src/hooks/androidFocusPermissions.ts");
   assert.ok(focusActions.includes("if (!isAndroidFloatingBubbleEnabled()) return;"));
 
   const breakTimer = read("packages/tessera-app/src/hooks/useBreakTimer.ts");

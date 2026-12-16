@@ -119,10 +119,10 @@ test("Phase 0/1: unified theme sync polarity and cross-module loop guards", () =
   assert.equal(parseThemeSyncDetail("obsidian"), null);
 
   const atlasShellSrc = fs.readFileSync(path.join(REPO_ROOT, "apps/web/src/AtlasShell.tsx"), "utf8");
-  const tesseraPersistSrc = fs.readFileSync(
-    path.join(REPO_ROOT, "packages/tessera-app/src/hooks/useAppPersistence.ts"),
-    "utf8"
-  );
+  // The theme-sync logic spans the persistence hook (emits) and the external-signals hook (loop guard).
+  const tesseraPersistSrc = ["useAppPersistence.ts", "useAppExternalSignals.ts"]
+    .map((f) => fs.readFileSync(path.join(REPO_ROOT, "packages/tessera-app/src/hooks", f), "utf8"))
+    .join("\n");
   const loreweftAppSrc = fs.readFileSync(
     path.join(REPO_ROOT, "packages/loreweft-app/src/App.tsx"),
     "utf8"

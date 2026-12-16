@@ -9,9 +9,13 @@ import {
   preprocessEmptyTaskItems,
   preprocessHighlights,
 } from "./markdownHtmlHelpers.ts";
+import { extractDatabaseBlocks, restoreDatabaseBlocks } from "./markdownDatabaseBlocks.ts";
+import { extractDetailsBlocks, restoreDetailsBlocks } from "./markdownDetailsBlocks.ts";
 
+// Inline HTML a note may carry. Text colour spans only with a palette name
+// (TextColorMark.TEXT_COLORS); anything else is escaped and shown as text.
 const SAFE_INLINE_HTML_RE =
-  /^(?:<mark(?:\s+data-color="[^"]*")?>|<\/mark>|<u>|<\/u>|<br\s*\/?>)$/i;
+  /^(?:<mark(?:\s+data-color="[^"]*")?>|<\/mark>|<u>|<\/u>|<br\s*\/?>|<span data-text-color="(?:gray|red|orange|yellow|green|blue|purple|pink)">|<\/span>)$/i;
 
 function isSafeLinkHref(href: string | null | undefined): boolean {
   if (!href) return false;
@@ -42,9 +46,11 @@ function isSafeLinkHref(href: string | null | undefined): boolean {
  * and standalone attachment links `[label](Assets/file.pdf)`).
  */
 export function markdownToEditorHtml(markdown: string): string {
-  const normalized = preprocessEmptyTaskItems(
-    preprocessHighlights(markdown.replace(/\r\n/g, "\n"))
-  );
+  // Toggles first: their bodies are converted by a recursive call, so nested
+  // toggles, database blocks and fences inside them go through this same path.
+  const detailsExtract = extractDetailsBlocks(markdown.replace(/\r\n/g, "\n"), markdownToEditorHtml);
+  const dbExtract = extractDatabaseBlocks(detailsExtract.markdown);
+  const normalized = preprocessEmptyTaskItems(preprocessHighlights(dbExtract.markdown));
   const lines = normalized.split("\n");
   const processed: string[] = [];
   const injectedBlocks = new Map<string, string>();
@@ -198,11 +204,17 @@ export function markdownToEditorHtml(markdown: string): string {
     renderer: safeRenderer,
   }) as string;
 
+  // marked ends every code block with "\n" before </code>; the editor keeps it
+  // as text and the serializer adds its own, so each save grew a blank line.
+  html = html.replace(/\n<\/code><\/pre>/g, "</code></pre>");
+
   for (const [token, blockHtml] of injectedBlocks.entries()) {
     html = html.replace(new RegExp(`<p>\\s*${token}\\s*</p>|${token}`, "g"), blockHtml);
   }
 
   html = html.replace(new RegExp(` ?${EMPTY_TASK_SENTINEL}`, "g"), "");
+  html = restoreDatabaseBlocks(html, dbExtract.blocks);
+  html = restoreDetailsBlocks(html, detailsExtract.blocks);
 
   return convertGfmTaskListsDom(html);
 }

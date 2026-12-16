@@ -49,6 +49,7 @@ export function TodosQuickAdd({
     activeWorkspaceId === ALL_WORKSPACES_ID ? defaultWorkspaceId : activeWorkspaceId
   );
   const [dateError, setDateError] = useState<string | null>(null);
+  const [focusWithin, setFocusWithin] = useState(false);
   const lastSubmitRef = useRef<{ text: string; at: number } | null>(null);
 
   useEffect(() => {
@@ -152,7 +153,13 @@ export function TodosQuickAdd({
   };
 
   return (
-    <div className="todos-quick-bar">
+    <div
+      className="todos-quick-bar"
+      onFocus={() => setFocusWithin(true)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocusWithin(false);
+      }}
+    >
       <div className="todos-quick-row">
         <Plus size={16} className="todos-quick-plus" aria-hidden="true" />
         <input
@@ -178,6 +185,8 @@ export function TodosQuickAdd({
         )}
       </div>
 
+      {/* Priority/date chips only appear while adding: keeps the idle screen quiet. */}
+      {(focusWithin || title.trim().length > 0 || dateError) && (
       <div className="todos-quick-meta">
         <div className="todos-prio-pills" role="group" aria-label="Task Priority">
           {PRIORITY_FOLDERS.map((p) => (
@@ -239,6 +248,7 @@ export function TodosQuickAdd({
           </select>
         )}
       </div>
+      )}
 
       {dateError && (
         <div className="todos-date-error" role="alert">

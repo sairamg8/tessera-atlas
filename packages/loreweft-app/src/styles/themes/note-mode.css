@@ -1,0 +1,76 @@
+/* ============================================================================
+   Page | Whiteboard switch (one note, two views) and the banner shown over a
+   note's whiteboard. Segmented control; the active side is a raised card.
+   ============================================================================ */
+
+.lw-mode-switch {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  flex: 0 0 auto;
+}
+.lw-mode-switch button {
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.lw-mode-switch button:hover { color: var(--text-primary); }
+.lw-mode-switch button.is-on {
+  background: var(--surface-card, var(--bg-surface));
+  color: var(--text-primary);
+  font-weight: 600;
+  box-shadow: var(--shadow-sm);
+}
+.lw-mode-switch button:focus-visible { outline: 2px solid var(--accent-primary, var(--accent)); outline-offset: 1px; }
+
+/* In the crowded properties row show icons only below desktop widths. */
+@media (max-width: 900px) {
+  .lw-mode-switch.is-compact .lw-mode-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .lw-mode-switch.is-compact button { padding: 0 9px; }
+}
+@media (max-width: 900px) and (pointer: coarse) {
+  .lw-mode-switch.is-compact button { height: 36px; min-width: 40px; justify-content: center; }
+}
+
+.lw-wb-banner {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  max-width: calc(100% - 24px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 6px 5px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: var(--surface-solid, var(--bg-surface));
+  box-shadow: var(--shadow-md);
+  box-sizing: border-box;
+}
+.lw-wb-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+@media (max-width: 640px) {
+  .lw-wb-banner { top: auto; bottom: 96px; }
+}

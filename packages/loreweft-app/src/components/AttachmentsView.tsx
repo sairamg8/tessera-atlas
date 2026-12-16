@@ -373,8 +373,8 @@ export function AttachmentsView() {
       {/* Header */}
       <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
         <div>
-          <h2 style={{ margin: 0, fontSize: "var(--text-headline)", fontWeight: 700, letterSpacing: "-0.02em" }}>
-            Global Files &amp; Attachments
+          <h2 style={{ margin: 0, fontSize: "var(--text-headline)", fontFamily: "var(--font-display)", fontWeight: 650, letterSpacing: "-0.015em" }}>
+            Files
           </h2>
           <div style={{ fontSize: "var(--fs-secondary)", color: "var(--text-muted)", marginTop: 3 }}>
             {activeWs?.name}: {attachments.length} Knowledge · {actionFiles.length} Action ·{" "}

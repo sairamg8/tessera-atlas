@@ -181,7 +181,8 @@ test("themes.css enforces >=28px fine targets, >=44px mobile/coarse 3-dots targe
 test("Sidebar rows disable draggable on touch/coarse, mark 3-dots with lw-note-more, and guard Canvas shortcuts on empty vaults", () => {
   const folderTree = readSrc("components/sidebar/SidebarFolderTree.tsx");
   const pinnedSection = readSrc("components/sidebar/SidebarPinnedSection.tsx");
-  const sidebar = readSrc("components/Sidebar.tsx");
+  const sidebar = readSrc("components/sidebar/SidebarFavorites.tsx");
+  const sidebarActions = readSrc("components/sidebar/useSidebarMobileActions.ts");
   const palette = readSrc("components/CommandPalette.tsx");
 
   assert.match(folderTree, /draggable=\{!touchDragDisabled\}/);
@@ -190,7 +191,7 @@ test("Sidebar rows disable draggable on touch/coarse, mark 3-dots with lw-note-m
   assert.match(pinnedSection, /className="lw-note-more"/);
   assert.match(sidebar, /className="lw-note-more"/);
 
-  assert.match(sidebar, /createCanvasBoard\("Main Canvas"\)/);
+  assert.match(sidebarActions, /createCanvasBoard\("Main Canvas"\)/);
   assert.match(palette, /createCanvasBoard\("Main Canvas"\)/);
 });
 
@@ -198,7 +199,8 @@ test("App.tsx does not lock tablets/shortcuts out of empty Canvas and protects i
   const app = readSrc("App.tsx");
 
   assert.doesNotMatch(app, /!hasMobileCanvasBoards && activeMode === "canvas"\)\s*\{\s*setMode\("page"\)/);
-  assert.match(app, /t\.id !== "canvas" \|\| hasMobileCanvasBoards \|\| activeMode === "canvas"/);
+  // User 2026-12-16: the Canvas tab always shows on mobile, even with no boards yet.
+  assert.match(app, /MOBILE_TABS\.map\(\(t\) => \{/);
   assert.match(app, /lw-note-actions,\s*\.lw-folder-actions,\s*\.lw-note-more,\s*\.lw-folder-more/);
   assert.match(app, /Math\.abs\(dx\)\s*<\s*24\s*\|\|\s*Math\.abs\(dx\)\s*<=\s*Math\.abs\(dy\)\s*\*\s*1\.5/);
   assert.match(app, /pointercancel/);

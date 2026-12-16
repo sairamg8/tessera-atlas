@@ -7,6 +7,11 @@ import Placeholder from "@tiptap/extension-placeholder";
 import TaskList from "@tiptap/extension-task-list";
 import TaskItem from "@tiptap/extension-task-item";
 import Highlight from "@tiptap/extension-highlight";
+import { TextColorMark } from "./editor/blocks/TextColorMark";
+import { CodeBlockWithBar } from "./editor/blocks/CodeBlockView";
+import { CodeHighlight } from "./editor/blocks/codeHighlight";
+import { useCodeLineNumbersClass } from "./editor/blocks/useCodeLineNumbersClass";
+import { Details, DetailsContent, DetailsSummary } from "@tiptap/extension-details";
 import { Table } from "@tiptap/extension-table";
 import TableRow from "@tiptap/extension-table-row";
 import TableCell from "@tiptap/extension-table-cell";
@@ -31,6 +36,7 @@ import { EditorHeaderBar } from "./editor/EditorHeaderBar";
 import { EditorPropertiesPanel } from "./editor/EditorPropertiesPanel";
 import { serializeSliceToPlainText } from "./editor/clipboardSerializer";
 import { MediaAttachment } from "./editor/MediaAttachmentExtension";
+import { DatabaseBlock } from "./editor/database/DatabaseBlockExtension";
 import { MobileEditorBar } from "./editor/MobileEditorBar";
 import { SlashMenu } from "./editor/SlashMenu";
 import { TaskBadgeDecorator } from "./editor/TaskBadgeExtension";
@@ -172,19 +178,27 @@ export function PageEditor() {
       StarterKit.configure({
         heading: { levels: [1, 2, 3, 4, 5, 6] },
         link: { openOnClick: false },
+        codeBlock: false,
       }),
+      CodeBlockWithBar,
+      CodeHighlight,
       Placeholder.configure({
         placeholder: "Start writing here… Type '/' for commands or '[[' to link a note.",
       }),
       TaskList,
       TaskItem.configure({ nested: true }),
       Highlight.configure({ multicolor: true }),
+      TextColorMark,
+      Details.configure({ persist: true, HTMLAttributes: { class: "lw-details" } }),
+      DetailsSummary,
+      DetailsContent,
       Table.configure({ resizable: true }),
       TableRow,
       TableHeader,
       TableCell,
       Callout,
       MediaAttachment,
+      DatabaseBlock,
       TaskBadgeDecorator,
       WikilinkDecorator,
     ],
@@ -343,6 +357,7 @@ export function PageEditor() {
       }
     },
   });
+  useCodeLineNumbersClass(editor);
 
   const {
     fileInputRef,

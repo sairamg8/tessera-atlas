@@ -1,164 +1,18 @@
 import {
-  ATLAS_ACTION_BLOB_PREFIX,
   ATLAS_ACTION_SYNC_FILENAME,
   GOOGLE_DRIVE_FILES_API,
   GOOGLE_DRIVE_UPLOAD_API,
-  buildAppDataDriveNameQuery,
   buildDriveMultipartBody,
-  buildParentedDriveNameQuery,
   createDriveAuthedFetch,
-  ensureAtlasDriveFolderId,
-  type DriveFetch
 } from "@atlas/shared";
-import { createInitialSnapshot, isSnapshotEquivalent, mergeSnapshots3Way, sanitizeSnapshot } from "@tessera/core";
-import type { ConflictPolicy, PersistedSyncState, SyncConflict, SyncDirectionStats, TesseraSnapshot } from "@tessera/core";
-import { idbGetBlob, idbSaveBlob } from "./idbStore.ts";
+import { isSnapshotEquivalent, sanitizeSnapshot } from "@tessera/core";
+import type { ConflictPolicy, PersistedSyncState, SyncDirectionStats, TesseraSnapshot } from "@tessera/core";
+import { syncActionBlobs } from "./driveSyncBlobs.ts";
+import { locateRemoteSyncFile } from "./driveSyncLocate.ts";
+import { selectMergeResult } from "./driveSyncMerge.ts";
+import { retryConflict, type DriveSyncProgressEvent, type DriveSyncResult } from "./driveSyncTypes.ts";
 
-export interface DriveSyncProgressEvent {
-  level?: "info" | "item" | "success" | "warn" | "error";
-  phase: string;
-  currentItem?: string | null;
-  message?: string;
-  detail?: string;
-  processed?: number;
-  total?: number;
-}
-
-export interface DriveSyncResult {
-  status: "synced" | "conflicts" | "retry_conflict" | "local_preview";
-  merged: TesseraSnapshot;
-  remoteSnapshot: TesseraSnapshot | null;
-  remoteFileId: string | null;
-  remoteRevId: string | null;
-  conflicts: SyncConflict[];
-  stats: SyncDirectionStats;
-  uploaded: boolean;
-}
-
-async function syncActionBlobs(
-  authedFetch: DriveFetch,
-  snapshot: TesseraSnapshot,
-  useAppData: boolean,
-  folderId: string | null,
-  onProgress?: (ev: DriveSyncProgressEvent) => void
-): Promise<void> {
-  if (typeof indexedDB === "undefined") return;
-  const blobHashes = new Set<string>();
-  for (const item of snapshot.items) {
-    if (item.deletedAt) continue;
-    for (const att of item.attachments ?? []) {
-      if (att.blobHash && typeof att.blobHash === "string") {
-        blobHashes.add(att.blobHash);
-      }
-    }
-  }
-  if (blobHashes.size === 0) return;
-
-  const hashes = Array.from(blobHashes);
-  for (let i = 0; i < hashes.length; i++) {
-    const hash = hashes[i];
-    if (!hash) continue;
-    const shortHash = hash.slice(0, 8);
-    const fileName = `${ATLAS_ACTION_BLOB_PREFIX}${hash}.json`;
-    onProgress?.({
-      phase: "Syncing Action attachments",
-      currentItem: `Blob ${shortHash}`,
-      processed: i + 1,
-      total: hashes.length
-    });
-    const query = useAppData || !folderId
-      ? buildAppDataDriveNameQuery(fileName)
-      : buildParentedDriveNameQuery(fileName, folderId);
-    const spaces = useAppData ? "appDataFolder" : "drive";
-
-    const listRes = await authedFetch(
-      `${GOOGLE_DRIVE_FILES_API}?spaces=${spaces}&q=${encodeURIComponent(query)}&fields=files(id)`
-    );
-    if (!listRes.ok) {
-      onProgress?.({
-        level: "warn",
-        phase: "Syncing Action attachments",
-        currentItem: `Blob ${shortHash}`,
-        message: `Attachment probe skipped for blob ${shortHash} (HTTP ${listRes.status})`
-      });
-      continue;
-    }
-    const listData = (await listRes.json()) as { files?: Array<{ id: string }> };
-    const existingBlobId = listData.files?.[0]?.id ?? null;
-    const localDataUrl = await idbGetBlob(hash);
-
-    if (localDataUrl && !existingBlobId) {
-      const metadata = useAppData || !folderId
-        ? { name: fileName, parents: ["appDataFolder"] }
-        : { name: fileName, parents: [folderId] };
-      const { contentTypeHeader, body } = buildDriveMultipartBody(
-        metadata,
-        JSON.stringify({ hash, dataUrl: localDataUrl }),
-        { boundaryPrefix: "tessera_blob" }
-      );
-      const upBlobRes = await authedFetch(
-        `${GOOGLE_DRIVE_UPLOAD_API}?uploadType=multipart&fields=id`,
-        {
-          method: "POST",
-          headers: { "Content-Type": contentTypeHeader },
-          body
-        }
-      );
-      if (upBlobRes.ok) {
-        onProgress?.({
-          level: "item",
-          phase: "Syncing Action attachments",
-          currentItem: `Blob ${shortHash}`,
-          message: `↑ Uploaded Action attachment blob ${shortHash}`
-        });
-      } else {
-        onProgress?.({
-          level: "error",
-          phase: "Syncing Action attachments",
-          currentItem: `Blob ${shortHash}`,
-          message: `Failed uploading Action attachment blob ${shortHash} (HTTP ${upBlobRes.status})`
-        });
-      }
-    } else if (!localDataUrl && existingBlobId) {
-      const dlRes = await authedFetch(`${GOOGLE_DRIVE_FILES_API}/${existingBlobId}?alt=media`);
-      if (!dlRes.ok) {
-        onProgress?.({
-          level: "error",
-          phase: "Syncing Action attachments",
-          currentItem: `Blob ${shortHash}`,
-          message: `Failed downloading Action attachment blob ${shortHash} (HTTP ${dlRes.status})`
-        });
-        continue;
-      }
-      const parsed = (await dlRes.json().catch(() => null)) as { dataUrl?: unknown } | null;
-      if (parsed && typeof parsed.dataUrl === "string" && parsed.dataUrl) {
-        await idbSaveBlob(hash, parsed.dataUrl);
-        onProgress?.({
-          level: "item",
-          phase: "Syncing Action attachments",
-          currentItem: `Blob ${shortHash}`,
-          message: `↓ Downloaded Action attachment blob ${shortHash}`
-        });
-      }
-    }
-  }
-}
-
-function isUneditedSeedOrBlankSnapshot(local: TesseraSnapshot): boolean {
-  const hasRealContent =
-    local.items.length > 0 ||
-    local.sessions.length > 0 ||
-    local.workspaces.filter((w) => !w.deletedAt).length > 1 ||
-    (local.clusters ?? []).some((c) => !c.deletedAt) ||
-    (local.whiteboards ?? []).some((wb) => !wb.deletedAt && Boolean(wb.sceneJson && wb.sceneJson !== "{}" && wb.sceneJson !== "[]"));
-  if (!hasRealContent) return true;
-  const seedEpoch = createInitialSnapshot().updatedAt;
-  return (
-    local.updatedAt === seedEpoch &&
-    local.items.every((it) => it.updatedAt <= seedEpoch) &&
-    local.sessions.every((s) => s.updatedAt <= seedEpoch)
-  );
-}
+export type { DriveSyncProgressEvent, DriveSyncResult } from "./driveSyncTypes.ts";
 
 /**
  * Optimistic-concurrency 3-way Drive sync inside `"Tessera Atlas Sync"` (`drive.file` primary with `appDataFolder` fallback):
@@ -203,59 +57,7 @@ export async function syncWithGoogleDrive(params: {
     message: `Checking remote Action file (${ATLAS_ACTION_SYNC_FILENAME})`
   });
 
-  const listAppDataActionFiles = () => {
-    const appDataQuery = buildAppDataDriveNameQuery(ATLAS_ACTION_SYNC_FILENAME);
-    return authedFetch(
-      `${GOOGLE_DRIVE_FILES_API}?spaces=appDataFolder&q=${encodeURIComponent(appDataQuery)}&fields=files(id,name,headRevisionId,modifiedTime)`
-    );
-  };
-
-  let useAppData = false;
-  let folderId: string | null = null;
-  let listRes: Response;
-  try {
-    const ensuredId = await ensureAtlasDriveFolderId(authedFetch);
-    if (ensuredId) {
-      folderId = ensuredId;
-      const parentedQuery = buildParentedDriveNameQuery(ATLAS_ACTION_SYNC_FILENAME, ensuredId);
-      listRes = await authedFetch(
-        `${GOOGLE_DRIVE_FILES_API}?spaces=drive&q=${encodeURIComponent(parentedQuery)}&orderBy=modifiedTime%20desc&fields=files(id,name,headRevisionId,modifiedTime)`
-      );
-    } else {
-      useAppData = true;
-      folderId = null;
-      listRes = await listAppDataActionFiles();
-    }
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    if (!msg.includes("(403)")) {
-      throw err;
-    }
-    useAppData = true;
-    folderId = null;
-    listRes = await listAppDataActionFiles();
-  }
-
-  if (listRes.status === 403 && !useAppData) {
-    useAppData = true;
-    folderId = null;
-    listRes = await listAppDataActionFiles();
-  }
-  if (!listRes.ok) throw new Error(`Drive list failed (${listRes.status})`);
-
-  let listData = (await listRes.json()) as {
-    files?: Array<{ id: string; headRevisionId?: string; modifiedTime?: string }>;
-  };
-  if (!useAppData && !listData.files?.length) {
-    const appDataRes = await listAppDataActionFiles();
-    // Android Device Flow uses `drive.file` without `drive.appdata`; 403 on legacy probe is expected.
-    if (appDataRes.ok) {
-      const appData = (await appDataRes.json()) as typeof listData;
-      if (appData.files?.length) { useAppData = true; folderId = null; listData = appData; }
-    } else if (appDataRes.status !== 403) {
-      throw new Error(`Drive appDataFolder list failed (${appDataRes.status})`);
-    }
-  }
+  const { useAppData, folderId, listData } = await locateRemoteSyncFile(authedFetch);
 
   const fileMeta = listData.files?.[0];
   const existingFileId = fileMeta?.id ?? null;
@@ -268,30 +70,12 @@ export async function syncWithGoogleDrive(params: {
       `${GOOGLE_DRIVE_FILES_API}/${existingFileId}?fields=id,headRevisionId,modifiedTime,trashed`
     );
     if (metaRes.status === 404) {
-      return {
-        status: "retry_conflict",
-        merged: local,
-        remoteSnapshot: null,
-        remoteFileId: null,
-        remoteRevId: null,
-        conflicts: [],
-        stats: zeroStats,
-        uploaded: false
-      };
+      return retryConflict(local, null, zeroStats);
     }
     if (!metaRes.ok) throw new Error(`Drive metadata read failed (${metaRes.status})`);
     const m = (await metaRes.json()) as { headRevisionId?: string; modifiedTime?: string; trashed?: boolean };
     if (m.trashed) {
-      return {
-        status: "retry_conflict",
-        merged: local,
-        remoteSnapshot: null,
-        remoteFileId: null,
-        remoteRevId: null,
-        conflicts: [],
-        stats: zeroStats,
-        uploaded: false
-      };
+      return retryConflict(local, null, zeroStats);
     }
     remoteRevId = m.headRevisionId ?? m.modifiedTime ?? remoteRevId;
 
@@ -316,16 +100,7 @@ export async function syncWithGoogleDrive(params: {
 
     const dlRes = await authedFetch(`${GOOGLE_DRIVE_FILES_API}/${existingFileId}?alt=media`);
     if (dlRes.status === 404) {
-      return {
-        status: "retry_conflict",
-        merged: local,
-        remoteSnapshot: null,
-        remoteFileId: null,
-        remoteRevId: null,
-        conflicts: [],
-        stats: zeroStats,
-        uploaded: false
-      };
+      return retryConflict(local, null, zeroStats);
     }
     if (!dlRes.ok) throw new Error(`Drive download failed (${dlRes.status})`);
     etag = dlRes.headers.get("etag");
@@ -344,28 +119,7 @@ export async function syncWithGoogleDrive(params: {
     });
   }
 
-  const isUneditedFreshInstall =
-    Boolean(remoteSnapshot) &&
-    syncState.localSeq === 0 &&
-    !syncState.baseSnapshot &&
-    isUneditedSeedOrBlankSnapshot(local);
-  const { merged, conflicts, stats } = isUneditedFreshInstall && remoteSnapshot
-    ? {
-        merged: remoteSnapshot,
-        conflicts: [] as SyncConflict[],
-        stats: {
-          cloudToLocal: remoteSnapshot.items.filter((it) => !it.deletedAt).length,
-          localToCloud: 0,
-          autoResolved: 0
-        }
-      }
-    : remoteSnapshot
-      ? mergeSnapshots3Way(syncState.baseSnapshot, local, remoteSnapshot, policy)
-      : {
-          merged: local,
-          conflicts: [] as SyncConflict[],
-          stats: { cloudToLocal: 0, localToCloud: local.items.length, autoResolved: 0 }
-        };
+  const { merged, conflicts, stats } = selectMergeResult(local, remoteSnapshot, syncState, policy);
 
   // Never push over remote if user-prompted unresolved conflicts exist
   if (conflicts.length > 0) {
@@ -416,30 +170,12 @@ export async function syncWithGoogleDrive(params: {
       `${GOOGLE_DRIVE_FILES_API}/${existingFileId}?fields=id,headRevisionId,modifiedTime,trashed`
     );
     if (checkRes.status === 404) {
-      return {
-        status: "retry_conflict",
-        merged,
-        remoteSnapshot,
-        remoteFileId: null,
-        remoteRevId: null,
-        conflicts: [],
-        stats,
-        uploaded: false
-      };
+      return retryConflict(merged, remoteSnapshot, stats);
     }
     if (!checkRes.ok) throw new Error(`Drive revision check failed (${checkRes.status})`);
     const liveMeta = (await checkRes.json()) as { headRevisionId?: string; modifiedTime?: string; trashed?: boolean };
     if (liveMeta.trashed) {
-      return {
-        status: "retry_conflict",
-        merged,
-        remoteSnapshot,
-        remoteFileId: null,
-        remoteRevId: null,
-        conflicts: [],
-        stats,
-        uploaded: false
-      };
+      return retryConflict(merged, remoteSnapshot, stats);
     }
     const liveRev = liveMeta.headRevisionId ?? liveMeta.modifiedTime ?? null;
     if (!liveRev) throw new Error("Drive revision check returned no revision identifier");

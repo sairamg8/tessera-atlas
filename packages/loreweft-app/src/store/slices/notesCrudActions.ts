@@ -3,6 +3,8 @@ import { expandFolderAncestors, nextPostResetTimestamp, normalizeFolderPath, uid
 import { recordDirtyNote } from "../dirtyNoteJournal.ts";
 import { persistActiveWorkspaceSnapshot, scheduleDiskNoteSave } from "../vaultPersistence.ts";
 import type { VaultGet, VaultSet, VaultStore } from "../vaultTypes.ts";
+import { leaveTrashedNoteWhiteboard, syncNoteWhiteboardName } from "./noteWhiteboardLifecycle.ts";
+import { autoStatusForBodyChange } from "../../lib/noteTaskProgress.ts";
 
 export function createNotesCrudActions(
   set: VaultSet,
@@ -55,6 +57,8 @@ export function createNotesCrudActions(
       scheduleDiskNoteSave(get().diskVaultPath, note, { workspaceId: wsId, immediate: true });
       persistActiveWorkspaceSnapshot(get(), true);
       get().markDirty();
+      // "New note opens as: Whiteboard" (Settings) opens the fresh note on its own board.
+      if (switchToNew && get().newNoteMode === "whiteboard") get().openNoteWhiteboard(id);
       return id;
     },
 
@@ -63,16 +67,23 @@ export function createNotesCrudActions(
       if (normalizedPatch.folder !== undefined) {
         normalizedPatch.folder = normalizeFolderPath(normalizedPatch.folder) || "Inbox";
       }
-      const immediate =
+      let immediate =
         Boolean(opts?.immediate) ||
         Object.keys(normalizedPatch).some((k) => k !== "body" && k !== "title");
       let updated: VaultNote | null = null;
       set((s) => ({
         notes: s.notes.map((n) => {
           if (n.id === id) {
+            // Status follows the checkboxes unless this patch sets it by hand.
+            const autoStatus =
+              normalizedPatch.body !== undefined && normalizedPatch.status === undefined
+                ? autoStatusForBodyChange(n.body, normalizedPatch.body, n.status)
+                : null;
+            if (autoStatus) immediate = true;
             updated = {
               ...n,
               ...normalizedPatch,
+              ...(autoStatus ? { status: autoStatus } : {}),
               updatedAt: nextPostResetTimestamp(s.resetAt, (n.updatedAt ?? 0) + 1),
             };
             return updated;
@@ -96,6 +107,7 @@ export function createNotesCrudActions(
       const current = get().notes.find((n) => n.id === id);
       if (!current) return;
       const nextTitle = nextTitleRaw.trim();
+      syncNoteWhiteboardName(get, id, nextTitle);
       const oldTitle = current.title.trim();
       if (nextTitle === oldTitle) {
         if (current.title !== nextTitle) {
@@ -231,6 +243,7 @@ export function createNotesCrudActions(
       }
       persistActiveWorkspaceSnapshot(get(), true);
       get().markDirty();
+      leaveTrashedNoteWhiteboard(get, id);
     },
 
     toggleFavoriteNote: (id) => {

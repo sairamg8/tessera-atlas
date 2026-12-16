@@ -7,7 +7,6 @@ import {
   AlignStartHorizontal,
   AlignStartVertical,
   AlignVerticalSpaceAround,
-  ArrowLeftRight,
   ArrowUpToLine,
   ArrowDownToLine,
   Copy,
@@ -22,11 +21,10 @@ import {
 import type {
   CanvasEdge,
   CanvasNode,
-  ConnectorMarker,
-  ConnectorRouting,
   ShapeKind,
 } from "../../types/vault";
 import type { AlignMode } from "./canvasGeometry";
+import { CanvasEdgeBar } from "./CanvasEdgeBar";
 import { CANVAS_PALETTE } from "./CanvasToolDock";
 
 function tintColor(val: string, pct: number, hexAlpha: string): string {
@@ -55,7 +53,6 @@ interface CanvasSelectionBarProps {
   onDeleteEdge: (edgeId: string) => void;
 }
 
-const MARKERS: ConnectorMarker[] = ["none", "arrow", "triangle", "circle", "diamond"];
 const SHAPES: ShapeKind[] = ["rect", "roundedRect", "ellipse", "diamond", "triangle"];
 
 export function CanvasSelectionBar({
@@ -80,106 +77,13 @@ export function CanvasSelectionBar({
 
   if (selectedEdge && selectedNodes.length === 0) {
     return (
-      <div
-        className="canvas-toolbar canvas-selection-bar"
-        style={{
-          position: "absolute",
-          top: barTop,
-          left: "50%",
-          transform: "translateX(-50%)",
-          zIndex: 28,
-          display: "flex",
-          alignItems: "center",
-          flexWrap: "wrap",
-          gap: 6,
-          maxWidth: "calc(100vw - 32px)",
-          padding: "6px 10px",
-          borderRadius: 11,
-          background: "var(--bg-elevated)",
-          border: "1px solid var(--border-subtle)",
-          boxShadow: "var(--shadow-lg)",
-          fontSize: "var(--text-meta)",
-        }}
-      >
-        {(["curve", "elbowed", "straight"] as ConnectorRouting[]).map((r) => (
-          <button
-            key={r}
-            className={`icon-btn bordered ${(selectedEdge.routing ?? "curve") === r ? "active" : ""}`}
-            style={{ height: 26, fontSize: "var(--text-micro)", textTransform: "capitalize" }}
-            onClick={() => onPatchEdge(selectedEdge.id, { routing: r })}
-          >
-            {r}
-          </button>
-        ))}
-
-        <select
-          value={selectedEdge.endMarker ?? "arrow"}
-          onChange={(e) =>
-            onPatchEdge(selectedEdge.id, { endMarker: e.target.value as ConnectorMarker })
-          }
-          title="End Arrow Style"
-          style={{
-            height: 26,
-            borderRadius: 6,
-            border: "1px solid var(--border-subtle)",
-            background: "var(--bg-surface)",
-            fontSize: "var(--text-micro)",
-            padding: "0 6px",
-          }}
-        >
-          {MARKERS.map((m) => (
-            <option key={m} value={m}>
-              End: {m}
-            </option>
-          ))}
-        </select>
-
-        <button
-          className="icon-btn"
-          onClick={() => onFlipEdge(selectedEdge.id)}
-          title="Flip Connector Direction"
-        >
-          <ArrowLeftRight size={13} />
-        </button>
-
-        <button
-          className={`icon-btn bordered ${selectedEdge.strokeStyle === "dashed" ? "active" : ""}`}
-          style={{ height: 26, fontSize: "var(--text-micro)" }}
-          onClick={() =>
-            onPatchEdge(selectedEdge.id, {
-              strokeStyle: selectedEdge.strokeStyle === "dashed" ? "solid" : "dashed",
-            })
-          }
-        >
-          Dash
-        </button>
-
-        <input
-          type="text"
-          value={selectedEdge.label ?? ""}
-          onChange={(e) => onPatchEdge(selectedEdge.id, { label: e.target.value })}
-          placeholder="Edge label…"
-          style={{
-            width: 110,
-            height: 26,
-            padding: "0 7px",
-            borderRadius: 6,
-            border: "1px solid var(--border-subtle)",
-            background: "var(--bg-surface)",
-            fontSize: "var(--text-meta)",
-            outline: "none",
-          }}
-        />
-
-        <button
-          className="icon-btn"
-          onClick={() => onDeleteEdge(selectedEdge.id)}
-          title="Delete Connector"
-          style={{ color: "var(--status-warn)" }}
-        >
-          <Trash2 size={14} />
-        </button>
-      </div>
+      <CanvasEdgeBar
+        edge={selectedEdge}
+        top={barTop}
+        onPatchEdge={onPatchEdge}
+        onFlipEdge={onFlipEdge}
+        onDeleteEdge={onDeleteEdge}
+      />
     );
   }
 

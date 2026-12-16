@@ -7,6 +7,7 @@ import type {
   ConnectorMarker,
   ConnectorRouting,
   NoteCheckpoint,
+  NoteMode,
   NoteStatus,
   SavedCollection,
   SyncState,
@@ -72,6 +73,10 @@ export interface VaultStore {
   activeMode: WorkspaceMode;
   theme: ThemeMode;
   typography: TypographySettings;
+  /** Whether new notes open as a page or as a whiteboard. */
+  newNoteMode: NoteMode;
+  /** Editor setting: line numbers in code blocks (display only, not stored in notes). */
+  codeLineNumbers: boolean;
   sidebarOpen: boolean;
   inspectorOpen: boolean;
   activeTagFilter: string | null;
@@ -165,6 +170,11 @@ export interface VaultStore {
     opts?: { routing?: ConnectorRouting; startMarker?: ConnectorMarker; endMarker?: ConnectorMarker }
   ) => string | null;
   createCanvasBoard: (name: string) => string;
+  openNoteWhiteboard: (noteId: string) => void;
+  openNotePage: (noteId: string) => void;
+  toggleNoteMode: () => void;
+  setNewNoteMode: (mode: NoteMode) => void;
+  setCodeLineNumbers: (on: boolean) => void;
   switchCanvasBoard: (boardId: string) => void;
   renameCanvasBoard: (boardId: string, name: string) => void;
   deleteCanvasBoard: (boardId: string) => void;

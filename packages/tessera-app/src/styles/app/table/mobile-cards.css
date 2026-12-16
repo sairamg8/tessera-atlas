@@ -22,7 +22,7 @@
 }
 
 .table-card {
-  border-radius: 14px;
+  border-radius: 12px;
   border: 1px solid var(--border-subtle);
   background: var(--surface-card);
   box-shadow: var(--shadow-card);
@@ -51,7 +51,7 @@
 }
 .mobile-swipe-slot {
   position: relative;
-  border-radius: 14px;
+  border-radius: 12px;
   overflow: hidden;
 }
 .mobile-swipe-complete-bg {
@@ -125,7 +125,7 @@
   gap: 8px;
   padding: 4px 10px;
   min-height: 44px;
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--surface-card);
   border: 1px solid var(--border-subtle);
 }
@@ -182,7 +182,7 @@
 }
 
 .mobile-note-card {
-  border-radius: 14px;
+  border-radius: 12px;
   border: 1px solid var(--border-subtle);
   background: var(--surface-card);
   padding: 11px 12px 11px 4px;

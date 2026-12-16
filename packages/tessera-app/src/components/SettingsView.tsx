@@ -78,6 +78,14 @@ export function SettingsView({
   const cardStyle = SETTINGS_CARD_STYLE;
   const rowStyle = SETTINGS_ROW_STYLE;
 
+  const [section, setSection] = useState<"focus" | "media" | "layout" | "backup">("focus");
+  const sections: Array<{ id: typeof section; label: string }> = [
+    { id: "focus", label: "Focus & Alerts" },
+    { id: "media", label: "Media" },
+    { id: "layout", label: "Layout" },
+    { id: "backup", label: "Backup" }
+  ];
+
   return (
     <div className="scroll-view settings-scroll-host">
       <section className="settings-view">
@@ -88,8 +96,25 @@ export function SettingsView({
         <p style={{ margin: "4px 0 0", fontSize: "var(--fs-secondary)", color: "var(--text-secondary)" }}>
           Configure FlexPomo tones, Android permissions, workflow layout, and local JSON backups.
         </p>
+        <div className="tasks-sub-tabs" role="tablist" aria-label="Settings sections" style={{ marginTop: 12 }}>
+          {sections.map((sec) => (
+            <button
+              key={sec.id}
+              type="button"
+              role="tab"
+              aria-selected={section === sec.id}
+              className={`tasks-sub-tab ${section === sec.id ? "active" : ""}`}
+              onClick={() => setSection(sec.id)}
+            >
+              <span>{sec.label}</span>
+            </button>
+          ))}
+        </div>
       </div>
 
+      {section === "focus" && (
+      <>
+      {android && (
       <AndroidPermissionSettings
         android={android}
         overlayGranted={overlayGranted}
@@ -98,6 +123,7 @@ export function SettingsView({
         batteryExemptGranted={batteryExemptGranted}
         refreshAndroidPermissions={refreshAndroidPermissions}
       />
+      )}
 
       <FocusToneSettings
         toneSettings={toneSettings}
@@ -107,15 +133,20 @@ export function SettingsView({
         onToggleAmbient={onToggleAmbient}
         onShowToast={onShowToast}
       />
+      </>
+      )}
 
+      {section === "media" && (
       <MediaStorageSettings
         android={android}
         prefs={prefs}
         onUpdatePrefs={onUpdatePrefs}
         onShowToast={onShowToast}
       />
+      )}
 
       {/* Action Workflow & Layout */}
+      {section === "layout" && (
       <div style={cardStyle}>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <Layers size={17} color="var(--accent-primary)" />
@@ -267,7 +298,10 @@ export function SettingsView({
         </div>
       </div>
 
+      )}
+
       {/* Action Local JSON Backup */}
+      {section === "backup" && (
       <div style={cardStyle}>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <Database size={17} color="var(--accent-primary)" />
@@ -292,6 +326,7 @@ export function SettingsView({
           </label>
         </div>
       </div>
+      )}
       </section>
     </div>
   );

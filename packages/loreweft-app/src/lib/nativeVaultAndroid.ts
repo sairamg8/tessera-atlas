@@ -46,9 +46,9 @@ export function syncAndroidSystemBarTheme(theme: "light" | "warm-light" | "dark"
   if (!bridge?.setSystemBarTheme) return;
   const isLight = theme === "light" || theme === "warm-light";
   const bgMap: Record<typeof theme, string> = {
-    light: "#FAF9F7",
+    light: "#F3F1EC",
     "warm-light": "#F6EFE4",
-    dark: "#141517",
+    dark: "#1F2023",
     "comfort-dark": "#1B1816",
   };
   bridge.setSystemBarTheme(isLight, bgMap[theme]);

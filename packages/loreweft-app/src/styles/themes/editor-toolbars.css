@@ -18,7 +18,7 @@
   align-items: center;
   justify-content: center;
   border: none;
-  border-radius: 5px;
+  border-radius: 6px;
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
@@ -61,7 +61,7 @@
 .affine-menu-icon {
   width: 28px;
   height: 28px;
-  border-radius: 7px;
+  border-radius: 6px;
   border: 1px solid var(--border-subtle);
   background: var(--bg-surface);
   display: inline-flex;
@@ -107,4 +107,36 @@
 .affine-bubble-btn.active {
   background: var(--accent-soft);
   color: var(--accent);
+}
+
+/* Note status chip (header row): "● In progress · 3/6 done" with a thin bar. */
+.note-status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill, 999px);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  font-size: var(--text-meta);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.note-status-chip:hover { background: var(--bg-surface-hover); color: var(--text-primary); }
+.note-status-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.note-status-progress { color: var(--text-muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+.note-status-bar {
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--border-subtle);
+  overflow: hidden;
+}
+.note-status-bar > span { display: block; height: 100%; border-radius: inherit; transition: width 200ms var(--motion-default-effects); }
+@media (max-width: 760px) {
+  .note-status-chip { min-height: 36px; }
+  .note-status-bar { display: none; }
 }

@@ -9,7 +9,7 @@ export function syncAndroidSystemBarTheme(theme: "warm" | "obsidian"): void {
   const compat = getLoreweftAndroidCompat();
   if (compat?.setSystemBarTheme) {
     try {
-      compat.setSystemBarTheme(theme === "warm", theme === "warm" ? "#f6f8fc" : "#0a0d14");
+      compat.setSystemBarTheme(theme === "warm", theme === "warm" ? "#f3f1ec" : "#1f2023");
     } catch {
       // Ignore Android bridge errors
     }

@@ -1,16 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  Check,
-  ChevronDown,
-  ExternalLink,
-  FolderOpen,
-  Globe,
-  HardDrive,
-  Pin,
-  Plus,
-  Settings,
-  Trash2,
-} from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { registerLoreweftBackHandler } from "../lib/backStack";
 import { isAndroidTauriRuntime, isDesktopRuntime } from "../lib/nativeVault";
 import { useLoreweftPaneActive } from "../lib/paneActiveContext";
@@ -22,6 +11,7 @@ import {
 import type { WorkspaceRecord, WorkspaceStorageKind } from "../types/vault";
 import { WorkspaceDeleteModal } from "./workspace/WorkspaceDeleteModal";
 import { WorkspaceFormModal } from "./workspace/WorkspaceFormModal";
+import { WorkspaceMenu } from "./workspace/WorkspaceMenu";
 
 interface WorkspaceSwitcherProps {
   onSwitched?: () => void;
@@ -241,234 +231,36 @@ export function WorkspaceSwitcher({ onSwitched }: WorkspaceSwitcherProps) {
       </button>
 
       {open && (
-        <div
-          style={{
-            position: "absolute",
-            top: "calc(100% + 6px)",
-            left: 0,
-            width: "min(276px, calc(100vw - 24px))",
-            zIndex: 90,
-            borderRadius: 12,
-            border: "1px solid var(--border-subtle)",
-            background: "var(--bg-elevated)",
-            boxShadow: "var(--shadow-lg)",
-            padding: 8,
-            display: "grid",
-            gap: 6,
+        <WorkspaceMenu
+          workspaces={workspaces}
+          activeWorkspaceId={activeWorkspaceId}
+          activeWs={activeWs}
+          desktop={desktop}
+          androidNative={androidNative}
+          onSelect={async (ws) => {
+            setOpen(false);
+            if (ws.id !== activeWorkspaceId) {
+              await switchWorkspace(ws.id);
+              onSwitched?.();
+            }
           }}
-        >
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              padding: "2px 6px 4px",
-              fontSize: "var(--text-micro)",
-              fontWeight: 600,
-              textTransform: "uppercase",
-              letterSpacing: "0.05em",
-              color: "var(--text-muted)",
-            }}
-          >
-            <span>Workspaces ({workspaces.length})</span>
-            <button
-              type="button"
-              onClick={openSettingsModal}
-              title="Active Workspace Settings"
-              style={{
-                background: "none",
-                border: "none",
-                color: "var(--text-secondary)",
-                cursor: "pointer",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 4,
-                fontSize: "var(--text-micro)",
-                textTransform: "none",
-              }}
-            >
-              <Settings size={11} /> Settings
-            </button>
-          </div>
-
-          <div style={{ maxHeight: 220, overflowY: "auto", display: "grid", gap: 3 }}>
-            {workspaces.map((ws) => {
-              const active = ws.id === activeWorkspaceId;
-              return (
-                <div
-                  key={ws.id}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 6,
-                    padding: "6px 7px",
-                    borderRadius: 8,
-                    background: active ? "var(--accent-soft)" : "transparent",
-                    border: `1px solid ${active ? "var(--accent)" : "transparent"}`,
-                  }}
-                >
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      setOpen(false);
-                      if (!active) {
-                        await switchWorkspace(ws.id);
-                        onSwitched?.();
-                      }
-                    }}
-                    style={{
-                      flex: 1,
-                      minWidth: 0,
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 8,
-                      background: "none",
-                      border: "none",
-                      padding: 0,
-                      cursor: "pointer",
-                      textAlign: "left",
-                    }}
-                  >
-                    <span
-                      style={{
-                        width: 22,
-                        height: 22,
-                        borderRadius: 6,
-                        background: `${ws.accentColor}26`,
-                        display: "inline-flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        fontSize: "var(--text-meta)",
-                        flexShrink: 0,
-                      }}
-                    >
-                      {ws.icon}
-                    </span>
-                    <div style={{ minWidth: 0, flex: 1 }}>
-                      <div
-                        style={{
-                          fontSize: "var(--fs-secondary)",
-                          fontWeight: active ? 600 : 500,
-                          color: "var(--text-primary)",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap",
-                        }}
-                      >
-                        {ws.name}
-                      </div>
-                      <div
-                        style={{
-                          fontSize: "var(--text-micro)",
-                          color: "var(--text-muted)",
-                          display: "flex",
-                          alignItems: "center",
-                          gap: 4,
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap",
-                        }}
-                      >
-                        {ws.storageKind === "local-folder" ? <HardDrive size={9} /> : <Globe size={9} />}
-                        <span>
-                          {ws.path
-                            ? ws.path.split(/[\\/]/).slice(-2).join("/")
-                            : "Browser IndexedDB"}
-                        </span>
-                      </div>
-                    </div>
-                    {active && <Check size={13} style={{ color: "var(--accent)", flexShrink: 0 }} />}
-                  </button>
-
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    onClick={() => void updateWorkspaceMeta(ws.id, { pinned: !ws.pinned })}
-                    title={ws.pinned ? "Unpin workspace" : "Pin workspace"}
-                    aria-label={ws.pinned ? "Unpin workspace" : "Pin workspace"}
-                    style={{
-                      color: ws.pinned ? "var(--accent)" : "var(--text-muted)",
-                      padding: 4,
-                    }}
-                  >
-                    <Pin size={13} />
-                  </button>
-                  {workspaces.length > 1 && (
-                    <button
-                      type="button"
-                      className="icon-btn"
-                      onClick={() => {
-                        setOpen(false);
-                        setDeleteTarget(ws);
-                      }}
-                      title={
-                        ws.storageKind === "local-folder"
-                          ? "Detach folder from list"
-                          : "Delete workspace"
-                      }
-                      aria-label={
-                        ws.storageKind === "local-folder"
-                          ? `Detach ${ws.name}`
-                          : `Delete ${ws.name}`
-                      }
-                      style={{
-                        color: "var(--text-muted)",
-                        padding: 4,
-                      }}
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-
-          <div
-            style={{
-              borderTop: "1px solid var(--border-subtle)",
-              paddingTop: 6,
-              display: "grid",
-              gap: 3,
-            }}
-          >
-            <button
-              type="button"
-              className="icon-btn"
-              style={{ width: "100%", justifyContent: "flex-start", fontSize: "var(--text-meta)" }}
-              onClick={openCreateModal}
-            >
-              <Plus size={13} style={{ color: "var(--accent)" }} /> New Workspace
-            </button>
-            {desktop && !androidNative && (
-              <button
-                type="button"
-                className="icon-btn"
-                style={{ width: "100%", justifyContent: "flex-start", fontSize: "var(--text-meta)" }}
-                onClick={async () => {
-                  setOpen(false);
-                  await openLocalFolderWorkspace();
-                  onSwitched?.();
-                }}
-              >
-                <FolderOpen size={13} style={{ color: "var(--accent)" }} /> Open Local Folder / Obsidian Vault
-              </button>
-            )}
-            {desktop && !androidNative && activeWs?.path && (
-              <button
-                type="button"
-                className="icon-btn"
-                style={{ width: "100%", justifyContent: "flex-start", fontSize: "var(--text-meta)" }}
-                onClick={() => {
-                  setOpen(false);
-                  void revealActiveWorkspaceInOs();
-                }}
-              >
-                <ExternalLink size={13} /> Reveal Folder in OS
-              </button>
-            )}
-          </div>
-        </div>
+          onTogglePin={(ws) => void updateWorkspaceMeta(ws.id, { pinned: !ws.pinned })}
+          onRequestDelete={(ws) => {
+            setOpen(false);
+            setDeleteTarget(ws);
+          }}
+          onOpenSettings={openSettingsModal}
+          onOpenCreate={openCreateModal}
+          onOpenLocalFolder={async () => {
+            setOpen(false);
+            await openLocalFolderWorkspace();
+            onSwitched?.();
+          }}
+          onReveal={() => {
+            setOpen(false);
+            void revealActiveWorkspaceInOs();
+          }}
+        />
       )}
 
       {modalMode !== "none" && (

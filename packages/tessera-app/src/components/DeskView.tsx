@@ -1,49 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type {
-  ActiveFocusState,
-  ClusterZone,
-  DeskTab,
-  TesseraItem,
-  Tether,
-  TimeFilter,
-  VitalityState,
-  Workspace
-} from "@tessera/core";
-import { formatFocusDisplay } from "@tessera/core";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { TesseraItem } from "@tessera/core";
 import { DeskScopeControls } from "./DeskScopeControls";
 import { DeskWorld } from "./DeskWorld";
+import { DeskHud } from "./DeskHud";
+import type { DeskViewProps } from "./deskViewTypes";
 import { OverdueCarryoverBanner } from "./OverdueCarryoverBanner";
 import { useDeskCamera } from "../hooks/useDeskCamera";
-
-interface DeskViewProps {
-  items: TesseraItem[];
-  allItems: TesseraItem[];
-  overdueItems?: TesseraItem[];
-  onRollOverOverdue?: () => void;
-  clusters: ClusterZone[];
-  tethers: Tether[];
-  workspaces: Workspace[];
-  deskTabs: DeskTab[];
-  activeDeskTabId: string;
-  clusterFilter: string | "all";
-  activeFocus: ActiveFocusState | null;
-  selectedItemId: string | null;
-  deskTimeFilter: TimeFilter;
-  vitalityFilter: VitalityState | "all";
-  controlsHidden: boolean;
-  onSelectDeskTab: (tabId: string) => void;
-  onAddDeskTab: () => void;
-  onDeleteDeskTab: (tabId: string) => void;
-  onChangeDeskTimeFilter: (tf: TimeFilter) => void;
-  onChangeVitalityFilter: (v: VitalityState | "all") => void;
-  onSelectItem: (id: string) => void;
-  onMoveItem: (id: string, x: number, y: number) => void;
-  onCreateAtPoint: (x: number, y: number, clusterId: string | null) => void;
-  onCreateTether: (fromId: string, toId: string) => void;
-  onEditTether: (tether: Tether) => void;
-  onStartFocus: (id: string) => void;
-  onUpdateItem: (id: string, patch: Partial<TesseraItem>) => void;
-}
 
 export function DeskView({
   items,
@@ -310,29 +272,20 @@ export function DeskView({
       />
 
       {!controlsHidden && (
-        <div className="desk-hud" onPointerDown={(e) => e.stopPropagation()}>
-          <div style={{ display: "flex", gap: 4, padding: "4px 6px", borderRadius: 10, background: "var(--surface-1)", border: "1px solid var(--border-subtle)", boxShadow: "var(--shadow-float)", alignItems: "center", fontFamily: "var(--font-mono)", fontSize: "var(--text-meta)", fontVariantNumeric: "tabular-nums" }}>
-            <button
-              type="button"
-              className="pill-btn"
-              onClick={() => {
-                const rect = viewportRef.current?.getBoundingClientRect();
-                const cx = rect ? rect.width / 2 : 300;
-                const cy = rect ? rect.height / 2 : 300;
-                const x = Math.max(20, Math.min(3700, Math.round((cx - pan.x) / zoom - 134)));
-                const y = Math.max(20, Math.min(2780, Math.round((cy - pan.y) / zoom - 60)));
-                onCreateAtPoint(x, y, effectiveClusterFilter === "all" ? null : effectiveClusterFilter);
-              }}
-              title="Add Note Card on Desk"
-            >
-              + Card
-            </button>
-            <button type="button" className="pill-btn" onClick={() => zoomAt(0.86)}>−</button>
-            <span style={{ minWidth: 38, textAlign: "center" }}>{Math.round(zoom * 100)}%</span>
-            <button type="button" className="pill-btn" onClick={() => zoomAt(1.14)}>+</button>
-            <button type="button" className="pill-btn" onClick={fitAll}>Fit</button>
-          </div>
-        </div>
+        <DeskHud
+          zoom={zoom}
+          onAddCard={() => {
+            const rect = viewportRef.current?.getBoundingClientRect();
+            const cx = rect ? rect.width / 2 : 300;
+            const cy = rect ? rect.height / 2 : 300;
+            const x = Math.max(20, Math.min(3700, Math.round((cx - pan.x) / zoom - 134)));
+            const y = Math.max(20, Math.min(2780, Math.round((cy - pan.y) / zoom - 60)));
+            onCreateAtPoint(x, y, effectiveClusterFilter === "all" ? null : effectiveClusterFilter);
+          }}
+          onZoomOut={() => zoomAt(0.86)}
+          onZoomIn={() => zoomAt(1.14)}
+          onFit={fitAll}
+        />
       )}
     </div>
   );

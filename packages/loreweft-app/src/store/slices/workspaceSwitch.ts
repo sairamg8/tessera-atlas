@@ -16,7 +16,6 @@ import type { NoteCheckpoint, VaultNote, WorkspaceRecord } from "../../types/vau
 import { makeDefaultBoard, makeDefaultCollections } from "../vaultConstants.ts";
 import {
   dedupeCanvasBoards,
-  expandFolderAncestors,
   mergeAttachmentPins,
   mergeDeletedNotesMaps,
   mergeWorkspaceManifestRecord,
@@ -42,7 +41,8 @@ import {
   reconcileExtrasWithDirtyJournal,
 } from "../dirtyWorkspaceExtrasJournal.ts";
 import type { VaultGet, VaultSet, VaultStore } from "../vaultTypes.ts";
-import { canAutoSync, cancelAutoPushTimer, clearAutoPushQueued } from "./syncHelpers.ts";
+import { cancelAutoPushTimer, clearAutoPushQueued } from "./syncHelpers.ts";
+import { buildSwitchedState, scheduleSwitchSync, summarizeExtras } from "./workspaceSwitchHelpers.ts";
 
 export function createSwitchWorkspaceAction(
   set: VaultSet,
@@ -118,15 +118,7 @@ export function createSwitchWorkspaceAction(
           },
           mergedRecord.resetAt ?? null
         );
-        const boards = dedupeCanvasBoards(extrasRec.boards);
-        const activeBoard =
-          boards.find((b) => b.id === extrasRec.activeBoardId) ?? boards[0];
-        const collections = extrasRec.collections;
-        const checkpoints = extrasRec.checkpoints;
-        const recoveredExtrasCount =
-          (extrasRec.recoveredBoards ? 1 : 0) +
-          (extrasRec.recoveredCollections ? 1 : 0) +
-          (extrasRec.recoveredCheckpoints ? 1 : 0);
+        const { boards, activeBoard, collections, checkpoints, recoveredExtrasCount } = summarizeExtras(extrasRec);
         const totalPendingDeltas = effectivePendingDeltas + recoveredExtrasCount;
 
         await saveDiskWorkspaceMeta(target.path, mergedRecord).catch(() => {});
@@ -149,46 +141,25 @@ export function createSwitchWorkspaceAction(
           (rememberedId ? liveLoaded.find((n) => n.id === rememberedId) : undefined) ??
           [...liveLoaded].sort((a, b) => b.updatedAt - a.updatedAt)[0];
 
-        set((s) => ({
-          workspaces: updatedReg,
-          activeWorkspaceId: mergedRecord.id,
-          diskVaultPath: target.path,
-          notes: loadedNotes,
-          deletedNotes: mergedRecord.deletedNotes ?? {},
-          resetAt: mergedRecord.resetAt ?? null,
-          folders: expandFolderAncestors([
-            ...(snap.folders ?? []),
-            ...loadedNotes.map((n) => n.folder),
-          ]),
-          activeNoteId: firstLive?.id ?? "",
-          ...(firstLive?.id
-            ? {
-                lastActiveNoteByWorkspace: {
-                  ...(s.lastActiveNoteByWorkspace ?? {}),
-                  [mergedRecord.id]: firstLive.id,
-                },
-              }
-            : {}),
-          checkpoints,
-          attachments: attRec.attachments,
-          canvasBoards: boards,
-          activeCanvasBoardId: activeBoard.id,
-          canvasNodes: activeBoard.nodes,
-          canvasEdges: activeBoard.edges,
-          canvasHistoryPast: [],
-          canvasHistoryFuture: [],
-          savedCollections: collections,
-          activeTagFilter: null,
-          pendingNoteConflicts: [],
-          sync: {
-            ...s.sync,
-            pendingDeltas: totalPendingDeltas,
+        set((s) =>
+          buildSwitchedState(s, {
+            workspaces: updatedReg,
+            workspaceId: mergedRecord.id,
+            diskVaultPath: target.path ?? null,
+            notes: loadedNotes,
+            deletedNotes: mergedRecord.deletedNotes ?? {},
+            resetAt: mergedRecord.resetAt ?? null,
+            snapFolders: snap.folders ?? [],
+            firstLive,
+            checkpoints,
+            attachments: attRec.attachments,
+            boards,
+            activeBoard,
+            collections,
+            totalPendingDeltas,
             lastSyncedAt: mergedRecord.lastSyncedAt ?? null,
-            status: s.sync.offline ? "offline" : totalPendingDeltas > 0 ? "local" : s.sync.googleConnected ? "synced" : "local",
-            passphraseRequired: false,
-            lastError: undefined,
-          },
-        }));
+          })
+        );
 
         if (recoveredNotes.length > 0) {
           for (const rec of recoveredNotes) {
@@ -215,13 +186,7 @@ export function createSwitchWorkspaceAction(
           });
         }
 
-        if (canAutoSync(get())) {
-          setTimeout(() => {
-            if (!isSuperseded() && get().activeWorkspaceId === mergedRecord.id && canAutoSync(get())) {
-              void get().syncWithGoogleDrive("workspace-switch");
-            }
-          }, 500);
-        }
+        scheduleSwitchSync(get, mergedRecord.id, isSuperseded);
         return { ok: true, message: `Switched to workspace "${mergedRecord.name}"` };
       }
 
@@ -281,15 +246,7 @@ export function createSwitchWorkspaceAction(
         },
         mergedResetAt
       );
-      const boards = dedupeCanvasBoards(extrasRec.boards);
-      const activeBoard =
-        boards.find((b) => b.id === extrasRec.activeBoardId) ?? boards[0];
-      const collections = extrasRec.collections;
-      const checkpoints = extrasRec.checkpoints;
-      const recoveredExtrasCount =
-        (extrasRec.recoveredBoards ? 1 : 0) +
-        (extrasRec.recoveredCollections ? 1 : 0) +
-        (extrasRec.recoveredCheckpoints ? 1 : 0);
+      const { boards, activeBoard, collections, checkpoints, recoveredExtrasCount } = summarizeExtras(extrasRec);
       const totalPendingDeltas = effectivePendingDeltas + recoveredExtrasCount;
 
       const attRec = reconcileAttachmentPinsWithDirtyJournal(
@@ -305,58 +262,31 @@ export function createSwitchWorkspaceAction(
         [...liveLoaded].sort((a, b) => b.updatedAt - a.updatedAt)[0] ??
         loadedNotes[0];
 
-      set((s) => ({
-        workspaces: updatedReg.length > 0 ? updatedReg : s.workspaces,
-        activeWorkspaceId: finalRecord.id,
-        diskVaultPath: null,
-        notes: loadedNotes,
-        deletedNotes: mergedDeleted,
-        resetAt: mergedResetAt,
-        folders: expandFolderAncestors([
-          ...(snap?.folders ?? []),
-          ...loadedNotes.map((n) => n.folder),
-        ]),
-        activeNoteId: firstLive?.id ?? "",
-        ...(firstLive?.id
-          ? {
-              lastActiveNoteByWorkspace: {
-                ...(s.lastActiveNoteByWorkspace ?? {}),
-                [finalRecord.id]: firstLive.id,
-              },
-            }
-          : {}),
-        checkpoints,
-        attachments: attRec.attachments,
-        canvasBoards: boards,
-        activeCanvasBoardId: activeBoard.id,
-        canvasNodes: activeBoard.nodes,
-        canvasEdges: activeBoard.edges,
-        canvasHistoryPast: [],
-        canvasHistoryFuture: [],
-        savedCollections: collections,
-        activeTagFilter: null,
-        pendingNoteConflicts: [],
-        sync: {
-          ...s.sync,
-          pendingDeltas: totalPendingDeltas,
+      set((s) =>
+        buildSwitchedState(s, {
+          workspaces: updatedReg.length > 0 ? updatedReg : s.workspaces,
+          workspaceId: finalRecord.id,
+          diskVaultPath: null,
+          notes: loadedNotes,
+          deletedNotes: mergedDeleted,
+          resetAt: mergedResetAt,
+          snapFolders: snap?.folders ?? [],
+          firstLive,
+          checkpoints,
+          attachments: attRec.attachments,
+          boards,
+          activeBoard,
+          collections,
+          totalPendingDeltas,
           lastSyncedAt: mergedLastSyncedAt,
-          status: s.sync.offline ? "offline" : totalPendingDeltas > 0 ? "local" : s.sync.googleConnected ? "synced" : "local",
-          passphraseRequired: false,
-          lastError: undefined,
-        },
-      }));
+        })
+      );
 
       if (recoveredNotes.length > 0 || recoveredExtrasCount > 0) {
         persistActiveWorkspaceSnapshot(get(), true);
       }
 
-      if (canAutoSync(get())) {
-        setTimeout(() => {
-          if (!isSuperseded() && get().activeWorkspaceId === finalRecord.id && canAutoSync(get())) {
-            void get().syncWithGoogleDrive("workspace-switch");
-          }
-        }, 500);
-      }
+      scheduleSwitchSync(get, finalRecord.id, isSuperseded);
       return { ok: true, message: `Switched to workspace "${finalRecord.name}"` };
     } catch (err) {
       return {

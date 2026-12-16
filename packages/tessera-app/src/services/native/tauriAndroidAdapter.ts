@@ -174,7 +174,7 @@ function getTauriAndroidPlugin(): TesseraNativeCapacitorPlugin | null {
       raw.setFloatingBubbleEnabled?.(Boolean(opts.enabled));
     },
     setSystemBarTheme: async (opts) => {
-      compat?.setSystemBarTheme?.(opts.theme === "warm", opts.theme === "warm" ? "#f6f8fc" : "#0a0d14");
+      compat?.setSystemBarTheme?.(opts.theme === "warm", opts.theme === "warm" ? "#f3f1ec" : "#1f2023");
     },
     getFontScale: async () => ({
       fontScale: compat?.getClampedFontScale ? Number(compat.getClampedFontScale()) || 1 : 1,

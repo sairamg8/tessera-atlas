@@ -48,14 +48,14 @@
 }
 
 .atlas-cli-title {
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 700;
   letter-spacing: -0.01em;
 }
 
 .atlas-cli-status {
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.04em;
   padding: 2px 8px;
@@ -154,7 +154,7 @@
 
 .atlas-cli-active-source {
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   color: var(--accent-primary, #4f46e5);
   flex-shrink: 0;
@@ -171,7 +171,7 @@
 
 .atlas-cli-active-item {
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 12px;
   opacity: 0.88;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -213,11 +213,11 @@
   gap: 5px;
   height: 28px;
   padding: 0 10px;
-  border-radius: 7px;
+  border-radius: 6px;
   border: 1px solid var(--atlas-action-border, rgba(148, 163, 184, 0.25));
   background: transparent;
   color: inherit;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
 }

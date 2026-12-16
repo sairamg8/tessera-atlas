@@ -6,5 +6,13 @@
 @import "./themes/chrome-hardening.css";
 @import "./themes/mobile-navigation.css";
 @import "./themes/pills-and-tree.css";
+@import "./themes/notes-board.css";
+@import "./themes/database-block.css";
+@import "./themes/database-cells.css";
+@import "./themes/database-kanban.css";
+@import "./themes/note-mode.css";
+@import "./themes/text-color.css";
+@import "./themes/details-block.css";
+@import "./themes/code-block.css";
 @import "./themes/modals-canvas-motion.css";
 @import "./themes/mobile-overrides.css";

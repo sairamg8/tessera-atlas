@@ -41,7 +41,7 @@ export function defaultPreferences(): AppPreferences {
     autoStartNextDelaySec: 10,
     autoCarryForwardTodos: true,
     expandedPlanning: false,
-    showTableFocusActivity: true,
+    showTableFocusActivity: false,
     uiDensity: "default",
     docFontSize: 16,
     activeBoardTabId: "workflow",

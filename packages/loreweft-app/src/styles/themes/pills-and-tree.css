@@ -115,7 +115,7 @@ li[data-type="taskItem"][data-checked="true"] .lw-sched-pill {
   gap: 4px;
   min-height: 32px;
   padding: 4px 6px;
-  border-radius: 7px;
+  border-radius: 6px;
   font-size: var(--text-meta);
   line-height: 1.45;
   color: var(--text-secondary);
@@ -182,7 +182,7 @@ li[data-type="taskItem"][data-checked="true"] .lw-sched-pill {
   display: flex;
   align-items: center;
   gap: 2px;
-  border-radius: 7px;
+  border-radius: 8px;
   border: 1px solid transparent;
   transition: background-color var(--ease-fast-effects), border-color var(--ease-fast-effects);
 }
@@ -194,6 +194,7 @@ li[data-type="taskItem"][data-checked="true"] .lw-sched-pill {
 .lw-note-row.active {
   background: var(--bg-surface);
   border-color: var(--border-subtle);
+  box-shadow: var(--shadow-sm);
 }
 
 @media (max-width: 900px) {

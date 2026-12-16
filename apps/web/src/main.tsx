@@ -35,8 +35,8 @@ class AtlasErrorBoundary extends Component<{ children: ReactNode }, { error: Err
           style={{
             padding: 24,
             fontFamily: "system-ui, sans-serif",
-            background: "#0d111a",
-            color: "#f1f5f9",
+            background: "#1f2023",
+            color: "#e4e2dc",
             minHeight: "100dvh"
           }}
         >

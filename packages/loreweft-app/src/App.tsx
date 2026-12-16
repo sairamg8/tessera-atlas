@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { atlasBus, atlasSyncCoordinator } from "@atlas/shared";
+import { useAtlasNavigation } from "./hooks/useAtlasNavigation";
 import { applyAtlasTheme, ATLAS_THEME_STORAGE_KEY, normalizeAtlasTheme } from "@atlas/theme";
-import { FileText, LayoutGrid, Network, Paperclip } from "lucide-react";
+import { Columns3, FileText, LayoutGrid, Network, Paperclip } from "lucide-react";
 import { AttachmentsView } from "./components/AttachmentsView";
 import { CommandPalette } from "./components/CommandPalette";
 import { NoteConflictModal } from "./components/NoteConflictModal";
 import { GraphView } from "./components/GraphView";
+import { NoteWhiteboardBanner, useNoteModeShortcut } from "./components/NoteModeSwitch";
+import { NotesBoardView } from "./components/NotesBoardView";
 import { InfiniteCanvas } from "./components/InfiniteCanvas";
 import { PageEditor } from "./components/PageEditor";
 import { RightInspector } from "./components/RightInspector";
@@ -45,6 +48,7 @@ function resolveUiScale(mode: UiScaleMode | undefined, osFontScale: number): num
 
 const MOBILE_TABS: Array<{ id: WorkspaceMode; label: string; icon: typeof FileText }> = [
   { id: "page", label: "Notes", icon: FileText },
+  { id: "board", label: "Board", icon: Columns3 },
   { id: "canvas", label: "Canvas", icon: LayoutGrid },
   { id: "graph", label: "Graph", icon: Network },
   { id: "attachments", label: "Files", icon: Paperclip },
@@ -53,6 +57,9 @@ const MOBILE_TABS: Array<{ id: WorkspaceMode; label: string; icon: typeof FileTe
 export function App({ isActive = true }: { isActive?: boolean } = {}) {
   const appShellRef = useRef<HTMLDivElement>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  useAtlasNavigation();
+  useNoteModeShortcut(isActive);
+
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | null = null;
     const onSaveError = (e: Event) => {
@@ -75,7 +82,6 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
     theme,
     typography,
     notes,
-    canvasBoards,
     activeMode,
     sidebarOpen,
     inspectorOpen,
@@ -85,7 +91,6 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
     openDailyNote,
     initWorkspaces,
   } = useVaultStore();
-  const hasMobileCanvasBoards = canvasBoards.length > 1 || canvasBoards.some((b) => b.nodes.length > 0);
 
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [osFontScale, setOsFontScale] = useState<number>(() => getAndroidClampedFontScale());
@@ -607,6 +612,8 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
         <main className="main-stage">
           {activeMode === "page" && <PageEditor />}
           {activeMode === "canvas" && <InfiniteCanvas />}
+          {activeMode === "canvas" && <NoteWhiteboardBanner />}
+          {activeMode === "board" && <NotesBoardView />}
           {activeMode === "graph" && <GraphView />}
           {activeMode === "attachments" && <AttachmentsView />}
         </main>
@@ -623,7 +630,7 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
 
       {/* Android / Mobile Bottom Navigation Bar (shown on <= 768px) */}
       <nav className="mobile-bottom-nav" aria-label="Mobile Navigation">
-        {MOBILE_TABS.filter((t) => t.id !== "canvas" || hasMobileCanvasBoards || activeMode === "canvas").map((t) => {
+        {MOBILE_TABS.map((t) => {
           const Icon = t.icon;
           const active = activeMode === t.id;
           return (

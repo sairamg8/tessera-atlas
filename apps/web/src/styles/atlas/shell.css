@@ -127,7 +127,7 @@ html, body, #root {
   background: transparent;
   color: inherit;
   opacity: 0.78;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
@@ -142,8 +142,9 @@ html, body, #root {
 .atlas-shell .atlas-mode-btn.is-active,
 .atlas-shell .atlas-mode-btn.is-active:hover {
   opacity: 1;
-  background: var(--accent-primary, #4f46e5);
-  color: var(--on-accent, #ffffff);
+  background: var(--surface-card);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-sm);
 }
 
 .atlas-actions {

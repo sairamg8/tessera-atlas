@@ -1,0 +1,45 @@
+/* Desktop chrome: one header row (jump, workspace and filters, lenses, actions) on wide non-Android screens. */
+@media (min-width: 1100px) {
+  .app-root:not(.is-android-ui) .top-chrome {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 12px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+  .app-root:not(.is-android-ui) .top-chrome > .top-nav-row {
+    display: contents;
+  }
+  .app-root:not(.is-android-ui) .top-chrome .brand-group {
+    order: 0;
+    flex: 0 0 auto;
+  }
+  .app-root:not(.is-android-ui) .top-chrome > .workspace-tabs-row {
+    order: 1;
+    flex: 1 1 auto;
+    min-width: 0;
+    justify-content: flex-start;
+    gap: 8px;
+    flex-wrap: nowrap;
+  }
+  .app-root:not(.is-android-ui) .top-chrome .ws-controls-left {
+    flex-wrap: nowrap;
+  }
+  .app-root:not(.is-android-ui) .top-chrome .lens-switcher {
+    order: 2;
+    flex: 0 0 auto;
+    width: auto;
+  }
+  .app-root:not(.is-android-ui) .top-chrome .nav-actions-group {
+    order: 3;
+    flex: 0 0 auto;
+    margin-left: 0;
+  }
+}
+
+/* Phone and Android: the bottom nav owns Today/List/Board and the More sheet, so drop the duplicate strips above. */
+.app-root.is-android-ui .tasks-hub-bar,
+.app-root.is-android-ui .lens-switcher {
+  display: none;
+}

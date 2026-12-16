@@ -4,7 +4,7 @@
 
 :root {
   --font-sans: "Inter Variable", "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-display: "Inter Variable", "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", "Inter Variable", "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-humanist: "Inter Variable", "Inter", "SF Pro Text", "Segoe UI Variable Text", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-editorial: "Newsreader Variable", "Newsreader", "Charter", "Iowan Old Style", Georgia, serif;
   --font-geometric: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", "SF Pro Display", "Ubuntu", system-ui, sans-serif;
@@ -140,4 +140,46 @@
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* Polish layer: smooth, quiet motion everywhere. Zero specificity, so any component's own transition wins. */
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+:where(button, a, input, select, textarea, summary, [role="tab"], [role="switch"], label) {
+  transition:
+    background-color 150ms var(--motion-default-effects),
+    border-color 150ms var(--motion-default-effects),
+    color 150ms var(--motion-default-effects),
+    box-shadow 180ms var(--motion-default-effects),
+    opacity 150ms var(--motion-default-effects);
+}
+
+:where(button:not(:disabled), [role="tab"], summary):active {
+  transform: scale(0.98);
+}
+
+@keyframes atlas-fade-up {
+  from { opacity: 0.85; transform: translateY(3px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes atlas-pop-in {
+  from { opacity: 0.7; transform: scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Screens ease in when you switch mode or destination. */
+.atlas-pane:not(.is-hidden) > * { animation: atlas-fade-up 200ms var(--motion-default-effects) both; }
+:where(.popover-menu, .ws-switch-popover, [role="menu"], [role="listbox"]) {
+  animation: atlas-pop-in 140ms var(--motion-default-effects) both;
+  transform-origin: top left;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .atlas-pane:not(.is-hidden) > *,
+  :where(.popover-menu, .ws-switch-popover, [role="menu"], [role="listbox"]) { animation: none; }
+  :where(button:not(:disabled), [role="tab"], summary):active { transform: none; }
 }

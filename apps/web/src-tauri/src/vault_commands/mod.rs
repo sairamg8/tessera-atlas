@@ -40,5 +40,9 @@ pub(self) use notes::prev_file_belongs_to;
 mod tests;
 
 #[cfg(test)]
+#[path = "tests_scale.rs"]
+mod tests_scale;
+
+#[cfg(test)]
 #[path = "tests_commands.rs"]
 mod vault_commands_tests;

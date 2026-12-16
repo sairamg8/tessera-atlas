@@ -1,6 +1,8 @@
 import { AtlasSelect } from "@atlas/theme/AtlasSelect";
 import { ChevronDown, ChevronRight, Paperclip, Search, Trash2, X } from "lucide-react";
 import type { NoteStatus, VaultNote } from "../../types/vault";
+import { NoteStatusChip } from "./NoteStatusChip";
+import { NoteModeSwitch } from "../NoteModeSwitch";
 
 interface EditorPropertiesPanelProps {
   note: VaultNote;
@@ -65,12 +67,13 @@ export function EditorPropertiesPanel({
         >
           {expanded ? <ChevronDown size={14} style={{ flexShrink: 0 }} /> : <ChevronRight size={14} style={{ flexShrink: 0 }} />}
           <span style={{ flexShrink: 0 }}>Properties</span>
-          <span style={{ opacity: 0.7, flexShrink: 0 }}>· {note.status}</span>
           <span style={{ color: "var(--link)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
             {note.tags.map((t) => `#${t}`).join(" ")}
           </span>
         </button>
         <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+          <NoteModeSwitch noteId={note.id} mode="page" compact />
+          <NoteStatusChip status={note.status} body={note.body} onChange={(next) => onUpdateNote(note.id, { status: next })} />
           <button
             type="button"
             className="icon-btn"
@@ -128,9 +131,9 @@ export function EditorPropertiesPanel({
                   value={note.status}
                   onChange={(val) => onUpdateNote(note.id, { status: val })}
                   options={[
-                    { value: "backlog", label: "backlog" },
-                    { value: "in-progress", label: "in-progress" },
-                    { value: "done", label: "done" },
+                    { value: "backlog", label: "Backlog" },
+                    { value: "in-progress", label: "In progress" },
+                    { value: "done", label: "Done" },
                   ]}
                 />
               </div>

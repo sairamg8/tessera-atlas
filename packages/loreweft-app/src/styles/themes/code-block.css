@@ -1,0 +1,153 @@
+/* Code blocks: toolbar, line-number gutter, token colours (AFFiNE parity 3d).
+   The frame (background, border, radius) moves from <pre> to .lw-code; the
+   gutter and <pre> share font, size and line-height so numbers line up. */
+.affine-prosemirror .lw-code {
+  position: relative;
+  margin: 0.6em 0;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.affine-prosemirror .lw-code pre {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  margin: 0;
+  padding: 10px 16px 14px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.lw-code__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px 0 12px;
+  user-select: none;
+}
+
+.lw-code__lang,
+.lw-code__copy {
+  font: inherit;
+  font-size: var(--text-micro);
+  color: var(--text-muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 2px 6px;
+  cursor: pointer;
+}
+
+.lw-code__lang:hover,
+.lw-code__copy:hover,
+.lw-code__lang:focus-visible,
+.lw-code__copy:focus-visible {
+  border-color: var(--border-subtle);
+  color: var(--text-primary, inherit);
+}
+
+/* Quiet until the block is hovered or being edited (desktop). */
+@media (hover: hover) {
+  .lw-code__copy { opacity: 0; transition: opacity 120ms ease; }
+  .lw-code:hover .lw-code__copy,
+  .lw-code:focus-within .lw-code__copy { opacity: 1; }
+}
+
+.lw-code__body {
+  display: flex;
+  align-items: flex-start;
+}
+
+.lw-code__gutter {
+  display: none;
+  flex: 0 0 auto;
+  padding: 10px 0 14px 12px;
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+  line-height: 1.65;
+  color: var(--text-muted);
+  opacity: 0.7;
+  text-align: right;
+  user-select: none;
+  min-width: 2.2em;
+}
+
+.lw-code__gutter > span {
+  display: block;
+}
+
+.lw-code-lines .lw-code__gutter {
+  display: block;
+}
+
+.lw-code-lines .lw-code pre {
+  padding-left: 12px;
+}
+
+/* Token colours: light hues on the off-white page; Dusk overrides below. */
+:root,
+[data-atlas-theme="light"] {
+  --code-keyword: #8a3fbf;
+  --code-string: #2a7a50;
+  --code-number: #b85c00;
+  --code-comment: #8a877f;
+  --code-title: #2f68b0;
+  --code-type: #a05a00;
+  --code-attr: #b8407a;
+  --code-meta: #6f6c66;
+  --code-deleted: #c0392f;
+  --code-added: #2a7a50;
+}
+
+[data-atlas-theme="obsidian"] {
+  --code-keyword: #c8a2f5;
+  --code-string: #8ad3a6;
+  --code-number: #f0b070;
+  --code-comment: #8f8c85;
+  --code-title: #8cbaf2;
+  --code-type: #e9c46a;
+  --code-attr: #f2a0c6;
+  --code-meta: #a3a19b;
+  --code-deleted: #f08a80;
+  --code-added: #8ad3a6;
+}
+
+.affine-prosemirror .lw-code .hljs-keyword,
+.affine-prosemirror .lw-code .hljs-selector-tag,
+.affine-prosemirror .lw-code .hljs-built_in,
+.affine-prosemirror .lw-code .hljs-literal { color: var(--code-keyword); }
+.affine-prosemirror .lw-code .hljs-string,
+.affine-prosemirror .lw-code .hljs-regexp,
+.affine-prosemirror .lw-code .hljs-template-variable { color: var(--code-string); }
+.affine-prosemirror .lw-code .hljs-number,
+.affine-prosemirror .lw-code .hljs-symbol,
+.affine-prosemirror .lw-code .hljs-variable { color: var(--code-number); }
+.affine-prosemirror .lw-code .hljs-comment,
+.affine-prosemirror .lw-code .hljs-quote { color: var(--code-comment); font-style: italic; }
+.affine-prosemirror .lw-code .hljs-title,
+.affine-prosemirror .lw-code .hljs-section,
+.affine-prosemirror .lw-code .hljs-function { color: var(--code-title); }
+.affine-prosemirror .lw-code .hljs-type,
+.affine-prosemirror .lw-code .hljs-class,
+.affine-prosemirror .lw-code .hljs-params { color: var(--code-type); }
+.affine-prosemirror .lw-code .hljs-attr,
+.affine-prosemirror .lw-code .hljs-attribute,
+.affine-prosemirror .lw-code .hljs-name,
+.affine-prosemirror .lw-code .hljs-selector-class,
+.affine-prosemirror .lw-code .hljs-selector-id,
+.affine-prosemirror .lw-code .hljs-property { color: var(--code-attr); }
+.affine-prosemirror .lw-code .hljs-meta,
+.affine-prosemirror .lw-code .hljs-tag,
+.affine-prosemirror .lw-code .hljs-punctuation { color: var(--code-meta); }
+.affine-prosemirror .lw-code .hljs-deletion { color: var(--code-deleted); }
+.affine-prosemirror .lw-code .hljs-addition { color: var(--code-added); }
+.affine-prosemirror .lw-code .hljs-emphasis { font-style: italic; }
+.affine-prosemirror .lw-code .hljs-strong { font-weight: 650; }
+
+@media (max-width: 720px) {
+  .lw-code__lang,
+  .lw-code__copy { padding: 6px 8px; }
+}

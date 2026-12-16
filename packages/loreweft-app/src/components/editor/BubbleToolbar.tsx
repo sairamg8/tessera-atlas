@@ -1,30 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import type { Editor } from "@tiptap/react";
 import {
-  Bold,
   Check,
-  Code,
-  Heading1,
-  Heading2,
-  Highlighter,
-  Italic,
+  Baseline,
   Link2,
-  Strikethrough,
-  Underline,
   Unlink,
 } from "lucide-react";
+
+import { buildBubbleActions } from "./bubbleActions";
+import { HighlightMenu } from "./HighlightMenu";
 
 interface BubbleToolbarProps {
   editor: Editor;
 }
-
-const HIGHLIGHT_COLORS = [
-  { label: "Warm Amber", color: "rgba(217, 147, 76, 0.34)" },
-  { label: "Soft Mint", color: "rgba(74, 163, 139, 0.30)" },
-  { label: "Calm Sky", color: "rgba(92, 158, 196, 0.30)" },
-  { label: "Gentle Rose", color: "rgba(200, 93, 107, 0.28)" },
-  { label: "Soft Violet", color: "rgba(134, 104, 199, 0.28)" },
-];
 
 export function BubbleToolbar({ editor }: BubbleToolbarProps) {
   const [coords, setCoords] = useState<{ top: number; left: number } | null>(null);
@@ -107,57 +95,7 @@ export function BubbleToolbar({ editor }: BubbleToolbarProps) {
 
   if (!coords) return null;
 
-  const actions = [
-    {
-      id: "h1",
-      title: "Heading 1",
-      active: editor.isActive("heading", { level: 1 }),
-      icon: Heading1,
-      run: () => editor.chain().focus().toggleHeading({ level: 1 }).run(),
-    },
-    {
-      id: "h2",
-      title: "Heading 2",
-      active: editor.isActive("heading", { level: 2 }),
-      icon: Heading2,
-      run: () => editor.chain().focus().toggleHeading({ level: 2 }).run(),
-    },
-    {
-      id: "bold",
-      title: "Bold (⌘B)",
-      active: editor.isActive("bold"),
-      icon: Bold,
-      run: () => editor.chain().focus().toggleBold().run(),
-    },
-    {
-      id: "italic",
-      title: "Italic (⌘I)",
-      active: editor.isActive("italic"),
-      icon: Italic,
-      run: () => editor.chain().focus().toggleItalic().run(),
-    },
-    {
-      id: "underline",
-      title: "Underline (⌘U)",
-      active: editor.isActive("underline"),
-      icon: Underline,
-      run: () => editor.chain().focus().toggleUnderline().run(),
-    },
-    {
-      id: "strike",
-      title: "Strikethrough",
-      active: editor.isActive("strike"),
-      icon: Strikethrough,
-      run: () => editor.chain().focus().toggleStrike().run(),
-    },
-    {
-      id: "code",
-      title: "Inline Code",
-      active: editor.isActive("code"),
-      icon: Code,
-      run: () => editor.chain().focus().toggleCode().run(),
-    },
-  ];
+  const actions = buildBubbleActions(editor);
 
   const applyLink = () => {
     const trimmed = linkUrl.trim();
@@ -209,66 +147,16 @@ export function BubbleToolbar({ editor }: BubbleToolbarProps) {
       {/* Multi-color Highlight Picker */}
       <div style={{ position: "relative" }}>
         <button
-          title="Highlight Color"
+          title="Text colour & highlight"
           onClick={() => {
             setColorOpen((v) => !v);
             setLinkOpen(false);
           }}
-          className={`affine-bubble-btn ${editor.isActive("highlight") ? "active" : ""}`}
+          className={`affine-bubble-btn ${editor.isActive("highlight") || editor.isActive("textColor") ? "active" : ""}`}
         >
-          <Highlighter size={14} />
+          <Baseline size={14} />
         </button>
-        {colorOpen && (
-          <div
-            className="affine-floating-menu"
-            style={{
-              position: "absolute",
-              top: 34,
-              right: 0,
-              maxWidth: "calc(100vw - 24px)",
-              display: "flex",
-              alignItems: "center",
-              gap: 6,
-              padding: "6px 8px",
-            }}
-          >
-            {HIGHLIGHT_COLORS.map((hc) => (
-              <button
-                key={hc.label}
-                title={hc.label}
-                onClick={() => {
-                  editor.chain().focus().toggleHighlight({ color: hc.color }).run();
-                  setColorOpen(false);
-                }}
-                style={{
-                  width: 24,
-                  height: 24,
-                  borderRadius: "50%",
-                  background: hc.color,
-                  border: "1px solid var(--border-strong)",
-                  cursor: "pointer",
-                }}
-              />
-            ))}
-            <button
-              title="Clear Highlight"
-              onClick={() => {
-                editor.chain().focus().unsetHighlight().run();
-                setColorOpen(false);
-              }}
-              style={{
-                fontSize: "var(--text-micro)",
-                padding: "2px 5px",
-                borderRadius: 4,
-                border: "1px solid var(--border-subtle)",
-                background: "var(--bg-surface)",
-                cursor: "pointer",
-              }}
-            >
-              ×
-            </button>
-          </div>
-        )}
+        {colorOpen && <HighlightMenu editor={editor} onClose={() => setColorOpen(false)} />}
       </div>
 
       {/* Hyperlink Editor */}

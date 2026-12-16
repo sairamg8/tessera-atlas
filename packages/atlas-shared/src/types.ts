@@ -102,6 +102,8 @@ export interface SyncSourceProgress {
 
 export interface AtlasEventMap {
   "switch-mode": { mode: AtlasMode };
+  "navigate": { mode: "action" | "knowledge"; view: string; sub?: string };
+  "view-changed": { mode: "action" | "knowledge"; view: string; sub?: string };
   "open-global-settings": void;
   "open-sync": void;
   "open-sync-cli": void;

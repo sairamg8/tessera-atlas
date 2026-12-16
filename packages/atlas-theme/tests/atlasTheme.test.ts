@@ -40,8 +40,8 @@ test("@atlas/theme normalizes, maps, and applies theme attributes and meta theme
   assert.equal(toTesseraTheme("light"), "warm");
   assert.equal(toLoreweftTheme("obsidian"), "dark");
   assert.equal(toLoreweftTheme("light"), "light");
-  assert.equal(getThemeMetaColor("obsidian"), "#0a0d14");
-  assert.equal(getThemeMetaColor("light"), "#f6f8fc");
+  assert.equal(getThemeMetaColor("obsidian"), "#1f2023");
+  assert.equal(getThemeMetaColor("light"), "#f3f1ec");
 
   const attrs = new Map<string, string>();
   const metaAttrs = new Map<string, string>();
@@ -65,11 +65,11 @@ test("@atlas/theme normalizes, maps, and applies theme attributes and meta theme
 
   applyAtlasTheme("obsidian", fakeDoc);
   assert.equal(attrs.get(ATLAS_THEME_ATTR), "obsidian");
-  assert.equal(metaAttrs.get("content"), "#0a0d14");
+  assert.equal(metaAttrs.get("content"), "#1f2023");
 
   applyAtlasTheme("light", fakeDoc);
   assert.equal(attrs.get(ATLAS_THEME_ATTR), "light");
-  assert.equal(metaAttrs.get("content"), "#f6f8fc");
+  assert.equal(metaAttrs.get("content"), "#f3f1ec");
 });
 
 test("@atlas/theme getAtlasPortalHost resolves knowledge and global portal targets with fallbacks", () => {

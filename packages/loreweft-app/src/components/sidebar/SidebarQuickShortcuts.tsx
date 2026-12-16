@@ -91,7 +91,7 @@ export function SidebarQuickShortcuts({
 
       <button
         type="button"
-        className={`icon-btn ${activeMode === "canvas" ? "active" : ""}`}
+        className={`icon-btn only-mobile ${activeMode === "canvas" ? "active" : ""}`}
         style={{ justifyContent: "flex-start", width: "100%", fontSize: "var(--text-meta)", minWidth: 0, overflow: "hidden" }}
         title={`Open ${activeBoardName}`}
         onClick={onOpenCanvas}
@@ -103,7 +103,7 @@ export function SidebarQuickShortcuts({
       </button>
       <button
         type="button"
-        className={`icon-btn ${activeMode === "attachments" ? "active" : ""}`}
+        className={`icon-btn only-mobile ${activeMode === "attachments" ? "active" : ""}`}
         style={{ justifyContent: "space-between", width: "100%", fontSize: "var(--text-meta)", minWidth: 0, overflow: "hidden" }}
         onClick={onOpenAttachments}
       >

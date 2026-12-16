@@ -10,6 +10,7 @@ import type {
 import { findFreeCanvasSpot } from "./canvasGeometry";
 import { CanvasToolDock, type CanvasTool } from "./CanvasToolDock";
 import { MobileCanvasHeader } from "./MobileCanvasHeader";
+import { visibleCanvasBoards } from "../../store/slices/noteWhiteboardLifecycle";
 
 interface CanvasDesktopAndMobileToolbarProps {
   presentSlideIdx: number | null;
@@ -114,6 +115,8 @@ export function CanvasDesktopAndMobileToolbar({
   handleImportMedia,
   placeFilesOnCanvas,
 }: CanvasDesktopAndMobileToolbarProps) {
+  // A note's whiteboard is hidden while its note is in Trash.
+  const pickerBoards = visibleCanvasBoards(canvasBoards, notes);
   const handleSwitchBoard = (id: string) => {
     switchCanvasBoard(id);
     setSelectedNodeIds([]);
@@ -127,7 +130,7 @@ export function CanvasDesktopAndMobileToolbar({
     <>
       {presentSlideIdx === null && isMobileViewer && (
         <MobileCanvasHeader
-          boards={canvasBoards}
+          boards={pickerBoards}
           activeBoardId={activeCanvasBoardId}
           zoom={zoom}
           hasFrames={frames.length > 0}
@@ -208,7 +211,7 @@ export function CanvasDesktopAndMobileToolbar({
           onExportCanvas={exportJsonCanvas}
           onExportSvg={exportSvg}
           onExportPng={exportPng}
-          boards={canvasBoards}
+          boards={pickerBoards}
           activeBoardId={activeCanvasBoardId}
           onSwitchBoard={handleSwitchBoard}
           onCreateBoard={() => createCanvasBoard(`Canvas ${canvasBoards.length + 1}`)}

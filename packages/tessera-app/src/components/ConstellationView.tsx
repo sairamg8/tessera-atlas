@@ -8,6 +8,8 @@ interface ConstellationViewProps {
   onSelectItem: (id: string) => void;
 }
 
+const CONSTELLATION_MAX = 400;
+
 export function ConstellationView({ items, tethers, theme, onSelectItem }: ConstellationViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -32,12 +34,17 @@ export function ConstellationView({ items, tethers, theme, onSelectItem }: Const
     };
     syncCanvasSize();
 
-    const nodes = items.map((item, idx) => {
+    // The layout is an O(n^2) force simulation: cap to the most recently updated items
+    // (15k tasks blocked the UI for 11 s).
+    const visible = items.length > CONSTELLATION_MAX
+      ? [...items].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, CONSTELLATION_MAX)
+      : items;
+    const nodes = visible.map((item, idx) => {
       const saved = positionsRef.current.get(item.id);
       if (saved) {
         return { item, x: saved.x, y: saved.y, vx: saved.vx, vy: saved.vy };
       }
-      const ang = (idx / Math.max(1, items.length)) * Math.PI * 2;
+      const ang = (idx / Math.max(1, visible.length)) * Math.PI * 2;
       const rad = Math.min(w, h) * (idx % 2 === 0 ? 0.34 : 0.21);
       return {
         item,
@@ -274,7 +281,7 @@ export function ConstellationView({ items, tethers, theme, onSelectItem }: Const
     <div ref={containerRef} style={{ width: "100%", height: "100%", position: "relative" }}>
       <canvas ref={canvasRef} style={{ width: "100%", height: "100%", display: "block", touchAction: "none" }} />
       <div className="constellation-hint">
-        Drag nodes to pull · Tap any node to open in Zen Sheet
+        Drag nodes to pull · Tap any node to open in Zen Sheet{items.length > CONSTELLATION_MAX ? ` · showing the ${CONSTELLATION_MAX} most recent of ${items.length}` : ""}
       </div>
     </div>
   );

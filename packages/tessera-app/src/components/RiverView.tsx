@@ -188,10 +188,10 @@ export function RiverView({
           return (
             <div key={grp.key}>
               <h3 style={{ margin: "6px 0 10px", fontFamily: "var(--font-display)", fontSize: "var(--text-title)" }}>
-                {grp.label} ({list.length})
+                {grp.label} ({list.length}){list.length > 60 ? " · showing 60 most recent" : ""}
               </h3>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 12 }}>
-                {list.map((item) => {
+                {list.slice(0, 60).map((item) => {
                   const ws = wsMap.get(item.workspaceId);
                   return (
                     <div key={item.id} className="kanban-card" style={{ cursor: "pointer" }} onClick={() => onSelectItem(item.id)}>

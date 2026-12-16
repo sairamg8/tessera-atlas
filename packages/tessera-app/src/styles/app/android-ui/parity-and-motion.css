@@ -54,7 +54,7 @@
   :is(.app-root.is-android-ui, .atlas-focus-portal.is-android-ui) .android-sheet-panel {
     max-width: 640px;
     margin-bottom: 16px;
-    border-radius: 28px;
+    border-radius: 24px;
     border: 1px solid var(--border-strong);
   }
   .app-root.is-android-ui .android-more-grid {
@@ -89,7 +89,7 @@
 }
 
 :is(.app-root.is-android-ui, .atlas-focus-portal.is-android-ui) .focus-complete-upnext-item {
-  border-radius: 14px;
+  border-radius: 12px;
 }
 
 @media (prefers-reduced-motion: reduce) {

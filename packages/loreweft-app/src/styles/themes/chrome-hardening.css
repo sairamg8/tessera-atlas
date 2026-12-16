@@ -7,18 +7,19 @@ select option {
   color: var(--text-primary);
 }
 
-.lore-title-input {
+/* Outranks the coarse-pointer 16px input floor (iOS zoom guard). */
+.lore-title-input:not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
   width: 100%;
   flex: 1;
   min-width: 0;
   border: none;
   background: transparent;
   color: var(--text-primary);
-  font-family: inherit;
-  font-size: 1.9em;
-  font-weight: 650;
-  letter-spacing: -0.025em;
-  line-height: 1.24;
+  font-family: var(--font-editorial);
+  font-size: 2.5em;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  line-height: 1.12;
   margin: 0 0 12px;
   padding: 0;
   outline: none;

@@ -122,7 +122,7 @@
   display: none;
   min-height: 44px;
   padding: 4px 12px;
-  border-radius: 14px;
+  border-radius: 12px;
 }
 
 .app-root.is-android-ui .table-toolbar.has-mobile-search .table-toolbar-left {
@@ -185,7 +185,7 @@
 }
 
 .app-root.is-android-ui .mobile-table-list { gap: 8px; }
-.app-root.is-android-ui .mobile-swipe-slot { border-radius: 14px; }
+.app-root.is-android-ui .mobile-swipe-slot { border-radius: 12px; }
 .app-root.is-android-ui .mobile-swipe-complete-bg {
   opacity: 0;
   transition: opacity 120ms var(--ease-fast-effects);
@@ -196,7 +196,7 @@
 .app-root.is-android-ui .mobile-note-card {
   padding: 10px 12px 10px 2px;
   gap: 4px;
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--surface-solid);
   border: 1px solid var(--border-subtle);
   box-shadow: none;
@@ -205,7 +205,7 @@
 .app-root.is-android-ui .kanban-card {
   padding: 14px 15px;
   gap: 8px;
-  border-radius: 18px;
+  border-radius: 16px;
   background: var(--surface-solid);
   border: 1px solid var(--border-subtle);
   box-shadow: var(--shadow-card);

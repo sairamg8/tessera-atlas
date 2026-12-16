@@ -1,0 +1,99 @@
+/* ============================================================================
+   Database block — Kanban view. Lanes size to their cards; on narrow screens
+   the lanes scroll sideways and snap one at a time.
+   ============================================================================ */
+
+.lw-db-kanban {
+  position: relative; /* keeps absolutely placed children inside the scroll box */
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+}
+.lw-db-lane {
+  flex: 0 0 260px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  background: var(--bg-sidebar, var(--surface-2));
+  box-sizing: border-box;
+  scroll-snap-align: start;
+  transition: border-color var(--motion-default-effects, 160ms ease), background var(--motion-default-effects, 160ms ease);
+}
+.lw-db-lane.is-over { border-color: var(--accent-primary, var(--accent)); background: var(--accent-soft); }
+.lw-db-lane-head { height: 28px; display: flex; align-items: center; gap: 8px; padding: 0 2px; }
+.lw-db-lane-none { font-size: 12px; font-weight: 600; color: var(--text-muted); }
+.lw-db-lane-count { font-size: 12px; color: var(--text-muted); }
+
+.lw-db-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: var(--surface-card, var(--bg-surface));
+  box-shadow: var(--shadow-sm);
+  cursor: grab;
+}
+.lw-db-card:active { cursor: grabbing; }
+.lw-db-card-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.lw-db-fact {
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--surface-2);
+  color: var(--text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.lw-db-progress.is-card { width: 100%; }
+.lw-db-progress.is-card .lw-db-fact { background: transparent; padding: 0; }
+.lw-db-move { display: flex; }
+.affine-prosemirror .lw-db .lw-db-move select {
+  height: 26px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12px;
+  padding: 0 2px;
+}
+.lw-db-move select:hover { background: var(--surface-hover); }
+.lw-db-lane-add {
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.lw-db-lane-add:hover { color: var(--text-primary); border-style: solid; }
+.lw-db-kanban-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 12px;
+  color: var(--text-muted);
+}
+.lw-db-kanban-empty p { margin: 0; }
+
+@media (max-width: 640px) {
+  .lw-db-lane { flex-basis: calc(100% - 36px); }
+  .affine-prosemirror .lw-db .lw-db-move select { height: 36px; }
+  .lw-db-lane-add { height: 44px; }
+}

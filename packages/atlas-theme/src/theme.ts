@@ -19,7 +19,7 @@ export function toLoreweftTheme(theme: AtlasTheme): "light" | "dark" {
 }
 
 export function getThemeMetaColor(theme: AtlasTheme): string {
-  return theme === "obsidian" ? "#0a0d14" : "#f6f8fc";
+  return theme === "obsidian" ? "#1f2023" : "#f3f1ec";
 }
 
 export function applyAtlasTheme(theme: AtlasTheme, doc?: Document | null): void {

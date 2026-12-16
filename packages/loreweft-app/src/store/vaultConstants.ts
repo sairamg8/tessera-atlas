@@ -71,19 +71,19 @@ export const THEME_OPTIONS: Array<{
 }> = [
   {
     id: "light",
-    label: "Soft Light",
-    desc: "Clean daylight studio",
-    swatchBg: "#f6f8fc",
-    swatchFg: "#0f172a",
-    swatchAccent: "#4f46e5",
+    label: "Light",
+    desc: "Warm off-white, low glare",
+    swatchBg: "#f3f1ec",
+    swatchFg: "#26262a",
+    swatchAccent: "#b45309",
   },
   {
     id: "dark",
-    label: "Obsidian",
-    desc: "Deep obsidian dark",
-    swatchBg: "#0a0d14",
-    swatchFg: "#f1f5f9",
-    swatchAccent: "#60a5fa",
+    label: "Dusk",
+    desc: "Soft graphite dark, easy on the eyes",
+    swatchBg: "#1f2023",
+    swatchFg: "#e4e2dc",
+    swatchAccent: "#eba94a",
   },
 ];
 

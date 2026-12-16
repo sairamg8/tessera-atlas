@@ -1,44 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Excalidraw } from "@excalidraw/excalidraw";
 import "@excalidraw/excalidraw/index.css";
-import type { TesseraItem, ThemeMode, WhiteboardDoc, Workspace } from "@tessera/core";
+import type { WhiteboardDoc } from "@tessera/core";
 import { ALL_WORKSPACES_ID, formatTimeAgo } from "@tessera/core";
 import { Folder, Plus, X } from "lucide-react";
 import { WhiteboardSidebar } from "./WhiteboardSidebar";
-
-interface WhiteboardViewProps {
-  boards: WhiteboardDoc[];
-  workspaces: Workspace[];
-  items: TesseraItem[];
-  activeWorkspaceId: string;
-  activeBoardId: string | null;
-  sidebarCollapsed: boolean;
-  collapsedFolders: Record<string, boolean>;
-  theme: ThemeMode;
-  onSelectBoard: (boardId: string) => void;
-  onToggleSidebar: () => void;
-  onToggleFolder: (wsId: string) => void;
-  onSaveBoardScene: (boardId: string, sceneJson: string) => void;
-  onOpenNewBoardModal: (preset?: { wsId?: string; taskId?: string | null; taskKey?: string | null; defaultTitle?: string }) => void;
-  onDeleteBoard: (boardId: string) => void;
-}
-
-const fileHashCache = new WeakMap<object, { data: string; hash: string }>();
-
-function hashFileData(value: string, fileIdentity?: object): string {
-  if (fileIdentity) {
-    const cached = fileHashCache.get(fileIdentity);
-    if (cached?.data === value) return cached.hash;
-  }
-  let hash = 2166136261;
-  for (let i = 0; i < value.length; i += 1) {
-    hash ^= value.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  const result = (hash >>> 0).toString(36);
-  if (fileIdentity) fileHashCache.set(fileIdentity, { data: value, hash: result });
-  return result;
-}
+import type { WhiteboardViewProps } from "./whiteboardViewTypes";
+import { parseWhiteboardScene, semanticDigest } from "./whiteboardScene";
 
 export function WhiteboardView({
   boards,
@@ -101,21 +69,6 @@ export function WhiteboardView({
 
   const isSidebarHidden = isMobile ? !mobileDrawerOpen : sidebarCollapsed;
 
-  const semanticDigest = (
-    elements: readonly Record<string, unknown>[],
-    viewBackgroundColor: unknown,
-    files: Record<string, unknown> | undefined
-  ) =>
-    JSON.stringify({
-      els: elements.map((el) => ({ id: el.id, version: el.version, isDeleted: Boolean(el.isDeleted) })),
-      bg: viewBackgroundColor ?? "#ffffff",
-      files: Object.keys(files ?? {}).sort().map((key) => {
-        const file = files?.[key] as { mimeType?: unknown; dataURL?: unknown } | undefined;
-        const data = typeof file?.dataURL === "string" ? file.dataURL : "";
-        return [key, file?.mimeType ?? null, data.length, hashFileData(data, file && typeof file === "object" ? file : undefined)];
-      })
-    });
-
   const onSaveBoardSceneRef = useRef(onSaveBoardScene);
   onSaveBoardSceneRef.current = onSaveBoardScene;
 
@@ -168,35 +121,9 @@ export function WhiteboardView({
   }, []);
 
   const initialData = useMemo(() => {
-    if (!activeBoard?.sceneJson) {
-      const empty = { elements: [], appState: { viewBackgroundColor: "#ffffff" }, files: {} };
-      lastSemanticDigestRef.current = semanticDigest([], "#ffffff", {});
-      return empty;
-    }
-    try {
-      const parsed = JSON.parse(activeBoard.sceneJson) as {
-        elements?: Record<string, unknown>[];
-        appState?: Record<string, unknown>;
-        files?: Record<string, unknown>;
-      };
-      const storedBg = typeof parsed.appState?.viewBackgroundColor === "string" ? parsed.appState.viewBackgroundColor : "";
-      const safeBg = !storedBg || storedBg === "#121212" ? "#ffffff" : storedBg;
-      const elements = Array.isArray(parsed.elements) ? parsed.elements : [];
-      const files = parsed.files ?? {};
-      lastSemanticDigestRef.current = semanticDigest(elements, safeBg, files);
-      return {
-        elements,
-        appState: {
-          ...(parsed.appState ?? {}),
-          viewBackgroundColor: safeBg
-        },
-        files
-      };
-    } catch {
-      const fallback = { elements: [], appState: { viewBackgroundColor: "#ffffff" }, files: {} };
-      lastSemanticDigestRef.current = semanticDigest([], "#ffffff", {});
-      return fallback;
-    }
+    const scene = parseWhiteboardScene(activeBoard?.sceneJson);
+    lastSemanticDigestRef.current = semanticDigest(scene.elements, scene.appState.viewBackgroundColor, scene.files);
+    return scene;
   }, [activeBoard?.id, activeBoard?.sceneJson]);
 
   useEffect(() => {

@@ -1,21 +1,20 @@
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
-import type { ActiveFocusState, TesseraItem, TesseraSnapshot, Tether, ToneSettings, TaskStatus } from "@tessera/core";
+import type { ActiveFocusState, TesseraItem, TesseraSnapshot, ToneSettings, TaskStatus } from "@tessera/core";
 import {
   computeActiveElapsedMs,
   createActiveFocus,
   enterOvertime,
-  extendActiveFocus,
   finalizeFocusSession,
   formatFocusDisplay,
   pauseActiveFocus,
-  toggleFocusPause,
-  updateActiveFocusDuration
+  toggleFocusPause
 } from "@tessera/core";
 import { AudioEngine } from "../services/audio";
 import { requestWebNotificationPermissionOnce } from "../services/webNotifications";
-import { createLocalId } from "../services/createLocalId";
-import { checkAndroidNotificationPermission, checkAndroidOverlayPermission, isAndroidFloatingBubbleEnabled, isAndroidNative, requestAndroidNotificationPermission, requestAndroidOverlayPermission } from "../services/storage";
 import type { DialogConfig, DialogResult } from "../components/modalTypes";
+import { promptAndroidFocusPermissions } from "./androidFocusPermissions";
+import { useFocusExtend } from "./useFocusExtend";
+import { useTetherActions } from "./useTetherActions";
 
 interface FocusActionDependencies {
   snapshot: TesseraSnapshot;
@@ -132,44 +131,7 @@ export function useFocusActions({
       AudioEngine.playPop(620, 0.07);
       showToast(`Focusing on ${target.key}: ${target.title}`);
       requestWebNotificationPermissionOnce();
-      if (isAndroidNative()) {
-        let notifPrompted = false;
-        let overlayPrompted = false;
-        try {
-          notifPrompted = localStorage.getItem("tessera_android_notif_perm_prompted_v1") === "1";
-          overlayPrompted = localStorage.getItem("tessera_android_overlay_perm_prompted_v1") === "1";
-        } catch {
-          notifPrompted = true;
-          overlayPrompted = true;
-        }
-        void checkAndroidNotificationPermission().then((notificationsGranted) => {
-          if (!notificationsGranted) {
-            if (!notifPrompted) {
-              try {
-                localStorage.setItem("tessera_android_notif_perm_prompted_v1", "1");
-              } catch {
-                // Ignore storage write errors
-              }
-              showToast("Allow Focus Notifications to receive timer completion alerts");
-              void requestAndroidNotificationPermission();
-            }
-            return;
-          }
-          if (!isAndroidFloatingBubbleEnabled()) return;
-          if (overlayPrompted) return;
-          void checkAndroidOverlayPermission().then((overlayGranted) => {
-            if (!overlayGranted) {
-              try {
-                localStorage.setItem("tessera_android_overlay_perm_prompted_v1", "1");
-              } catch {
-                // Ignore storage write errors
-              }
-              showToast("Enable 'Display over other apps' for the floating timer bubble");
-              void requestAndroidOverlayPermission();
-            }
-          });
-        });
-      }
+      promptAndroidFocusPermissions(showToast);
     },
     [snapshot.items, snapshotRef, askDialog, applyItemUpdateWithWip, showToast, singleWipMode, deviceId]
   );
@@ -205,44 +167,6 @@ export function useFocusActions({
     }
   };
 
-  const handleExtendFocus = async () => {
-    const focus = activeFocusRef.current;
-    const item = focus ? snapshotRef.current.items.find((candidate) => candidate.id === focus.itemId && !candidate.deletedAt) : null;
-    if (!focus || !item) return;
-    const maxExtension = Math.max(0, 480 - Math.max(1, item.estimatedMin || 25));
-    if (maxExtension < 1) { showToast("Task estimate is already at the 480m limit"); return; }
-    const result = await askDialog({
-      title: "Extend task time",
-      message: `Add minutes to ${item.key}. The timer and task estimate will both increase (up to 480m total).`,
-      hasInput: true, inputType: "number", inputMin: 1, inputMax: maxExtension,
-      autoFocusInput: false, quickMinuteOptions: [5, 15, 30].filter((minutes) => minutes <= maxExtension),
-      defaultValue: String(Math.min(15, maxExtension)), placeholder: "15", confirmText: "Extend"
-    });
-    if (!result) return;
-    const requestedMinutes = Math.floor(Number(result.value));
-    if (!Number.isFinite(requestedMinutes) || requestedMinutes < 1) { showToast("Enter at least 1 minute to extend the task"); return; }
-    const latestFocus = activeFocusRef.current;
-    const latestItem = snapshotRef.current.items.find((candidate) => candidate.id === focus.itemId && !candidate.deletedAt);
-    if (!latestFocus || latestFocus.itemId !== focus.itemId || !latestItem) return;
-    const currentEstimate = Math.min(480, Math.max(1, latestItem.estimatedMin || 25));
-    const minutesToAdd = Math.min(requestedMinutes, 480 - currentEstimate);
-    if (minutesToAdd < 1) { showToast("Task estimate is already at the 480m limit"); return; }
-    const now = Date.now();
-    const resumeAfterExtension = !latestFocus.running && latestFocus.completedSoundPlayed && latestFocus.remainingSec === 0 && !latestFocus.isOvertime;
-    setActiveFocus((current) => {
-      if (current?.itemId !== latestItem.id) return current;
-      const extended = extendActiveFocus(current, minutesToAdd, now);
-      return { ...(resumeAfterExtension ? toggleFocusPause(extended, now) : extended), deviceId };
-    });
-    setSnapshot((previous) => ({
-      ...previous, updatedAt: now,
-      items: previous.items.map((candidate) => candidate.id === latestItem.id
-        ? { ...candidate, estimatedMin: Math.min(480, candidate.estimatedMin + minutesToAdd), updatedAt: now } : candidate)
-    }));
-    AudioEngine.playPop(660, 0.06);
-    showToast(`Added ${minutesToAdd}m to ${latestItem.key} · ${Math.min(480, currentEstimate + minutesToAdd)}m estimate${resumeAfterExtension ? " · timer resumed" : ""}`);
-  };
-
   const handleStopFocus = () => {
     const cur = activeFocusRef.current;
     if (!cur) return;
@@ -266,123 +190,6 @@ export function useFocusActions({
       showToast("Focus timer stopped");
     }
     setActiveFocus(null);
-  };
-
-  const hasLiveTetherPair = (tethers: Tether[], a: string, b: string) =>
-    tethers.some((t) => !t.deletedAt && ((t.from === a && t.to === b) || (t.from === b && t.to === a)));
-
-  const handleCreateTether = async (fromId: string, toId: string) => {
-    if (!fromId || !toId || fromId === toId) return;
-    const fromCheck = snapshotRef.current.items.find((i) => i.id === fromId && !i.deletedAt);
-    const toCheck = snapshotRef.current.items.find((i) => i.id === toId && !i.deletedAt);
-    if (!fromCheck || !toCheck) return;
-    if (hasLiveTetherPair(snapshotRef.current.tethers, fromId, toId)) {
-      showToast(`${fromCheck.key} and ${toCheck.key} are already linked`);
-      return;
-    }
-    const res = await askDialog({
-      title: "Label Synapse Tether",
-      message: `Linking to ${toCheck.key}: "${toCheck.title}"`,
-      hasInput: true,
-      defaultValue: "inspires",
-      placeholder: "inspires, builds on, blocks…",
-      confirmText: "Link"
-    });
-    if (!res) return;
-    const now = Date.now();
-    const fromItem = snapshotRef.current.items.find((i) => i.id === fromId && !i.deletedAt);
-    const toItem = snapshotRef.current.items.find((i) => i.id === toId && !i.deletedAt);
-    if (!fromItem || !toItem) {
-      showToast("Link canceled — item was deleted");
-      return;
-    }
-    if (hasLiveTetherPair(snapshotRef.current.tethers, fromId, toId)) {
-      showToast(`${fromItem.key} and ${toItem.key} are already linked`);
-      return;
-    }
-    const tether: Tether = {
-      id: createLocalId("t"),
-      workspaceId: fromItem.workspaceId,
-      from: fromId,
-      to: toId,
-      label: res.value.trim() || "linked",
-      updatedAt: now
-    };
-    setSnapshot((prev) =>
-      hasLiveTetherPair(prev.tethers, fromId, toId)
-        ? prev
-        : { ...prev, updatedAt: now, tethers: [...prev.tethers, tether] }
-    );
-    AudioEngine.playPop(600, 0.06);
-  };
-
-  const handleEditTether = async (tether: Tether) => {
-    const res = await askDialog({
-      title: "Edit Synapse Tether",
-      message: "Rename tether label (leave blank to keep, or clear & confirm to unlink):",
-      hasInput: true,
-      defaultValue: tether.label,
-      confirmText: "Update"
-    });
-    if (!res) return;
-    const trimmed = res.value.trim();
-    const now = Date.now();
-    setSnapshot((prev) => ({
-      ...prev,
-      updatedAt: now,
-      tethers: prev.tethers.map((t) =>
-        t.id === tether.id
-          ? trimmed
-            ? { ...t, label: trimmed, updatedAt: now }
-            : { ...t, deletedAt: now, updatedAt: now }
-          : t
-      )
-    }));
-  };
-
-  const handleQuickExtendFocus = (requestedMinutes: number) => {
-    const latestFocus = activeFocusRef.current;
-    const latestItem = latestFocus
-      ? snapshotRef.current.items.find((candidate) => candidate.id === latestFocus.itemId && !candidate.deletedAt)
-      : null;
-    if (!latestFocus || !latestItem) return;
-    const currentEstimate = Math.min(480, Math.max(1, latestItem.estimatedMin || 25));
-    const minutesToAdd = Math.min(Math.max(1, Math.floor(requestedMinutes)), 480 - currentEstimate);
-    if (minutesToAdd < 1) {
-      showToast("Task estimate is already at the 480m limit");
-      return;
-    }
-    const now = Date.now();
-    const resumeAfterExtension = !latestFocus.running && latestFocus.completedSoundPlayed && latestFocus.remainingSec === 0 && !latestFocus.isOvertime;
-    setActiveFocus((current) => {
-      if (current?.itemId !== latestItem.id) return current;
-      const extended = extendActiveFocus(current, minutesToAdd, now);
-      return { ...(resumeAfterExtension ? toggleFocusPause(extended, now) : extended), deviceId };
-    });
-    setSnapshot((previous) => ({
-      ...previous,
-      updatedAt: now,
-      items: previous.items.map((candidate) =>
-        candidate.id === latestItem.id
-          ? { ...candidate, estimatedMin: Math.min(480, candidate.estimatedMin + minutesToAdd), updatedAt: now }
-          : candidate
-      )
-    }));
-    AudioEngine.playPop(660, 0.06);
-    showToast(`Added +${minutesToAdd}m to ${latestItem.key} · timer resumed`);
-  };
-
-  const handleContinueOvertime = () => {
-    const cur = activeFocusRef.current;
-    if (!cur || cur.running || !cur.completedSoundPlayed || cur.remainingSec > 0) return;
-    const now = Date.now();
-    setActiveFocus((current) =>
-      current && !current.running && current.completedSoundPlayed && current.remainingSec === 0
-        ? { ...enterOvertime(current, now), deviceId }
-        : current
-    );
-    AudioEngine.playPop(620, 0.06);
-    showToast("Continuing in Overtime");
   };
 
   const handleLogAndHoldFocus = () => {
@@ -452,17 +259,22 @@ export function useFocusActions({
     );
   };
 
-  const handleDeleteTether = (tetherId: string) => {
-    const now = Date.now();
-    setSnapshot((prev) => ({
-      ...prev,
-      updatedAt: now,
-      tethers: prev.tethers.map((t) =>
-        t.id === tetherId ? { ...t, deletedAt: now, updatedAt: now } : t
-      )
-    }));
-    showToast("Tether unlinked");
-  };
+  const { handleExtendFocus, handleQuickExtendFocus, handleContinueOvertime } = useFocusExtend({
+    activeFocusRef,
+    snapshotRef,
+    setActiveFocus,
+    setSnapshot,
+    askDialog,
+    showToast,
+    deviceId
+  });
+
+  const { handleCreateTether, handleEditTether, handleDeleteTether } = useTetherActions({
+    snapshotRef,
+    setSnapshot,
+    askDialog,
+    showToast
+  });
 
   return {
     handleStartFocus,

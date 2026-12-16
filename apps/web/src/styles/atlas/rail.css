@@ -1,0 +1,80 @@
+/* New navigation rail: one calm left rail on desktop replaces the stacked top bars. */
+.atlas-rail { display: none; }
+
+@media (min-width: 901px) {
+  .atlas-shell { flex-direction: row; }
+  .atlas-shell > .atlas-bar { display: none; }
+  .atlas-shell > .atlas-stage { flex: 1 1 auto; min-width: 0; }
+
+  .atlas-rail {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    flex: 0 0 72px;
+    width: 72px;
+    padding: 12px 0;
+    gap: 14px;
+    background: var(--surface-1, var(--atlas-bar-bg));
+    border-right: 1px solid var(--atlas-bar-border);
+    z-index: var(--z-sticky, 40);
+  }
+  .atlas-rail-logo { display: flex; padding-bottom: 2px; }
+  .atlas-rail-modes {
+    display: flex;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 10px;
+    background: var(--atlas-control-bg, rgba(127, 127, 127, 0.12));
+  }
+  .atlas-rail-modes button {
+    width: 28px;
+    height: 28px;
+    border: none;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--text-secondary, inherit);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    transition: background 150ms ease, color 150ms ease;
+  }
+  .atlas-rail-modes button.on { background: var(--surface-card); color: var(--text-primary); box-shadow: var(--shadow-sm); }
+  .atlas-rail-dests, .atlas-rail-foot { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .atlas-rail-dests { flex: 1 1 auto; overflow-y: auto; scrollbar-width: none; gap: 4px; padding-top: 6px; }
+  .atlas-rail-btn {
+    position: relative;
+    width: 56px;
+    min-height: 52px;
+    border: none;
+    border-radius: 14px;
+    background: transparent;
+    color: var(--text-muted, inherit);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    font: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    cursor: pointer;
+    transition: background 150ms ease, color 150ms ease;
+  }
+  .atlas-rail-btn:hover { background: var(--atlas-btn-hover, rgba(127, 127, 127, 0.12)); color: var(--atlas-shell-fg); }
+  .atlas-rail-btn.on {
+    background: var(--accent-soft, color-mix(in srgb, var(--accent-primary) 13%, transparent));
+    color: var(--accent-primary);
+  }
+  .atlas-rail-btn .atlas-sync-dot { position: absolute; top: 9px; right: 14px; }
+
+  /* Remove what the rail now owns, inside each app. */
+  .atlas-shell .lens-switcher,
+  .atlas-shell .tasks-hub-bar,
+  .atlas-shell .topbar .mode-bar { display: none !important; }
+
+  /* Android UI (phone, tablet, foldable, or ?android-ui=1) keeps its own bottom nav, so drop the rail. */
+  .atlas-shell:has(.app-root.is-android-ui) { flex-direction: column; }
+  .atlas-shell:has(.app-root.is-android-ui) > .atlas-rail { display: none; }
+  .atlas-shell:has(.app-root.is-android-ui) > .atlas-bar { display: flex; }
+}

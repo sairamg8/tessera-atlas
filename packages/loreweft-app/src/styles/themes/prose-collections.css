@@ -43,7 +43,7 @@
   font-family: var(--font-mono);
   font-size: 0.87em;
   padding: 2px 6px;
-  border-radius: 5px;
+  border-radius: 6px;
   background: var(--bg-surface-hover);
 }
 
@@ -51,7 +51,7 @@
   color: var(--link);
   background: var(--accent-soft);
   padding: 1px 6px;
-  border-radius: 5px;
+  border-radius: 6px;
   font-weight: 500;
   cursor: pointer;
   transition: opacity var(--ease-fast-effects);
@@ -129,7 +129,7 @@
   gap: 8px;
   padding: 2px 6px;
   margin: 0 -6px;
-  border-radius: 7px;
+  border-radius: 6px;
 }
 
 .block-row:hover {
@@ -153,7 +153,7 @@
 .callout-box {
   margin: 16px 0;
   padding: 14px 16px;
-  border-radius: 11px;
+  border-radius: 10px;
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   font-size: 0.94em;
@@ -167,7 +167,7 @@
   width: 296px;
   background: var(--bg-elevated);
   border: 1px solid var(--border-subtle);
-  border-radius: 13px;
+  border-radius: 12px;
   box-shadow: var(--shadow-lg);
   padding: 14px;
   z-index: 50;

@@ -1,37 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { ActiveFocusState, BoardTab, FocusSession, TaskStatus, TesseraItem, VitalityState, Workspace } from "@tessera/core";
-import { formatFocusDisplay, getTimeBucketLabel } from "@tessera/core";
-import { Check, ChevronDown, Columns3, Plus, Trash2 } from "lucide-react";
+import type { TaskStatus, VitalityState } from "@tessera/core";
+import { ChevronDown, Columns3, Plus } from "lucide-react";
 import { OverdueCarryoverBanner } from "./OverdueCarryoverBanner";
 import { FocusHeatmapCard } from "./FocusHeatmapCard";
-
-interface BoardViewProps {
-  items: TesseraItem[];
-  allItems?: TesseraItem[];
-  sessions?: FocusSession[];
-  overdueItems?: TesseraItem[];
-  showOverdueBanner?: boolean;
-  onRollOverOverdue?: () => void;
-  onShowAllTime?: () => void;
-  workspaces: Workspace[];
-  boardTabs: BoardTab[];
-  activeBoardTabId: string;
-  selectedDateIso?: string | null;
-  onSelectDate?: (isoDate: string | null) => void;
-  activeFocus: ActiveFocusState | null;
-  androidUi?: boolean;
-  showFocusActivity?: boolean;
-  onSelectTab: (tabId: string) => void;
-  onAddTab: () => void;
-  onDeleteTab: (tabId: string) => void;
-  onAddColumn: (tabId: string) => void;
-  onDeleteColumn: (tabId: string, colKey: string) => void;
-  onUpdateItem: (id: string, patch: Partial<TesseraItem>) => void;
-  onSelectItem: (id: string) => void;
-  onStartFocus: (id: string) => void;
-  onCreateInColumn: (mode: "status" | "vitality", columnValue: string) => void;
-  onActiveAndroidColChange?: (colKey: string | null) => void;
-}
+import { BoardTabMenu } from "./BoardTabMenu";
+import { KanbanCard } from "./KanbanCard";
+import { KanbanColumnHeader } from "./KanbanColumnHeader";
+import type { BoardViewProps } from "./boardViewTypes";
+import { useAndroidColumnObserver } from "./useAndroidColumnObserver";
 
 export function BoardView({
   items,
@@ -62,6 +38,8 @@ export function BoardView({
 }: BoardViewProps) {
   const [dragOverCol, setDragOverCol] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  // Cap cards per column: thousands of cards cost ~1 s per render at 5k tasks.
+  const [colLimits, setColLimits] = useState<Record<string, number>>({});
   const [activeAndroidCol, setActiveAndroidCol] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
@@ -106,36 +84,16 @@ export function BoardView({
     onActiveAndroidColChange?.(selectedColKey);
   }, [onActiveAndroidColChange, selectedColKey]);
 
-  useEffect(() => {
-    if (!androidUi || !gridRef.current || typeof IntersectionObserver === "undefined") return;
-    const root = gridRef.current;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        let bestKey: string | null = null;
-        let bestRatio = 0;
-        for (const entry of entries) {
-          if (entry.isIntersecting && entry.intersectionRatio >= bestRatio) {
-            bestRatio = entry.intersectionRatio;
-            bestKey = (entry.target as HTMLElement).dataset.colKey ?? null;
-          }
-        }
-        if (bestKey && bestRatio >= 0.55) {
-          if (Date.now() < programmaticScrollUntilRef.current) {
-            if (bestKey !== programmaticTargetColRef.current) return;
-            programmaticScrollUntilRef.current = 0;
-            programmaticTargetColRef.current = null;
-          }
-          setActiveAndroidCol(bestKey);
-        }
-      },
-      { root, threshold: [0.55, 0.75] }
-    );
-    for (const col of columns) {
-      const node = colRefs.current[col.key];
-      if (node) observer.observe(node);
-    }
-    return () => observer.disconnect();
-  }, [androidUi, activeBoardTabId, colKeysSig]);
+  useAndroidColumnObserver({
+    androidUi,
+    gridRef,
+    colRefs,
+    columnKeys: columns.map((c) => c.key),
+    programmaticScrollUntilRef,
+    programmaticTargetColRef,
+    setActiveAndroidCol,
+    resetKey: `${activeBoardTabId}|${colKeysSig}`
+  });
 
   useEffect(() => {
     if (!androidUi || !selectedColKey) return;
@@ -165,49 +123,19 @@ export function BoardView({
               </button>
 
               {menuOpen && (
-                <div className="popover-menu ws-switch-popover">
-                  <div style={{ fontSize: "var(--text-micro)", fontWeight: 700, color: "var(--text-muted)", padding: "2px 8px" }}>
-                    BOARD VIEWS
-                  </div>
-                  {visibleTabs.map((tab) => (
-                    <div key={tab.id} style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                      <button
-                        type="button"
-                        className={`ws-switch-item ${tab.id === activeTab?.id ? "active" : ""}`}
-                        onClick={() => {
-                          onSelectTab(tab.id);
-                          setMenuOpen(false);
-                        }}
-                      >
-                        <span>{tab.label}</span>
-                        {tab.id === activeTab?.id && <span className="ws-count">✓</span>}
-                      </button>
-                      {!tab.locked && (
-                        <button
-                          type="button"
-                          className="tab-del-x"
-                          title="Delete Board Tab"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onDeleteTab(tab.id);
-                          }}
-                        >
-                          <Trash2 size={12} />
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                  <hr style={{ border: "none", borderTop: "1px solid var(--border-subtle)", margin: "4px 0" }} />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      onAddTab();
-                    }}
-                  >
-                    + New Board Tab
-                  </button>
-                </div>
+                <BoardTabMenu
+                  tabs={visibleTabs}
+                  activeTabId={activeTab?.id}
+                  onSelectTab={(id) => {
+                    onSelectTab(id);
+                    setMenuOpen(false);
+                  }}
+                  onDeleteTab={onDeleteTab}
+                  onAddTab={() => {
+                    setMenuOpen(false);
+                    onAddTab();
+                  }}
+                />
               )}
             </div>
           </div>
@@ -315,76 +243,36 @@ export function BoardView({
                   }
                 }}
               >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingBottom: 6, borderBottom: "1px solid var(--border-subtle)" }}>
-                  <span style={{ fontSize: "var(--text-meta)", fontWeight: 700, textTransform: "uppercase", color: col.color }}>{col.label}</span>
-                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                    <span className="key-badge">{colItems.length}</span>
-                    {canRemove && activeTab && (
-                      <button
-                        type="button"
-                        className="tab-del-x"
-                        title="Remove Column"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onDeleteColumn(activeTab.id, col.key);
-                        }}
-                      >
-                        ✕
-                      </button>
-                    )}
-                  </div>
-                </div>
+                <KanbanColumnHeader
+                  label={col.label}
+                  color={col.color}
+                  count={colItems.length}
+                  onRemove={canRemove && activeTab ? () => onDeleteColumn(activeTab.id, col.key) : undefined}
+                />
 
-                {colItems.map((item) => {
-                  const ws = wsMap.get(item.workspaceId);
-                  const isFocusing = activeFocus?.itemId === item.id;
-                  return (
-                    <div
-                      key={item.id}
-                      className="kanban-card"
-                      draggable
-                      onDragStart={(e) => {
-                        e.dataTransfer.setData("application/x-tessera-item", item.id);
-                        e.dataTransfer.setData("text/plain", item.id);
-                      }}
-                      onClick={() => onSelectItem(item.id)}
-                    >
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "var(--text-micro)" }}>
-                        <span className="key-badge">{item.key} · {ws?.icon}</span>
-                        <button
-                          type="button"
-                          className={`focus-btn ${isFocusing && activeFocus ? (activeFocus.isOvertime ? "overtime" : activeFocus.running ? "running" : "paused") : ""}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onStartFocus(item.id);
-                          }}
-                        >
-                          {isFocusing && activeFocus
-                            ? `${activeFocus.running ? "⏱" : "⏸"} ${formatFocusDisplay(activeFocus)}`
-                            : `▶ ${item.estimatedMin || 25}m`}
-                        </button>
-                      </div>
-                      <div style={{ fontWeight: 600, fontSize: "var(--fs-secondary)" }}>{item.title}</div>
-                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: "var(--text-micro)", color: "var(--text-muted)" }}>
-                        <span className={`vitality-pill ${item.vitality}`}>{item.vitality}</span>
-                        <span>{getTimeBucketLabel(item.updatedAt || item.createdAt)}</span>
-                      </div>
-                      {boardAxis === "status" && item.status !== "done" && (
-                        <button
-                          type="button"
-                          className="mobile-complete-btn board-mobile-complete"
-                          aria-label={`Complete ${item.title || item.key}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onUpdateItem(item.id, { status: "done" });
-                          }}
-                        >
-                          <Check size={15} /> Complete
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
+                {colItems.slice(0, colLimits[col.key] ?? 40).map((item) => (
+                  <KanbanCard
+                    key={item.id}
+                    item={item}
+                    workspace={wsMap.get(item.workspaceId)}
+                    activeFocus={activeFocus}
+                    showComplete={boardAxis === "status"}
+                    onSelectItem={onSelectItem}
+                    onStartFocus={onStartFocus}
+                    onUpdateItem={onUpdateItem}
+                  />
+                ))}
+
+                {colItems.length > (colLimits[col.key] ?? 40) && (
+                  <button
+                    type="button"
+                    className="pill-btn"
+                    style={{ justifyContent: "center" }}
+                    onClick={() => setColLimits((l) => ({ ...l, [col.key]: (l[col.key] ?? 40) + 80 }))}
+                  >
+                    Show more ({colItems.length - (colLimits[col.key] ?? 40)} hidden)
+                  </button>
+                )}
 
                 <button
                   type="button"
