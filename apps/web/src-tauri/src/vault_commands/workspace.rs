@@ -51,7 +51,7 @@ pub(crate) fn workspace_list() -> Result<Vec<WorkspaceRecordDto>, String> {
 }
 
 /// Guards the registry read-modify-write cycle against lost updates from concurrent calls.
-static REGISTRY_LOCK: Mutex<()> = Mutex::new(());
+pub(super) static REGISTRY_LOCK: Mutex<()> = Mutex::new(());
 
 #[tauri::command(async)]
 pub(crate) fn workspace_upsert_registry(

@@ -30,6 +30,7 @@ interface AtlasBridgeDependencies {
   setPreviewAttachment: Dispatch<SetStateAction<Attachment | null>>;
   setPrefs: Dispatch<SetStateAction<AppPreferences>>;
   resetTesseraBlank: () => void;
+  restoreTesseraSnapshot: (snapshotJson: string) => number | null;
   runDriveSync: (opts?: { silent?: boolean; uploadIfClean?: boolean }) => Promise<AtlasSyncResult>;
   commitNewItem: (partial: ItemDraftInput, opts?: CommitNewItemOptions) => TesseraItem;
   openItemInZen: (id: string) => void | Promise<void>;
@@ -53,6 +54,7 @@ export function useAtlasBridge({
   setPreviewAttachment,
   setPrefs,
   resetTesseraBlank,
+  restoreTesseraSnapshot,
   runDriveSync,
   commitNewItem,
   openItemInZen,
@@ -60,6 +62,8 @@ export function useAtlasBridge({
 }: AtlasBridgeDependencies) {
   const resetTesseraBlankRef = useRef(resetTesseraBlank);
   resetTesseraBlankRef.current = resetTesseraBlank;
+  const restoreRef = useRef(restoreTesseraSnapshot);
+  restoreRef.current = restoreTesseraSnapshot;
 
   const runDriveSyncRef = useRef(runDriveSync);
   runDriveSyncRef.current = runDriveSync;
@@ -69,6 +73,7 @@ export function useAtlasBridge({
       reset: () => {
         resetTesseraBlankRef.current();
       },
+      restoreSnapshot: (snapshotJson) => restoreRef.current(snapshotJson),
       previewAttachment: (att) => {
         setPreviewAttachment(att as Attachment);
       },

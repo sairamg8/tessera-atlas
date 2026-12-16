@@ -26,6 +26,7 @@ import { useDeviceCodePolling } from "./hooks/useDeviceCodePolling";
 import { useFocusPlatform } from "./hooks/useFocusPlatform";
 import { useAndroidBackHandler } from "./hooks/useAndroidBackHandler";
 import { useAndroidUi } from "./hooks/useAndroidUi";
+import { useSnapshotRestore } from "./hooks/useSnapshotRestore";
 import { useWorkspaceReset } from "./hooks/useWorkspaceReset";
 import { SyncOverlays } from "./components/SyncOverlays";
 import { AppStage } from "./components/AppStage";
@@ -457,6 +458,18 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
     setZenTarget,
     setPrefs
   });
+  const restoreTesseraSnapshot = useSnapshotRestore({
+    snapshotRef,
+    syncStateRef,
+    setSnapshot,
+    setSyncState,
+    setPendingConflicts,
+    activeFocusUpdatedAtRef,
+    setActiveFocus,
+    setZenTarget,
+    setPrefs,
+    allocateNextKeyNum
+  });
   useAtlasBridge({
     snapshot,
     snapshotRef,
@@ -474,6 +487,7 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
     setPreviewAttachment,
     setPrefs,
     resetTesseraBlank,
+    restoreTesseraSnapshot,
     runDriveSync,
     commitNewItem,
     openItemInZen,

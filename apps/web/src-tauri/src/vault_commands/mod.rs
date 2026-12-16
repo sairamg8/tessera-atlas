@@ -16,6 +16,8 @@ use crate::vault_state::{
 
 mod attachments;
 mod external;
+mod factory_backups;
+mod factory_freshen;
 mod guard;
 mod meta;
 mod notes;
@@ -24,6 +26,7 @@ mod workspace;
 
 pub(crate) use attachments::*;
 pub(crate) use external::*;
+pub(crate) use factory_backups::*;
 pub(crate) use meta::*;
 pub(crate) use notes::*;
 pub(crate) use open::*;
@@ -55,3 +58,7 @@ mod vault_commands_tests;
 #[cfg(test)]
 #[path = "tests_external.rs"]
 mod tests_external;
+
+#[cfg(test)]
+#[path = "tests_factory.rs"]
+mod tests_factory;

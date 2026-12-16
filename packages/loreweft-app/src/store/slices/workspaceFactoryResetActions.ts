@@ -13,6 +13,7 @@ import {
   lastRemoteModifiedByWs,
   lastSyncCheckByWs,
 } from "./syncHelpers.ts";
+import { backupBeforeFactoryReset, eraseOtherWorkspaces } from "./workspaceFactoryResetBackup.ts";
 
 export function createWorkspaceFactoryResetActions(
   set: VaultSet,
@@ -24,6 +25,8 @@ export function createWorkspaceFactoryResetActions(
       cancelAutoPushTimer();
       clearAutoPushQueued();
       await flushAllPendingWrites();
+      // H6: dated backup first; if it fails this throws and nothing is erased.
+      await backupBeforeFactoryReset();
       const opGen = bumpWorkspaceGen();
       const state = get();
       const activeWs = state.workspaces.find((w) => w.id === state.activeWorkspaceId);
@@ -188,6 +191,7 @@ export function createWorkspaceFactoryResetActions(
         nextDeleted[n.id] = Math.max(nextDeleted[n.id] ?? 0, n.updatedAt ?? 0, resetAt);
       }
 
+      await eraseOtherWorkspaces(state.workspaces, resetAt);
       for (const ws of state.workspaces) {
         clearPendingIdbSnapshotForWorkspace(ws.id);
         revokeWorkspaceObjectUrls(ws.id);

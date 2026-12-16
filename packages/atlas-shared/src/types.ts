@@ -141,6 +141,7 @@ export interface AtlasEventMap {
 export interface TesseraActions {
   sync?: (opts?: { silent?: boolean }) => Promise<AtlasSyncResult>;
   reset?: () => void;
+  restoreSnapshot?: (snapshotJson: string) => number | null;
   previewAttachment?: (att: AtlasAttachmentLike) => void;
   handleBack?: () => boolean;
 }

@@ -366,3 +366,12 @@ test("@atlas/shared bus manages autoSyncEnabled, sync logs, and per-source live 
   assert.equal(bus.getSyncLogs().length, 0);
   assert.equal(bus.getSyncProgress().length, 0);
 });
+
+test("restoreTessera forwards to the registered Todos action", async () => {
+  const { createAtlasBus } = await import("../src/bus.ts");
+  const bus = createAtlasBus();
+  assert.equal(bus.restoreTessera("{}"), null, "no Todos app registered");
+  const off = bus.registerTesseraActions({ restoreSnapshot: (json) => json.length });
+  assert.equal(bus.restoreTessera("{\"a\":1}"), 7);
+  off();
+});

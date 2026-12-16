@@ -1,4 +1,6 @@
 import { AlertTriangle, Trash2 } from "lucide-react";
+import { factoryBackupsSupported } from "../../lib/factoryBackups";
+import { FactoryBackupsList } from "./FactoryBackupsList";
 
 interface FactoryResetSectionProps {
   confirmReset: boolean;
@@ -6,6 +8,9 @@ interface FactoryResetSectionProps {
   onStartConfirm: () => void;
   onCancelConfirm: () => void;
   onConfirmReset: () => Promise<void>;
+  /** Changes after each reset so the backups list reloads. */
+  backupsReloadToken: number;
+  onBackupMessage: (msg: string) => void;
 }
 
 export function FactoryResetSection({
@@ -14,6 +19,8 @@ export function FactoryResetSection({
   onStartConfirm,
   onCancelConfirm,
   onConfirmReset,
+  backupsReloadToken,
+  onBackupMessage,
 }: FactoryResetSectionProps) {
   return (
     <section className="lw-sync-card">
@@ -34,6 +41,9 @@ export function FactoryResetSection({
       <div style={{ fontSize: "var(--text-meta)", color: "var(--text-secondary)", lineHeight: 1.5 }}>
         Permanently erase all tasks, boards, focus sessions, notes, canvases, and attachments
         across both Action and Knowledge, leaving a clean blank workspace.
+        {factoryBackupsSupported()
+          ? " A dated backup is saved first; restore it or delete it permanently below."
+          : " Export a backup first: the browser version cannot keep one for you."}
       </div>
 
       {confirmReset ? (
@@ -106,6 +116,8 @@ export function FactoryResetSection({
           <Trash2 size={14} /> Factory Data Reset
         </button>
       )}
+
+      <FactoryBackupsList reloadToken={backupsReloadToken} onMessage={onBackupMessage} />
     </section>
   );
 }

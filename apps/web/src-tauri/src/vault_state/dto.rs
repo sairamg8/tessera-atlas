@@ -31,6 +31,9 @@ pub struct WorkspaceRecordDto {
     pub base_note_hashes: Option<BTreeMap<String, String>>,
     #[serde(default)]
     pub reset_at: Option<u64>,
+    /// Kept so a workspace restored from a factory-reset backup can beat its Drive tombstone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub updated_at: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]

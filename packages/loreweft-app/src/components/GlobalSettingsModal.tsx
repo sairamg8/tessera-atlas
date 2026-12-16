@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { atlasBus, atlasSyncCoordinator, type TesseraSyncStatus } from "@atlas/shared";
+import { atlasBus, atlasSyncCoordinator, reportError, type TesseraSyncStatus } from "@atlas/shared";
 import { Activity, Cloud, CloudOff, FolderOpen, LogIn, Palette, RefreshCw, Settings, Terminal, X } from "lucide-react";
 import { isAndroidTauriRuntime, isDesktopRuntime } from "../lib/nativeVault";
 import { selectLiveNotes, THEME_OPTIONS, useVaultStore } from "../store/useVaultStore";
@@ -248,15 +248,23 @@ export function GlobalSettingsModal({
     }
   };
 
+  const [backupsReloadToken, setBackupsReloadToken] = useState(0);
   const handleFactoryReset = async () => {
     setBusy(true);
     setFeedback(null);
     try {
       await factoryResetAllWorkspaces();
       setConfirmReset(false);
-      setFeedback("Factory data reset complete. Action and Knowledge are now blank.");
+      setFeedback(
+        isDesktopRuntime()
+          ? "Factory data reset complete. A dated backup was saved; restore it below if needed."
+          : "Factory data reset complete. Action and Knowledge are now blank."
+      );
+    } catch (err) {
+      setFeedback(reportError(err, "Factory reset stopped: nothing was erased"));
     } finally {
       setBusy(false);
+      setBackupsReloadToken((n) => n + 1);
     }
   };
 
@@ -526,6 +534,8 @@ export function GlobalSettingsModal({
           onStartConfirm={() => setConfirmReset(true)}
           onCancelConfirm={() => setConfirmReset(false)}
           onConfirmReset={handleFactoryReset}
+          backupsReloadToken={backupsReloadToken}
+          onBackupMessage={setFeedback}
         />
 
         {feedback && (

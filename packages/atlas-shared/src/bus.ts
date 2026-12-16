@@ -44,6 +44,8 @@ export interface AtlasShellBus {
   syncTessera(opts?: { silent?: boolean }): Promise<AtlasSyncResult | null>;
   syncLoreweft(): Promise<AtlasSyncResult | null>;
   resetTessera(): void;
+  /** Restores Todos from a saved snapshot JSON (stamped "now"); returns live item count, or null. */
+  restoreTessera(snapshotJson: string): number | null;
   previewTesseraAttachment(att: AtlasAttachmentLike): void;
   handleTesseraBack(): boolean;
   handleLoreweftBack(): boolean;
@@ -138,11 +140,15 @@ export function createAtlasBus(): AtlasShellBus {
     registerTesseraActions(actions) {
       if (actions.sync !== undefined) tesseraActions.sync = actions.sync;
       if (actions.reset !== undefined) tesseraActions.reset = actions.reset;
+      if (actions.restoreSnapshot !== undefined) tesseraActions.restoreSnapshot = actions.restoreSnapshot;
       if (actions.previewAttachment !== undefined) tesseraActions.previewAttachment = actions.previewAttachment;
       if (actions.handleBack !== undefined) tesseraActions.handleBack = actions.handleBack;
       return () => {
         if (actions.sync !== undefined && tesseraActions.sync === actions.sync) delete tesseraActions.sync;
         if (actions.reset !== undefined && tesseraActions.reset === actions.reset) delete tesseraActions.reset;
+        if (actions.restoreSnapshot !== undefined && tesseraActions.restoreSnapshot === actions.restoreSnapshot) {
+          delete tesseraActions.restoreSnapshot;
+        }
         if (actions.previewAttachment !== undefined && tesseraActions.previewAttachment === actions.previewAttachment) {
           delete tesseraActions.previewAttachment;
         }
@@ -166,6 +172,7 @@ export function createAtlasBus(): AtlasShellBus {
     resetTessera() {
       tesseraActions.reset?.();
     },
+    restoreTessera: (snapshotJson) => tesseraActions.restoreSnapshot?.(snapshotJson) ?? null,
     previewTesseraAttachment(att) {
       tesseraActions.previewAttachment?.(att);
     },
