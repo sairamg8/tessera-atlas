@@ -128,8 +128,12 @@ pub fn resolve_oauth_config() -> Option<OAuthClientConfig> {
     if let Some(cid) = option_env!("LOREWEFT_EMBEDDED_GOOGLE_CLIENT_ID") {
         let cid = cid.trim().to_string();
         if !cid.is_empty() {
-            // B-01: never read a secret baked into the binary.
-            let secret = String::new();
+            // Google OAuth 2.0 Device Flow (TVs and Limited Input devices) strictly requires
+            // `client_secret` on `/token` polling and refresh requests.
+            let secret = option_env!("LOREWEFT_EMBEDDED_GOOGLE_CLIENT_SECRET")
+                .unwrap_or("")
+                .trim()
+                .to_string();
             let token_uri = option_env!("LOREWEFT_EMBEDDED_GOOGLE_TOKEN_URI")
                 .filter(|s| !s.trim().is_empty())
                 .unwrap_or(GOOGLE_TOKEN_URI)

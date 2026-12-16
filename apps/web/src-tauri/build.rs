@@ -187,9 +187,12 @@ fn main() {
     let (cid, secret, token_uri, supports_loopback) = resolve_oauth_for_build();
     if !cid.is_empty() {
         println!("cargo:rustc-env=LOREWEFT_EMBEDDED_GOOGLE_CLIENT_ID={}", cid);
-        // B-01: the client secret is never embedded in the binary (readable with `strings`).
-        // Public-client PKCE is used; a user-supplied secret lives in ~/.config only.
-        let _ = &secret;
+        // Google OAuth 2.0 Device Flow (TVs and Limited Input devices) does not support PKCE and
+        // strictly requires `client_secret` on `/token` polling and refresh calls. Per Google's
+        // OAuth 2.0 documentation for installed/device clients, the client secret is not confidential.
+        if !secret.is_empty() {
+            println!("cargo:rustc-env=LOREWEFT_EMBEDDED_GOOGLE_CLIENT_SECRET={}", secret);
+        }
         println!("cargo:rustc-env=LOREWEFT_EMBEDDED_GOOGLE_TOKEN_URI={}", token_uri);
         println!(
             "cargo:rustc-env=LOREWEFT_EMBEDDED_GOOGLE_SUPPORTS_LOOPBACK={}",

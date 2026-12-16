@@ -97,3 +97,20 @@ fn parallel_write_private_file_never_corrupts_or_leaks_tmp() {
     assert!(leftover.is_empty(), "leftover tmp files: {:?}", leftover);
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn embedded_device_flow_oauth_includes_client_secret_when_built_with_creds() {
+    if let Some(cid) = option_env!("LOREWEFT_EMBEDDED_GOOGLE_CLIENT_ID") {
+        let supports_loopback = matches!(
+            option_env!("LOREWEFT_EMBEDDED_GOOGLE_SUPPORTS_LOOPBACK"),
+            Some("1" | "true")
+        );
+        if !cid.trim().is_empty() && !supports_loopback {
+            let secret = option_env!("LOREWEFT_EMBEDDED_GOOGLE_CLIENT_SECRET").unwrap_or("");
+            assert!(
+                !secret.trim().is_empty(),
+                "Embedded Device Flow OAuth client must include client_secret or Google /token polling fails with invalid_request"
+            );
+        }
+    }
+}
