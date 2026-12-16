@@ -33,7 +33,14 @@ pub fn run() {
         instance::InstanceRole::SecondaryWoken => return,
     };
 
-    let builder = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // B-24: Windows has no unix-socket guard; the official plugin (registered first) makes a
+    // second launch focus the running window instead of writing the same vault twice.
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+        quit::show_main_window(app);
+    }));
+    let builder = builder
         .plugin(tauri_plugin_dialog::init())
         .register_uri_scheme_protocol("loreweft-asset", |_ctx, request| {
             let build_error = |status: u16, msg: &str| {

@@ -48,9 +48,9 @@ pub(crate) fn sync_desktop_focus_alarm(
                         && !window.is_minimized().unwrap_or(false)
                 })
                 .unwrap_or(false);
-            #[cfg(any(target_os = "windows", target_os = "android", target_os = "ios"))]
+            #[cfg(any(target_os = "android", target_os = "ios"))]
             let native_ringing = false;
-            #[cfg(not(any(target_os = "windows", target_os = "android", target_os = "ios")))]
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
             let native_ringing = !_renderer_audible;
             if native_ringing {
                 start_desktop_continuous_sound(ring_gen, duration_sec, volume_pct);
@@ -130,12 +130,12 @@ pub(crate) fn sync_desktop_break_alarm(
                         && !window.is_minimized().unwrap_or(false)
                 })
                 .unwrap_or(false);
-            #[cfg(not(any(target_os = "windows", target_os = "android", target_os = "ios")))]
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
             if !_renderer_audible {
                 let ring_gen = ALARM_RINGING_GEN.fetch_add(1, Ordering::SeqCst) + 1;
                 start_desktop_continuous_sound(ring_gen, 8, volume_pct);
             }
-            #[cfg(any(target_os = "windows", target_os = "android", target_os = "ios"))]
+            #[cfg(any(target_os = "android", target_os = "ios"))]
             let _ = volume_pct;
 
             let title = "Tessera Atlas — Break Complete";

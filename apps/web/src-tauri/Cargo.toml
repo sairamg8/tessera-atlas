@@ -32,3 +32,7 @@ tauri = { version = "2", features = ["tray-icon"] }
 # macOS Keychain). Pure-Rust D-Bus (zbus), so no libdbus headers are needed to build.
 [target.'cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))'.dependencies]
 keyring = { version = "3", default-features = false, features = ["apple-native", "windows-native", "async-secret-service", "tokio", "crypto-rust"] }
+
+# B-24: single-instance guard on Windows (unix uses instance.rs).
+[target.'cfg(windows)'.dependencies]
+tauri-plugin-single-instance = "2"
