@@ -15,6 +15,7 @@ use crate::vault_state::{
 };
 
 mod attachments;
+mod external;
 mod guard;
 mod meta;
 mod notes;
@@ -22,6 +23,7 @@ mod open;
 mod workspace;
 
 pub(crate) use attachments::*;
+pub(crate) use external::*;
 pub(crate) use meta::*;
 pub(crate) use notes::*;
 pub(crate) use open::*;
@@ -29,7 +31,10 @@ pub(crate) use workspace::*;
 #[allow(unused_imports)]
 pub(self) use guard::*;
 #[allow(unused_imports)]
-pub(self) use notes::{file_mtime_ms, preserve_if_externally_modified, record_known_mtime};
+pub(self) use notes::{
+    file_mtime_ms, forget_known_mtime, known_mtimes_under, preserve_if_externally_modified,
+    record_known_mtime, NOTE_SAVE_LOCK,
+};
 #[allow(unused_imports)]
 pub(self) use workspace::read_meta_json_with_backup;
 #[allow(unused_imports)]
@@ -46,3 +51,7 @@ mod tests_scale;
 #[cfg(test)]
 #[path = "tests_commands.rs"]
 mod vault_commands_tests;
+
+#[cfg(test)]
+#[path = "tests_external.rs"]
+mod tests_external;

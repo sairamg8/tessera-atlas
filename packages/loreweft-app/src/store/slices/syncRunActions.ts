@@ -189,14 +189,16 @@ export function createSyncRunActions(
           : { ...conflict.mergedSuggestion, updatedAt: Math.max(now, conflict.remoteNote.updatedAt + 1) };
       const remoteHash = computeNoteContentDigest(conflict.remoteNote);
       const remaining = state.pendingNoteConflicts.filter((c) => c.noteId !== noteId);
-      const needsPush = choice === "local" || choice === "merged";
+      // B-03: a disk conflict is local-only; it must not touch the Drive merge base.
+      const fromDisk = conflict.source === "disk";
+      const needsPush = !fromDisk && (choice === "local" || choice === "merged");
 
       set((s) => {
         const nextNotes = s.notes.some((n) => n.id === noteId)
           ? s.notes.map((n) => (n.id === noteId ? chosenNote : n))
           : [...s.notes, chosenNote];
         const nextWs = s.workspaces.map((w) =>
-          w.id === s.activeWorkspaceId
+          w.id === s.activeWorkspaceId && !fromDisk
             ? {
                 ...w,
                 baseNoteHashes: { ...(w.baseNoteHashes ?? {}), [noteId]: remoteHash },

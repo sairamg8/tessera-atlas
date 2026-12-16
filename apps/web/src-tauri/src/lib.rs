@@ -243,6 +243,8 @@ pub fn run() {
             vault_commands::vault_open,
             vault_commands::vault_save_note,
             vault_commands::vault_delete_note,
+            vault_commands::vault_check_external_changes,
+            vault_commands::vault_read_note,
             vault_commands::vault_create_folder,
             vault_commands::vault_rename_folder,
             vault_commands::vault_delete_folder,

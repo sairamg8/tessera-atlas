@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { atlasBus, atlasSyncCoordinator } from "@atlas/shared";
 import { useAtlasNavigation } from "./hooks/useAtlasNavigation";
+import { useExternalVaultChanges } from "./hooks/useExternalVaultChanges";
 import { applyAtlasTheme, ATLAS_THEME_STORAGE_KEY, normalizeAtlasTheme } from "@atlas/theme";
 import { Columns3, FileText, LayoutGrid, Network, Paperclip } from "lucide-react";
 import { AttachmentsView } from "./components/AttachmentsView";
@@ -58,6 +59,7 @@ export function App({ isActive = true }: { isActive?: boolean } = {}) {
   const appShellRef = useRef<HTMLDivElement>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   useAtlasNavigation();
+  useExternalVaultChanges();
   useNoteModeShortcut(isActive);
 
   useEffect(() => {

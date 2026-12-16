@@ -10,6 +10,9 @@ export function NoteConflictModal() {
 
   const active = pendingNoteConflicts[0];
   if (!active) return null;
+  // B-03: the same modal resolves "file changed outside the app" conflicts.
+  const fromDisk = active.source === "disk";
+  const otherLabel = fromDisk ? "Disk" : "Remote";
 
   const target = getLoreweftPortalTarget();
   const modal = (
@@ -21,7 +24,7 @@ export function NoteConflictModal() {
         className="modal-card"
         role="dialog"
         aria-modal="true"
-        aria-label="Resolve Note Sync Conflict"
+        aria-label={fromDisk ? "Resolve Note Changed On Disk" : "Resolve Note Sync Conflict"}
         style={{ maxWidth: 680, width: "92vw", maxHeight: "86vh", display: "flex", flexDirection: "column", gap: 12 }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -29,7 +32,7 @@ export function NoteConflictModal() {
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <AlertTriangle size={18} style={{ color: "var(--spark, #f59e0b)" }} />
             <h3 style={{ margin: 0, fontSize: 16 }}>
-              Sync Conflict ({pendingNoteConflicts.length} remaining): {active.title}
+              {fromDisk ? "Changed on disk" : "Sync Conflict"} ({pendingNoteConflicts.length} remaining): {active.title}
             </h3>
           </div>
           <button type="button" className="icon-btn" onClick={dismissNoteConflicts} aria-label="Dismiss">
@@ -38,7 +41,9 @@ export function NoteConflictModal() {
         </div>
 
         <p style={{ margin: 0, fontSize: 13, color: "var(--text-secondary)" }}>
-          Both local and Google Drive edited this note. Choose how to replace this note in-place (no duplicate file will be created):
+          {fromDisk
+            ? "This note's file was changed outside the app while you had unsaved edits. Choose which version to keep (the disk version is also kept in .loreweft/conflicts/ if you keep yours):"
+            : "Both local and Google Drive edited this note. Choose how to replace this note in-place (no duplicate file will be created):"}
         </p>
 
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, minHeight: 160, maxHeight: 300, overflow: "hidden" }}>
@@ -52,7 +57,7 @@ export function NoteConflictModal() {
             </pre>
           </div>
           <div style={{ border: "1px solid var(--border-subtle)", borderRadius: 8, padding: 10, display: "flex", flexDirection: "column", gap: 6, overflow: "auto" }}>
-            <div style={{ fontSize: 12, fontWeight: 600 }}>Remote (Drive) Version</div>
+            <div style={{ fontSize: 12, fontWeight: 600 }}>{fromDisk ? "Disk Version" : "Remote (Drive) Version"}</div>
             <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
               Updated {new Date(active.remoteNote.updatedAt).toLocaleString()}
             </div>
@@ -69,7 +74,7 @@ export function NoteConflictModal() {
             onClick={() => resolveNoteConflict(active.noteId, "remote")}
           >
             <Check size={14} />
-            <span>Replace with Remote</span>
+            <span>Replace with {otherLabel}</span>
           </button>
           <button
             type="button"

@@ -37,7 +37,7 @@ pub(crate) fn vault_delete_folder(
 }
 
 /// Serializes note saves so concurrent writes cannot allocate the same filename (TOCTOU).
-static NOTE_SAVE_LOCK: Mutex<()> = Mutex::new(());
+pub(super) static NOTE_SAVE_LOCK: Mutex<()> = Mutex::new(());
 
 pub(super) fn prev_file_belongs_to(vault: &Vault, prev: &str, note_id: &str) -> bool {
     vault
@@ -109,6 +109,7 @@ pub(crate) fn vault_save_note(
             // (e.g. a new note reused the old title); only delete the file if it is still this note.
             if !same_file && prev_file_belongs_to(&vault, &prev, &note_id) {
                 let _ = vault.delete_note(Path::new(&prev));
+                forget_known_mtime(&vault.root().join(&prev));
             }
         }
     }
@@ -118,10 +119,13 @@ pub(crate) fn vault_save_note(
 
 #[tauri::command(async)]
 pub(crate) fn vault_delete_note(vault_path: String, rel_path: String) -> Result<(), String> {
+    let _guard = NOTE_SAVE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let vault = open_allowed(&vault_path)?;
     vault
         .delete_note(Path::new(&rel_path))
-        .map_err(|e| format!("Failed to delete note: {:?}", e))
+        .map_err(|e| format!("Failed to delete note: {:?}", e))?;
+    forget_known_mtime(&vault.root().join(&rel_path));
+    Ok(())
 }
 
 // B-03: external-change detection. We remember the mtime we last read/wrote per note file; if the
@@ -140,6 +144,21 @@ pub(super) fn file_mtime_ms(path: &Path) -> Option<u64> {
 pub(super) fn record_known_mtime(path: &Path, ms: u64) {
     let mut g = KNOWN_MTIMES.lock().unwrap_or_else(|e| e.into_inner());
     g.get_or_insert_with(Default::default).insert(path.to_path_buf(), ms);
+}
+
+pub(super) fn forget_known_mtime(path: &Path) {
+    let mut g = KNOWN_MTIMES.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(m) = g.as_mut() {
+        m.remove(path);
+    }
+}
+
+/// Every remembered note file under `root` with the mtime the app last read or wrote.
+pub(super) fn known_mtimes_under(root: &Path) -> Vec<(PathBuf, u64)> {
+    let g = KNOWN_MTIMES.lock().unwrap_or_else(|e| e.into_inner());
+    g.as_ref()
+        .map(|m| m.iter().filter(|(p, _)| p.starts_with(root)).map(|(p, t)| (p.clone(), *t)).collect())
+        .unwrap_or_default()
 }
 
 pub(super) fn preserve_if_externally_modified(vault: &Vault, rel: &Path) {

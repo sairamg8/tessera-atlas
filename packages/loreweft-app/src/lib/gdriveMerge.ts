@@ -7,6 +7,8 @@ export interface NoteSyncConflict {
   localNote: VaultNote;
   remoteNote: VaultNote;
   mergedSuggestion: VaultNote;
+  /** B-03: `disk` = the file was changed outside the app; default/undefined = Google Drive. */
+  source?: "drive" | "disk";
 }
 
 function normalizeText(value: string | undefined): string {
@@ -37,7 +39,7 @@ function mergeMetadata(winner: VaultNote, loser: VaultNote): VaultNote {
   };
 }
 
-function buildMergedSuggestion(localNote: VaultNote, remoteNote: VaultNote): VaultNote {
+export function buildMergedSuggestion(localNote: VaultNote, remoteNote: VaultNote): VaultNote {
   const winner = remoteNote.updatedAt >= localNote.updatedAt ? remoteNote : localNote;
   const loser = winner === remoteNote ? localNote : remoteNote;
   const localBody = normalizeText(localNote.body);
