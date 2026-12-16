@@ -3,6 +3,7 @@ import { atlasBus } from "@atlas/shared";
 import { AtlasSelect } from "@atlas/theme/AtlasSelect";
 import type { AppPreferences, ToneSettings, UiDensityMode } from "@tessera/core";
 import { Database, Layers } from "lucide-react";
+import { AutoBackupsCard } from "./AutoBackupsCard";
 import {
   checkAndroidBatteryOptimizationExemption,
   checkAndroidExactAlarmPermission,
@@ -327,6 +328,7 @@ export function SettingsView({
         </div>
       </div>
       )}
+      {section === "backup" && <AutoBackupsCard cardStyle={cardStyle} onRestore={onImportBackupFile} />}
       </section>
     </div>
   );

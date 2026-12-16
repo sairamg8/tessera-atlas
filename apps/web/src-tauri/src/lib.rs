@@ -270,6 +270,8 @@ pub fn run() {
             tessera::platform_commands::save_backup_file,
             tessera::platform_commands::tessera_load_snapshot,
             tessera::platform_commands::tessera_save_snapshot,
+            tessera::platform_commands::tessera_list_snapshot_backups,
+            tessera::platform_commands::tessera_read_snapshot_backup,
             tessera::platform_commands::tessera_load_sync_state,
             tessera::platform_commands::tessera_save_sync_state,
             tessera::platform_commands::tessera_save_media_file,

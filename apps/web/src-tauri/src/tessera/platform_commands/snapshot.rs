@@ -149,8 +149,9 @@ pub(super) fn rotate_snapshot_generation(dir: &std::path::Path, existing: &str) 
     if gens.last().is_some_and(|(ts, _)| now.saturating_sub(*ts) < MIN_GAP_MS) {
         return;
     }
-    if write_atomic_private_text(&dir.join(format!("tessera_snapshot.gen-{}.json", now)), existing).is_ok() {
-        gens.push((now, dir.join("")));
+    let gen_path = dir.join(format!("tessera_snapshot.gen-{}.json", now));
+    if write_atomic_private_text(&gen_path, existing).is_ok() {
+        gens.push((now, gen_path));
         while gens.len() > KEEP {
             let (_, p) = gens.remove(0);
             let _ = std::fs::remove_file(p);

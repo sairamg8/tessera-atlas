@@ -9,6 +9,7 @@ use std::process::Command;
 mod external;
 mod media;
 mod snapshot;
+mod snapshot_backups;
 
 #[allow(unused_imports)]
 pub(crate) use external::*;
@@ -16,6 +17,8 @@ pub(crate) use external::*;
 pub(crate) use media::*;
 #[allow(unused_imports)]
 pub(crate) use snapshot::*;
+#[allow(unused_imports)]
+pub(crate) use snapshot_backups::*;
 
 #[cfg(test)]
 #[path = "tests.rs"]
