@@ -21,19 +21,19 @@
 ## Corrections to the claims above (B-33)
 - "Windows opener no longer goes through `cmd /C start`": true for `open_path_in_os`; the OAuth launcher still did and now uses `rundll32 url.dll,FileProtocolHandler` (B-24).
 - "206 responses broke `cache.put`" was fixed only in `apps/web/public/sw.js`; `packages/tessera-app/public/sw.js` now has the same fix and both bound their cache (B-27).
-- "Frontmatter data loss ... preserved verbatim" did not hold for indented prose lines and quoted numeric/bool scalars; fixed in B-19/B-20. Still lossy: CRLF -> LF, BOM, indented lines after known keys, `#tag` prefixes.
+- "Frontmatter data loss ... preserved verbatim" did not hold for indented prose lines and quoted numeric/bool scalars; fixed in B-19/B-20. CRLF line endings and the UTF-8 BOM are now kept on save (2026-12-16). Still lossy: indented lines after known keys, `#tag` prefixes in YAML tags (stripped on purpose).
 - The 1 GiB cap applied only to file import; in-memory attachment/media payloads are now capped at 256 MiB (B-16, B-12).
-- "client_secret never enters browser bundles" was true of the web bundle but the native binary embedded it; the build no longer embeds any secret (B-01). Rotate the previously exposed secret.
+- "client_secret never enters browser bundles" was true of the web bundle but the native binary embedded it; B-01 removed it, but 2026-12-16 it was put back on purpose: the Google device flow needs `client_secret` on `/token` and refresh, and Google treats installed-app secrets as non-confidential. Rotate the previously exposed secret.
 - CSP is now enabled (`tauri.conf.json`), fonts and Excalidraw assets are bundled, IPC commands are limited to opened/registered workspaces (B-06, B-26). Not yet exercised in a GUI run.
 
 ## Fixed in the bug-hunt pass (2026-12-15)
-B-01 B-02 B-03 B-04 B-05 B-06 B-07 B-09 B-10 B-11 B-12 B-13 B-14 B-15 B-16 B-17 B-18 B-19 B-20(partial) B-21 B-22 B-24(OAuth launcher) B-25 B-26 B-27 B-28 B-29(partial) B-30 B-34 B-35 B-36(partial) B-37 B-38(alarm delay).
+B-01 B-02 B-03 B-04 B-05 B-06 B-07 B-09 B-10 B-11 B-12 B-13 B-14 B-15 B-16 B-17 B-18 B-19 B-20(partial: CRLF/BOM done 2026-12-16) B-21 B-22 B-24(OAuth launcher) B-25 B-26 B-27 B-28 B-29(partial) B-30 B-34 B-35 B-36(partial) B-37 B-38(alarm delay).
 
 ## Intentionally unchanged / still open
-- B-23: the device flow requests `drive.file` only on purpose (Android/limited-input clients); the appData fallback tolerates the resulting 403.
+- B-23: fixed 2026-12-16; the device flow now asks for the same `drive.file drive.appdata` scopes as PKCE, so the appData fallback works.
 - B-08: tokens are still a 0600 JSON file (no OS keyring); Drive sync stays optional-encrypted but is now labelled "NOT encrypted" in the UI when no password is set.
 - B-24: Windows single-instance guard and native alarm sound are not implemented (no Windows bundle target is shipped).
-- B-31: Tessera attachments over 25 MB are still metadata-only.
+- B-31: fixed; Tessera files over 25 MB are refused with a message instead of becoming metadata-only stubs.
 - B-32: the oversized-file split is tracked by `node scripts/check-file-lines.mjs`.
 - B-03: external edits are detected at save time only (conflicting disk copy kept in `.loreweft/conflicts/`); no file watcher yet.
 - B-32: Rust fully split (all <300); TS 2 files split; 56 files still over limit (React components/stateful slices/CSS/Android).
