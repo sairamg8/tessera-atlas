@@ -4,10 +4,10 @@ pub(crate) const GOOGLE_AUTH_URI: &str = "https://accounts.google.com/o/oauth2/v
 pub(crate) const GOOGLE_DEVICE_URI: &str = "https://oauth2.googleapis.com/device/code";
 pub(crate) const DRIVE_DESKTOP_SCOPES: &str =
     "https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.appdata email profile";
-// B-23: same Drive scopes as the PKCE flow. Without `drive.appdata` the `appDataFolder` fallback
-// in gdriveDriveIo.ts failed with 403 for device-flow tokens. Both Drive scopes are on Google's
-// allowed list for the device flow ("OAuth 2.0 for TV and Limited-Input Device Applications").
-pub(crate) const DRIVE_DEVICE_SCOPE: &str = DRIVE_DESKTOP_SCOPES;
+// B-23: Google's device flow rejects `drive.appdata` ("invalid_scope: Invalid device flow scope",
+// verified 2026-12-16), so device-flow tokens get `drive.file` only. The appDataFolder fallback in
+// gdriveDriveIo.ts therefore cannot help them; it serves PKCE tokens only.
+pub(crate) const DRIVE_DEVICE_SCOPE: &str = "https://www.googleapis.com/auth/drive.file email profile";
 
 pub(super) static HTTP_CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
 pub(super) static REFRESH_LOCK: OnceLock<tauri::async_runtime::Mutex<()>> = OnceLock::new();

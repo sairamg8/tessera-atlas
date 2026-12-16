@@ -12,9 +12,10 @@ fn builds_preconfigured_webpki_http_client() {
 }
 
 #[test]
-fn device_flow_requests_the_same_drive_scopes_as_pkce() {
-    // B-23: device-flow tokens must be able to reach the appDataFolder fallback.
-    assert!(DRIVE_DEVICE_SCOPE.contains("auth/drive.appdata"));
+fn device_flow_never_requests_drive_appdata() {
+    // B-23: Google answers `invalid_scope` for drive.appdata in the device flow; asking for it
+    // breaks every device-flow sign-in.
+    assert!(!DRIVE_DEVICE_SCOPE.contains("drive.appdata"));
     assert!(DRIVE_DEVICE_SCOPE.contains("auth/drive.file"));
-    assert_eq!(DRIVE_DEVICE_SCOPE, DRIVE_DESKTOP_SCOPES);
+    assert!(DRIVE_DESKTOP_SCOPES.contains("auth/drive.appdata"));
 }

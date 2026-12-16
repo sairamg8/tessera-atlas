@@ -30,7 +30,7 @@
 B-01 B-02 B-03 B-04 B-05 B-06 B-07 B-09 B-10 B-11 B-12 B-13 B-14 B-15 B-16 B-17 B-18 B-19 B-20(partial: CRLF/BOM done 2026-12-16) B-21 B-22 B-24(OAuth launcher) B-25 B-26 B-27 B-28 B-29(partial) B-30 B-34 B-35 B-36(partial) B-37 B-38(alarm delay).
 
 ## Intentionally unchanged / still open
-- B-23: fixed 2026-12-16; the device flow now asks for the same `drive.file drive.appdata` scopes as PKCE, so the appData fallback works.
+- B-23: WON'T FIX. Google rejects `drive.appdata` in the device flow (`invalid_scope`), so device-flow tokens keep `drive.file` only and the appDataFolder fallback serves PKCE tokens only. (A 2026-12-16 attempt to add the scope broke sign-in and was reverted.)
 - B-08: fixed 2026-12-16; tokens live in the OS keyring (0600 file only when no keyring answers). The sync passphrase stays optional and is labelled "NOT encrypted" when unset.
 - B-24: fixed 2026-12-16 (tauri-plugin-single-instance on Windows; alarm WAV via hidden PowerShell). Not compiled for Windows yet.
 - B-31: fixed; Tessera files over 25 MB are refused with a message instead of becoming metadata-only stubs.

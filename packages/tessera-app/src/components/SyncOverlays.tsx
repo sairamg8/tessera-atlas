@@ -107,7 +107,7 @@ export function SyncOverlays({
             }, 300);
           } catch (err) {
             setPendingDeviceAuth(null);
-            showToast(err instanceof Error ? err.message : "Google Sign-In failed");
+            showToast(`Google Sign-In failed: ${err instanceof Error ? err.message : String(err)}`);
           }
         }}
         onSyncNow={async () => {

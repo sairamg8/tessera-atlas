@@ -324,7 +324,7 @@ export function useSyncModalController(open: boolean, onClose: () => void) {
         }, 250);
       }
     } catch (err) {
-      setFeedback({ ok: false, text: err instanceof Error ? err.message : "Google Sign-In failed" });
+      setFeedback({ ok: false, text: `Google Sign-In failed: ${err instanceof Error ? err.message : String(err)}` });
     } finally {
       setBusy(false);
     }
