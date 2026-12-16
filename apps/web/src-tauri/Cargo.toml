@@ -27,3 +27,8 @@ webpki-roots = "1.0"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri = { version = "2", features = ["tray-icon"] }
+
+# B-08: OAuth tokens live in the OS keyring (Secret Service / Windows Credential Manager /
+# macOS Keychain). Pure-Rust D-Bus (zbus), so no libdbus headers are needed to build.
+[target.'cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))'.dependencies]
+keyring = { version = "3", default-features = false, features = ["apple-native", "windows-native", "async-secret-service", "tokio", "crypto-rust"] }

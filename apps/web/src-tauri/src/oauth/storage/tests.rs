@@ -114,3 +114,13 @@ fn embedded_device_flow_oauth_includes_client_secret_when_built_with_creds() {
         }
     }
 }
+
+#[test]
+fn b08_keyring_is_off_in_tests_and_token_parsing_rejects_empty() {
+    assert!(!super::keyring_store::keyring_enabled(), "tests must never touch the real OS keyring");
+    assert!(super::tokens::parse_tokens(r#"{"access_token":"","refresh_token":""}"#).is_none());
+    let tok = super::tokens::parse_tokens(r#"{"access_token":"a","refresh_token":"r","expires_at_ms":5}"#)
+        .expect("valid tokens");
+    assert_eq!(tok.refresh_token.as_deref(), Some("r"));
+    assert_eq!(token_storage_kind(false), "none");
+}

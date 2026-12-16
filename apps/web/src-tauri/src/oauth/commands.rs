@@ -46,6 +46,7 @@ pub fn oauth_google_status() -> GoogleOAuthStatusDto {
         config_source: cfg.as_ref().map(|c| c.source.clone()),
         client_id_hint: cfg.as_ref().map(|c| hint_client_id(&c.client_id)),
         expires_at_ms: tokens.as_ref().map(|t| t.expires_at_ms),
+        token_storage: super::storage::token_storage_kind(tokens.is_some()).to_string(),
         email: tokens.and_then(|t| t.email),
     }
 }

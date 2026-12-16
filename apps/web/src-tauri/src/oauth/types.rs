@@ -52,6 +52,8 @@ pub struct GoogleOAuthStatusDto {
     pub client_id_hint: Option<String>,
     pub expires_at_ms: Option<u64>,
     pub email: Option<String>,
+    /// B-08: `keyring`, `file` (0600 JSON fallback) or `none`.
+    pub token_storage: String,
 }
 
 #[derive(Debug, Clone, Serialize)]

@@ -8,6 +8,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 mod config;
 mod files;
 mod paths;
+mod keyring_store;
 mod tokens;
 
 #[allow(unused_imports)]
