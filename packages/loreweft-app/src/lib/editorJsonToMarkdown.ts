@@ -69,6 +69,25 @@ function serializeInline(nodes?: JSONContent[], inTableCell = false): string {
     .join("");
 }
 
+/**
+ * A paragraph whose text starts with a block marker (`## `, `> `, `- `, `1. `,
+ * `---`) would reload as a heading, quote, list or rule. Escape the marker on
+ * every line so the text round-trips as typed. `#tag` (no space) is left alone.
+ */
+export function escapeParagraphStart(text: string): string {
+  return text
+    .split("\n")
+    .map((line) =>
+      line
+        .replace(/^(\s*)(#{1,6})(?=\s|$)/, "$1\\$2")
+        .replace(/^(\s*)>/, "$1\\>")
+        .replace(/^(\s*)([-*+])(?=\s|$)/, "$1\\$2")
+        .replace(/^(\s*)(\d{1,9})([.)])(?=\s|$)/, "$1$2\\$3")
+        .replace(/^(\s*)(([-*_])\s*\3\s*\3[\s\-*_]*)$/, "$1\\$2"),
+    )
+    .join("\n");
+}
+
 function serializeBlock(node: JSONContent, depth: number, orderedDepth = 0): string {
   const indent = " ".repeat(depth * 2 + orderedDepth);
 
@@ -78,7 +97,7 @@ function serializeBlock(node: JSONContent, depth: number, orderedDepth = 0): str
       return `${"#".repeat(level)} ${serializeInline(node.content)}`;
     }
     case "paragraph":
-      return `${indent}${serializeInline(node.content)}`;
+      return `${indent}${escapeParagraphStart(serializeInline(node.content))}`;
     case "mediaAttachment": {
       const src = String(node.attrs?.src ?? "").trim();
       const alt = String(node.attrs?.alt ?? "").trim();

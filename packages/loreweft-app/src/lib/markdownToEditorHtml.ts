@@ -209,7 +209,8 @@ export function markdownToEditorHtml(markdown: string): string {
   html = html.replace(/\n<\/code><\/pre>/g, "</code></pre>");
 
   for (const [token, blockHtml] of injectedBlocks.entries()) {
-    html = html.replace(new RegExp(`<p>\\s*${token}\\s*</p>|${token}`, "g"), blockHtml);
+    // Function replacer: a string would expand `$&` / `$1` inside the block HTML.
+    html = html.replace(new RegExp(`<p>\\s*${token}\\s*</p>|${token}`, "g"), () => blockHtml);
   }
 
   html = html.replace(new RegExp(` ?${EMPTY_TASK_SENTINEL}`, "g"), "");

@@ -48,7 +48,8 @@ export function extractDatabaseBlocks(markdown: string): { markdown: string; blo
 export function restoreDatabaseBlocks(html: string, blocks: Map<string, string>): string {
   let result = html;
   for (const [token, blockHtml] of blocks) {
-    result = result.replace(new RegExp(`<p>\\s*${token}\\s*</p>|${token}`, "g"), blockHtml);
+    // Function replacer: a string would expand `$&` / `$1` inside the block HTML.
+    result = result.replace(new RegExp(`<p>\\s*${token}\\s*</p>|${token}`, "g"), () => blockHtml);
   }
   return result;
 }
